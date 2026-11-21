@@ -8,6 +8,7 @@ import { buildStylistRecommendation, type StylistRecommendationResult } from '@/
 import { 
   getCachedDailyOutfit, 
   saveCachedDailyOutfit, 
+  purgeOutfitsOlderThanYesterday,
   type CachedDailyOutfit 
 } from '@/lib/stylek/daily-outfit-cache';
 import type { SuggestOutfitOutput } from '@/ai/flows/intelligent-outfit-suggestion.types';
@@ -83,6 +84,9 @@ export function WeatherHeroCard({
         weatherLabel: `${activeDayWeather.tempMax}°C · ${activeDayWeather.weatherLabel}`,
         occasion: cached.recommendation.occasion,
       });
+
+      // Une fois la tenue affichée, la tenue d'avant-hier est automatiquement oubliée du stockage
+      purgeOutfitsOlderThanYesterday();
     } else {
       const fresh = buildStylistRecommendation({
         weather: activeDayWeather,
@@ -108,6 +112,9 @@ export function WeatherHeroCard({
         weatherLabel: `${activeDayWeather.tempMax}°C · ${activeDayWeather.weatherLabel}`,
         occasion: fresh.occasion,
       });
+
+      // Une fois la tenue affichée, la tenue d'avant-hier est automatiquement oubliée du stockage
+      purgeOutfitsOlderThanYesterday();
     }
   }, [activeDayWeather?.date, selectedDay, gender]);
 

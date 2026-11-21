@@ -171,6 +171,7 @@ export function LookbookBoard({
             gender={gender}
             category="model"
             objectFit="cover"
+            date={weather.date}
             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
           />
 
@@ -277,6 +278,7 @@ export function LookbookBoard({
                   description={recommendation.packshots[0].query}
                   gender={gender}
                   category="haut"
+                  date={weather.date}
                   objectFit="contain"
                 />
               )}
@@ -299,6 +301,7 @@ export function LookbookBoard({
                   description={recommendation.packshots[1].query}
                   gender={gender}
                   category="bas"
+                  date={weather.date}
                   objectFit="contain"
                 />
               )}
@@ -321,6 +324,7 @@ export function LookbookBoard({
                   description={recommendation.packshots[2].query}
                   gender={gender}
                   category="chaussures"
+                  date={weather.date}
                   objectFit="contain"
                 />
               )}
@@ -343,6 +347,7 @@ export function LookbookBoard({
                   description={recommendation.packshots[3].query}
                   gender={gender}
                   category="accessoires"
+                  date={weather.date}
                   objectFit="contain"
                 />
               )}

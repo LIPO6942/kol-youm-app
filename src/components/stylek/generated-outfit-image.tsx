@@ -14,12 +14,14 @@ export const GeneratedOutfitImage = ({
   category = 'model',
   className = '',
   objectFit = 'cover',
+  date,
 }: {
   description: string;
   gender?: 'Homme' | 'Femme';
   category?: 'model' | 'haut' | 'bas' | 'chaussures' | 'accessoire' | string;
   className?: string;
   objectFit?: 'cover' | 'contain';
+  date?: string;
 }) => {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -94,7 +96,7 @@ export const GeneratedOutfitImage = ({
     try {
       const normalizedCategory = (category === 'accessoire' ? 'accessoires' : category) as 'model' | 'haut' | 'bas' | 'chaussures' | 'accessoires' | 'full_look' | undefined;
       const result = await generateOutfitImage({ itemDescription: description, gender, category: normalizedCategory });
-      
+
       if (isMountedRef.current) {
         setImageUrl(result.imageDataUri);
       }
@@ -102,7 +104,7 @@ export const GeneratedOutfitImage = ({
       // Sauvegarder dans le cache persistant (IndexedDB pour capacité illimitée)
       if (result.imageDataUri) {
         try {
-          await saveImageToCache(cacheKey, result.imageDataUri);
+          await saveImageToCache(cacheKey, result.imageDataUri, date);
         } catch (e) {
           console.warn('[GeneratedOutfitImage] Erreur sauvegarde cache:', e);
         }
@@ -117,7 +119,7 @@ export const GeneratedOutfitImage = ({
         setIsLoading(false);
       }
     }
-  }, [description, gender, category, getCacheKey, handleAiError]);
+  }, [description, gender, category, date, getCacheKey, handleAiError]);
 
   useEffect(() => {
     isMountedRef.current = true;

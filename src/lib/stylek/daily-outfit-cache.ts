@@ -1,5 +1,6 @@
 import type { SuggestOutfitOutput } from '@/ai/flows/intelligent-outfit-suggestion.types';
 import type { StylistRecommendationResult } from './stylist-rules';
+import { purgeImagesOlderThanYesterday } from './image-cache-db';
 
 export interface CachedDailyOutfit {
   targetDate: string; // YYYY-MM-DD
@@ -76,5 +77,47 @@ export function clearCachedDailyOutfit(
     localStorage.removeItem(key);
   } catch (error) {
     console.warn('Erreur suppression cache outfit:', error);
+  }
+}
+
+/**
+ * Purge automatique : supprime du stockage les tenues et les images d'avant-hier et plus anciennes.
+ * Conserve aujourd'hui, hier et demain.
+ */
+export function purgeOutfitsOlderThanYesterday(): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    // Calcul de la date d'hier (YYYY-MM-DD)
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().slice(0, 10);
+
+    // 1. Purge des tenues quotidiennes dans localStorage (clés kolyoum_daily_outfit_YYYY-MM-DD_*)
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(CACHE_PREFIX)) {
+        // Extraire la date : kolyoum_daily_outfit_2026-11-19_Homme -> 2026-11-19
+        const afterPrefix = key.slice(CACHE_PREFIX.length);
+        const outfitDate = afterPrefix.split('_')[0];
+        if (outfitDate && outfitDate < yesterdayStr) {
+          keysToRemove.push(key);
+        }
+      }
+    }
+
+    keysToRemove.forEach((key) => {
+      console.log(`[Stylek Cache] Oubli de la tenue d'avant-hier: ${key}`);
+      localStorage.removeItem(key);
+    });
+
+    // 2. Purge des visuels d'avant-hier dans IndexedDB
+    purgeImagesOlderThanYesterday(yesterdayStr).catch((err) => {
+      console.warn('[Stylek Cache] Erreur purge des images:', err);
+    });
+
+  } catch (error) {
+    console.warn('[Stylek Cache] Erreur lors de la purge d\'avant-hier:', error);
   }
 }
