@@ -3,25 +3,89 @@ import { NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 
 /**
- * Génération d'images via Cloudflare Workers AI
- * Utilise le modèle Stable Diffusion XL Lightning pour la rapidité
+ * Modèles Cloudflare Workers AI pour la génération d'images.
+ * Stable Diffusion XL Lightning a été retiré le 20 novembre 2026 par Cloudflare (code 410 Gone).
+ * Migration vers FLUX.1 Schnell (état de l'art, ultra-rapide) avec plusieurs modèles de repli.
  */
+interface CloudflareImageModel {
+    id: string;
+    buildPayload: (prompt: string, negativePrompt?: string) => Record<string, any>;
+}
+
+const CLOUDFLARE_MODELS: CloudflareImageModel[] = [
+    // 1. FLUX.1 Schnell : Nouveau standard Cloudflare Workers AI (12B, 4 steps, ultra-rapide et net)
+    {
+        id: '@cf/black-forest-labs/flux-1-schnell',
+        buildPayload: (prompt: string) => ({
+            prompt,
+            steps: 4,
+        }),
+    },
+    // 2. FLUX.2 Klein 4B : Modèle léger et réactif pour la génération temps réel
+    {
+        id: '@cf/black-forest-labs/flux-2-klein-4b',
+        buildPayload: (prompt: string) => ({
+            prompt,
+        }),
+    },
+    // 3. Leonardo Lucid Origin : Spécialisé design produit et packshots nets
+    {
+        id: '@cf/leonardo/lucid-origin',
+        buildPayload: (prompt: string) => ({
+            prompt,
+        }),
+    },
+    // 4. Stable Diffusion XL Base 1.0 : Repli diffusion traditionnel
+    {
+        id: '@cf/stabilityai/stable-diffusion-xl-base-1.0',
+        buildPayload: (prompt: string, negativePrompt?: string) => ({
+            prompt,
+            negative_prompt: negativePrompt || undefined,
+            num_steps: 20,
+        }),
+    },
+];
+
+/**
+ * Extraction universelle du Data URI d'image depuis la réponse Cloudflare.
+ * Gère à la fois les réponses JSON (result.image en Base64) et les flux binaires bruts.
+ */
+async function extractImageDataUri(response: Response): Promise<string> {
+    const contentType = response.headers.get('content-type') || '';
+
+    // Format standard Workers AI (FLUX, Leonardo, SDXL) : JSON { result: { image: "<base64>" } }
+    if (contentType.includes('application/json')) {
+        const data = await response.json();
+        const base64 = data?.result?.image || data?.image || data?.result;
+        if (typeof base64 === 'string' && base64.length > 100) {
+            if (base64.startsWith('data:image/')) {
+                return base64;
+            }
+            return `data:image/jpeg;base64,${base64}`;
+        }
+        throw new Error('Réponse JSON Cloudflare sans image Base64 valide');
+    }
+
+    // Format flux binaire brut
+    const imageBuffer = await response.arrayBuffer();
+    if (imageBuffer.byteLength > 200) {
+        const base64 = Buffer.from(imageBuffer).toString('base64');
+        const mime = contentType.startsWith('image/') ? contentType : 'image/png';
+        return `data:${mime};base64,${base64}`;
+    }
+
+    throw new Error('Flux d\'image binaire vide ou corrompu');
+}
+
 export async function POST(request: Request) {
     try {
         const { prompt, gender, category } = await request.json();
         const apiToken = process.env.CLOUDFLARE_API_TOKEN;
         const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 
-        if (!apiToken || !accountId) {
-            console.error('Cloudflare configurations missing:', { hasToken: !!apiToken, hasAccountId: !!accountId });
-            return NextResponse.json({
-                error: 'Configurations Cloudflare manquantes (Token ou Account ID).'
-            }, { status: 500 });
-        }
-
-        // Amélioration du prompt selon la catégorie (modèle en pied ou objet packshot isolé)
+        // Amélioration ciblée du prompt selon la catégorie (photo modèle en pied vs packshot studio isolé)
         const cat = category?.toLowerCase() || '';
-        let focusInstruction = 'one single clothing item, studio shot, isolated on white background';
+        let focusInstruction = 'one single clothing item, professional studio shot, isolated on pure white background';
         let negativePrompt = "multiple items, collage, grid, many objects, collection, rack, shelf, store, blurry, watermark, text, human body, face, head, feet, hands, model, split view, triptych, two objects";
         let enhancedPrompt = '';
 
@@ -45,45 +109,103 @@ export async function POST(request: Request) {
             enhancedPrompt = `${focusInstruction}. ${prompt}, ${gender === 'Femme' ? "women style" : "men style"}, high resolution, professional commercial photography, clean studio lighting`;
         }
 
-        console.log('Generating with Cloudflare Workers AI (Targeted):', enhancedPrompt);
+        console.log(`[Stylek Image API] Génération demandée pour: "${enhancedPrompt.slice(0, 80)}..." (Catégorie: ${cat || 'default'})`);
 
-        const model = "@cf/bytedance/stable-diffusion-xl-lightning";
-        const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
+        // 1. Essai prioritaire via Cloudflare Workers AI avec basculement automatique en cascade
+        if (apiToken && accountId) {
+            for (const modelConfig of CLOUDFLARE_MODELS) {
+                try {
+                    console.log(`[Stylek Image API] Appel Cloudflare avec le modèle : ${modelConfig.id}`);
+                    const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${modelConfig.id}`;
+                    const payload = modelConfig.buildPayload(enhancedPrompt, negativePrompt);
 
-        const response = await fetch(url, {
-            method: "POST",
-            headers: {
-                "Authorization": `Bearer ${apiToken}`,
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                prompt: enhancedPrompt,
-                negative_prompt: negativePrompt
-            }),
-        });
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: {
+                            "Authorization": `Bearer ${apiToken}`,
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify(payload),
+                        signal: AbortSignal.timeout(25000), // 25s timeout
+                    });
 
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Cloudflare AI Error:', response.status, errorText);
-            return NextResponse.json({ error: 'Erreur API Cloudflare Workers AI' }, { status: response.status });
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        console.warn(`[Stylek Image API] Modèle Cloudflare ${modelConfig.id} a échoué (HTTP ${response.status}):`, errorText.slice(0, 200));
+                        continue; // Passe au modèle suivant
+                    }
+
+                    const imageDataUri = await extractImageDataUri(response);
+                    console.log(`[Stylek Image API] Succès Cloudflare avec le modèle : ${modelConfig.id}`);
+
+                    return NextResponse.json({
+                        success: true,
+                        imageDataUri,
+                        modelUsed: modelConfig.id,
+                    });
+                } catch (err: any) {
+                    console.warn(`[Stylek Image API] Erreur réseau/modèle (${modelConfig.id}):`, err?.message);
+                    continue;
+                }
+            }
+        } else {
+            console.warn('[Stylek Image API] Identifiants Cloudflare absents (Token ou Account ID). Recherche de repli.');
         }
 
-        // Cloudflare renvoie directement le flux binaire de l'image (PNG ou JPEG)
-        const imageBuffer = await response.arrayBuffer();
-        const base64 = Buffer.from(imageBuffer).toString('base64');
-        const contentType = response.headers.get('content-type') || 'image/png';
+        // 2. Repli Hugging Face (si clé API disponible)
+        const hfApiKey = process.env.HUGGINGFACE_API_KEY;
+        if (hfApiKey) {
+            const hfModels = [
+                "black-forest-labs/FLUX.1-schnell",
+                "stabilityai/stable-diffusion-xl-base-1.0",
+                "runwayml/stable-diffusion-v1-5"
+            ];
+            for (const hfModel of hfModels) {
+                try {
+                    console.log(`[Stylek Image API] Essai repli Hugging Face : ${hfModel}`);
+                    const hfUrl = `https://api-inference.huggingface.co/models/${hfModel}`;
+                    const hfResp = await fetch(hfUrl, {
+                        method: "POST",
+                        headers: {
+                            "Authorization": `Bearer ${hfApiKey}`,
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            inputs: enhancedPrompt,
+                            parameters: hfModel.includes('FLUX') ? { num_inference_steps: 4 } : undefined,
+                        }),
+                        signal: AbortSignal.timeout(25000),
+                    });
 
-        console.log('Successfully generated image with Cloudflare');
+                    if (hfResp.ok) {
+                        const blob = await hfResp.blob();
+                        if (blob.size > 500) {
+                            const buffer = await blob.arrayBuffer();
+                            const base64 = Buffer.from(buffer).toString('base64');
+                            const mime = blob.type || 'image/jpeg';
+                            console.log(`[Stylek Image API] Succès Hugging Face avec : ${hfModel}`);
+                            return NextResponse.json({
+                                success: true,
+                                imageDataUri: `data:${mime};base64,${base64}`,
+                                modelUsed: hfModel,
+                            });
+                        }
+                    }
+                } catch (hfErr: any) {
+                    console.warn(`[Stylek Image API] Erreur Hugging Face (${hfModel}):`, hfErr?.message);
+                }
+            }
+        }
 
+        // Si aucun modèle n'a répondu
         return NextResponse.json({
-            success: true,
-            imageDataUri: `data:${contentType};base64,${base64}`
-        });
+            error: "Impossible de générer l'image avec les modèles disponibles. Veuillez réessayer dans un instant."
+        }, { status: 502 });
 
     } catch (error: any) {
-        console.error('Cloudflare API Route Error:', error);
+        console.error('[Stylek Image API] Erreur critique route POST:', error);
         return NextResponse.json(
-            { error: 'Échec de la génération sur Cloudflare', details: error?.message },
+            { error: 'Échec de la génération sur le serveur', details: error?.message },
             { status: 500 }
         );
     }
