@@ -1,12 +1,12 @@
-
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import { Loader2, XCircle } from 'lucide-react';
 import { generateOutfitImage } from '@/ai/flows/generate-outfit-image-ai';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { getImageFromCache, saveImageToCache, removeImageFromCache } from '@/lib/stylek/image-cache-db';
 
 export const GeneratedOutfitImage = ({
   description,
@@ -25,14 +25,22 @@ export const GeneratedOutfitImage = ({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
   const { toast } = useToast();
+  const isMountedRef = useRef(true);
 
+  // Clé de cache robuste basée sur le hash du texte complet, la catégorie et le genre
   const getCacheKey = useCallback((desc: string, g?: string, cat?: string) => {
-    const clean = desc.slice(0, 45).replace(/[^a-zA-Z0-9]/g, '_');
-    return `kolyoum_outfit_img_${cat || 'model'}_${g || 'all'}_${clean}`;
+    let hash = 0;
+    const str = `${cat || 'model'}_${g || 'all'}_${desc.trim().toLowerCase()}`;
+    for (let i = 0; i < str.length; i++) {
+      hash = ((hash << 5) - hash) + str.charCodeAt(i);
+      hash |= 0;
+    }
+    const cleanPrefix = desc.slice(0, 30).replace(/[^a-zA-Z0-9]/g, '_');
+    return `kolyoum_outfit_img_${cat || 'model'}_${cleanPrefix}_${Math.abs(hash)}`;
   }, []);
 
   const handleAiError = useCallback((error: any) => {
-    const errorMessage = String(error.message || '');
+    const errorMessage = String(error?.message || '');
     if (errorMessage.includes('429') || errorMessage.includes('quota')) {
       toast({
         variant: 'destructive',
@@ -60,47 +68,63 @@ export const GeneratedOutfitImage = ({
 
     const cacheKey = getCacheKey(description, gender, category);
 
-    // Vérifier le cache local pour réutilisation immédiate
-    if (!forceRefresh && typeof window !== 'undefined') {
+    // 1. Vérification dans le cache persistant (IndexedDB puis localStorage)
+    // À chaque actualisation, si l'image existe déjà, elle est affichée immédiatement SANS régénération
+    if (!forceRefresh) {
       try {
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
+        const cached = await getImageFromCache(cacheKey);
+        if (cached && isMountedRef.current) {
           setImageUrl(cached);
           setIsLoading(false);
           setError(false);
           return;
         }
       } catch (e) {
-        console.warn('Erreur lecture cache image:', e);
+        console.warn('[GeneratedOutfitImage] Erreur lecture cache:', e);
       }
+    } else {
+      // Si l'utilisateur demande explicitement une régénération, nettoyer l'ancien cache
+      await removeImageFromCache(cacheKey);
     }
 
+    if (!isMountedRef.current) return;
     setIsLoading(true);
     setError(false);
-    setImageUrl(null);
 
     try {
-      const result = await generateOutfitImage({ itemDescription: description, gender, category });
-      setImageUrl(result.imageDataUri);
+      const normalizedCategory = (category === 'accessoire' ? 'accessoires' : category) as 'model' | 'haut' | 'bas' | 'chaussures' | 'accessoires' | 'full_look' | undefined;
+      const result = await generateOutfitImage({ itemDescription: description, gender, category: normalizedCategory });
+      
+      if (isMountedRef.current) {
+        setImageUrl(result.imageDataUri);
+      }
 
-      // Sauvegarder dans le cache local
-      if (typeof window !== 'undefined' && result.imageDataUri) {
+      // Sauvegarder dans le cache persistant (IndexedDB pour capacité illimitée)
+      if (result.imageDataUri) {
         try {
-          localStorage.setItem(cacheKey, result.imageDataUri);
+          await saveImageToCache(cacheKey, result.imageDataUri);
         } catch (e) {
-          console.warn('Erreur sauvegarde cache image:', e);
+          console.warn('[GeneratedOutfitImage] Erreur sauvegarde cache:', e);
         }
       }
     } catch (e: any) {
-      setError(true);
-      handleAiError(e);
+      if (isMountedRef.current) {
+        setError(true);
+        handleAiError(e);
+      }
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [description, gender, category, getCacheKey, handleAiError]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     generate(false);
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [generate]);
 
   if (isLoading) {

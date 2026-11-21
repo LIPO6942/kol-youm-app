@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
@@ -52,6 +52,33 @@ export default function OutfitSuggester() {
   const [currentPhotoConstraints, setCurrentPhotoConstraints] = useState<GenerateOutfitFromPhotoInput | null>(null);
   const [regeneratingPart, setRegeneratingPart] = useState<OutfitPart | null>(null);
   const [baseItemPhoto, setBaseItemPhoto] = useState<string | null>(null);
+
+  // Charger la dernière suggestion personnalisée sauvegardée au montage (évite de régénérer au rafraîchissement)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const savedPhoto = localStorage.getItem('kolyoum_saved_photo_suggestion');
+        const savedBase = localStorage.getItem('kolyoum_saved_base_item_photo');
+        const savedConstraints = localStorage.getItem('kolyoum_saved_photo_constraints');
+        if (savedPhoto && savedBase) {
+          setPhotoSuggestion(JSON.parse(savedPhoto));
+          setBaseItemPhoto(savedBase);
+          if (savedConstraints) {
+            setCurrentPhotoConstraints(JSON.parse(savedConstraints));
+          }
+          setShowCustomSection(true);
+        } else {
+          const savedSuggestion = localStorage.getItem('kolyoum_saved_custom_suggestion');
+          if (savedSuggestion) {
+            setSuggestion(JSON.parse(savedSuggestion));
+            setShowCustomSection(true);
+          }
+        }
+      } catch (e) {
+        console.warn('Erreur chargement suggestion personnalisée sauvegardée:', e);
+      }
+    }
+  }, []);
 
   const getSuggestion = async (input: SuggestOutfitInput & { baseItemPhotoDataUri?: string, baseItemType?: 'haut' | 'bas' | 'chaussures' | 'accessoires' }) => {
     setIsGenerating(true);
@@ -132,6 +159,12 @@ export default function OutfitSuggester() {
         };
         setCurrentPhotoConstraints(photoInput);
         setBaseItemPhoto(input.baseItemPhotoDataUri);
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('kolyoum_saved_photo_constraints', JSON.stringify(photoInput));
+            localStorage.setItem('kolyoum_saved_base_item_photo', input.baseItemPhotoDataUri);
+          } catch (e) {}
+        }
 
         const descriptionResult = await generateOutfitFromPhoto(photoInput);
 
@@ -163,13 +196,19 @@ export default function OutfitSuggester() {
             .then(imageResult => {
               setPhotoSuggestion((prev: PhotoSuggestion | null) => {
                 if (!prev) return null;
-                return {
+                const updated = {
                   ...prev,
                   [part.key]: {
                     ...prev[part.key],
                     imageDataUri: imageResult.imageDataUri
                   }
                 };
+                if (typeof window !== 'undefined') {
+                  try {
+                    localStorage.setItem('kolyoum_saved_photo_suggestion', JSON.stringify(updated));
+                  } catch (e) {}
+                }
+                return updated;
               });
             })
             .catch(error => {
@@ -181,6 +220,12 @@ export default function OutfitSuggester() {
         setPhotoSuggestion(null);
         const result = await suggestOutfit({ ...commonInput, baseItem: input.baseItem });
         setSuggestion(result);
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('kolyoum_saved_custom_suggestion', JSON.stringify(result));
+            localStorage.removeItem('kolyoum_saved_photo_suggestion');
+          } catch (e) {}
+        }
       }
 
     } catch (error) {
@@ -217,13 +262,19 @@ export default function OutfitSuggester() {
 
       setPhotoSuggestion((prev: PhotoSuggestion | null) => {
         if (!prev) return null;
-        return {
+        const updated = {
           ...prev,
           [part]: {
             description: newDescription,
             imageDataUri: imageDataUri
           }
         };
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('kolyoum_saved_photo_suggestion', JSON.stringify(updated));
+          } catch (e) {}
+        }
+        return updated;
       });
 
     } catch (error) {
