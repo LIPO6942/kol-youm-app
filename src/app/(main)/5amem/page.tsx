@@ -6,6 +6,7 @@ import DailyQuiz from "@/components/5amem/daily-quiz";
 import Talla3Game from "@/components/5amem/talla3-game";
 import ScoresDashboard from "@/components/5amem/scores-dashboard";
 import TriviaTab from "@/components/5amem/trivia-tab";
+import DailyExpressionCard from "@/components/5amem/daily-expression-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2 } from 'lucide-react';
 
@@ -57,6 +58,10 @@ export default function AmemPage() {
           Stimulez votre esprit avec nos quiz quotidiens, jeux d'ordre et anecdotes de culture générale.
         </p>
       </div>
+
+      {/* Carte Expression du jour (FR / EN avec comment l'utiliser) */}
+      <DailyExpressionCard />
+
       <Suspense fallback={
         <div className="w-full min-h-[300px] flex flex-col justify-center items-center">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
