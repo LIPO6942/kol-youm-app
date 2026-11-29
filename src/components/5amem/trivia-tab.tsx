@@ -7,169 +7,109 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
-import { addTriviaFeedback, type TriviaFeedback, getCommunityTrivia } from '@/lib/firebase/firestore';
+import { 
+  addTriviaFeedback, 
+  type TriviaFeedback, 
+  getCommunityTrivia, 
+  addCommunityTrivia 
+} from '@/lib/firebase/firestore';
 import { generateAndSaveTrivia } from '@/app/actions/generate-trivia';
 import { getCommunityTriviaAction } from '@/app/actions/get-community-trivia';
+import { STATIC_TRIVIA_DATABASE, type TriviaItem } from '@/lib/5amem/trivia-database';
 import { useToast } from '@/hooks/use-toast';
-import { Sparkles, Lightbulb, RotateCcw, Loader2, BookOpen, AlertCircle } from 'lucide-react';
+import { Sparkles, Lightbulb, Loader2, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-type TriviaItem = {
-  id: string;
-  category: string;
-  title: string;
-  content: string;
-  imageUrl?: string;
-  sourceUrl?: string;
-};
-
-// Base d'anecdotes fiables, culturelles et universelles (toujours accessibles, même hors ligne)
-const STATIC_TRIVIA_DATABASE: TriviaItem[] = [
-  {
-    id: 'kafteji-origin',
-    category: 'Gastronomie',
-    title: 'Le secret du Kafteji tunisien',
-    content: "Le nom 'Kafteji' vient du mot turc 'Köfteci' (le marchand de boulettes). Importé sous l'Empire ottoman, le plat a été réinventé à Kairouan au XIXe siècle en remplaçant la viande par un mélange savoureux de courge, piments, tomates et foie coupés au couteau traditionnel.",
-    imageUrl: 'https://images.unsplash.com/photo-1541544741938-0af808871cc0?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Kafteji',
-  },
-  {
-    id: 'el-jem-amphitheatre',
-    category: 'Histoire',
-    title: "Le mystère du Colisée d'El Jem",
-    content: "L'amphithéâtre d'El Jem (l'antique Thysdrus) est le troisième plus grand amphithéâtre romain au monde, pouvant accueillir jusqu'à 35 000 spectateurs. Fait remarquable : il a été bâti entièrement sans fondations creusées dans la roche, reposant sur un socle de blocs de grès dunaires assemblés au millimètre.",
-    imageUrl: 'https://images.unsplash.com/photo-1584646098378-0874589d76b1?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Amphith%C3%A9%C3%A2tre_d%27El_Jem',
-  },
-  {
-    id: 'jasmin-symbole',
-    category: 'Culture',
-    title: 'La tradition du Machmoum de Jasmin',
-    content: "Le machmoum, ce petit bouquet de fleurs de jasmin confectionné à la main, n'est pas seulement un emblème olfactif tunisien : traditionnellement, le porter derrière l'oreille gauche signale que l'on est célibataire, tandis que le porter à droite indique qu'on est engagé ou marié.",
-    imageUrl: 'https://images.unsplash.com/photo-1589308078059-be1415eab4c3?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Machmoum',
-  },
-  {
-    id: 'didon-carthage',
-    category: 'Histoire',
-    title: 'La ruse de la peau de bœuf de Didon',
-    content: "Selon la légende, la princesse phénicienne Élyssa (Didon) demanda au roi berbère Hiarbas autant de terre qu'en pouvait couvrir une peau de bœuf pour fonder Carthage. Elle découpa la peau en lanières si fines qu'elle parvint à encercler toute la colline de Byrsa.",
-    imageUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Didon',
-  },
-  {
-    id: 'cleopatre-lune',
-    category: 'Histoire',
-    title: "Cléopâtre et l'alunissage d'Apollo 11",
-    content: "Chronologiquement, Cléopâtre VII (née en 69 av. J.-C.) a vécu plus près de l'alunissage d'Apollo 11 en 1969 que de la construction de la grande pyramide de Gizeh, érigée vers 2560 av. J.-C.",
-    imageUrl: 'https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Cl%C3%A9op%C3%A2tre_VII',
-  },
-  {
-    id: 'miel-immortel',
-    category: 'Science',
-    title: 'Le miel ne périme jamais',
-    content: "Grâce à son très faible taux d'humidité et son pH acide naturel, les bactéries et micro-organismes ne peuvent pas s'y développer. Des archéologues ont retrouvé dans des tombes égyptiennes du miel vieux de plus de 3 000 ans parfaitement comestible.",
-    imageUrl: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Miel',
-  },
-  {
-    id: 'baleine-coeur',
-    category: 'Science',
-    title: "Le cœur géant de la baleine bleue",
-    content: "Le cœur d'une baleine bleue adulte pèse près de 180 kg (la taille d'une petite voiture) et ses artères sont si larges qu'un humain pourrait y nager. En plongée profonde, il ne bat que 2 fois par minute pour économiser l'oxygène.",
-    imageUrl: 'https://images.unsplash.com/photo-1568430462989-44163eb1752f?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Baleine_bleue',
-  },
-  {
-    id: 'espace-odeur',
-    category: 'Espace',
-    title: "L'odeur singulière de l'espace",
-    content: "Bien que l'espace soit sous vide, les astronautes remarquent sur leurs combinaisons dès leur retour dans le sas une odeur très distincte : un mélange d'ozone, de métal chaud et de steak grillé, causé par les vibrations énergétiques des particules stellaires.",
-    imageUrl: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Espace_(cosmologie)',
-  },
-  {
-    id: 'venus-jour',
-    category: 'Espace',
-    title: 'Une journée plus longue qu’une année sur Vénus',
-    content: "Vénus tourne sur elle-même de manière exceptionnellement lente : il lui faut 243 jours terrestres pour effectuer une seule rotation, alors qu'elle ne met que 225 jours pour faire le tour du Soleil. Un jour vénusien est donc plus long que son année !",
-    imageUrl: 'https://images.unsplash.com/photo-1614728894747-a83421e2b9c9?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/V%C3%A9nus_(plan%C3%A8te)',
-  },
-  {
-    id: 'octopuses-hearts',
-    category: 'Science',
-    title: 'Les 3 cœurs et le sang bleu du poulpe',
-    content: "Le poulpe possède trois cœurs : deux pompent le sang vers les branchies et le troisième vers le reste du corps. De plus, son sang est bleu car il utilise une protéine riche en cuivre (l'hémocyanine) pour transporter l'oxygène dans les eaux froides et pauvres en oxygène.",
-    imageUrl: 'https://images.unsplash.com/photo-1545671913-b89ac1b4ac10?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Poulpe',
-  },
-  {
-    id: 'tour-eiffel-ete',
-    category: 'Science',
-    title: 'La Tour Eiffel grandit en été',
-    content: "En raison du phénomène physique de dilatation thermique du fer puddlé sous l'effet de la chaleur, la Tour Eiffel peut mesurer jusqu'à 15 centimètres de plus en plein été qu'en hiver, et s'incliner légèrement à l'opposé du Soleil.",
-    imageUrl: 'https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Tour_Eiffel',
-  },
-  {
-    id: 'mona-lisa-vol',
-    category: 'Art',
-    title: 'Le vol qui rendit la Joconde célèbre',
-    content: "Avant 1911, la Joconde de Léonard de Vinci était une œuvre admirée des spécialistes mais peu connue du grand public. C'est son vol rocambolesque par un vitrier italien nommé Vincenzo Peruggia et la frénésie médiatique internationale qui dura deux ans qui en ont fait le tableau le plus célèbre du monde.",
-    imageUrl: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/La_Joconde',
-  },
-  {
-    id: 'arbres-communication',
-    category: 'Science',
-    title: 'Le réseau secret de communication des forêts',
-    content: "Sous la terre, les arbres d'une même forêt sont interconnectés par un réseau mycorhizien de filaments de champignons (surnommé le 'Wood Wide Web'). Ce réseau leur permet d'échanger des nutriments et de s'envoyer des signaux chimiques d'alerte en cas d'attaque d'insectes.",
-    imageUrl: 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Mycorhize',
-  },
-  {
-    id: 'chocolat-monnaie',
-    category: 'Histoire',
-    title: 'Les fèves de cacao comme monnaie officielle',
-    content: "Chez les Mayas et les Aztèques, les fèves de cacao étaient si précieuses qu'elles servaient de monnaie d'échange courante : un lapin coûtait 10 fèves de cacao, et une journée de travail environ 100 fèves. Certains faussaires s'amusaient même à fabriquer de fausses fèves en terre cuite !",
-    imageUrl: 'https://images.unsplash.com/photo-1549007994-cb92caebd54b?w=600&auto=format&fit=crop',
-    sourceUrl: 'https://fr.wikipedia.org/wiki/Chocolat',
-  },
-];
 
 export default function TriviaTab() {
   const searchParams = useSearchParams();
   const { user, userProfile } = useAuth();
   const { toast } = useToast();
+
   const [currentTrivia, setCurrentTrivia] = useState<TriviaItem | null>(null);
   const [communityTrivia, setCommunityTrivia] = useState<TriviaItem[]>([]);
   const [isLoadingDb, setIsLoadingDb] = useState(true);
+  const [isFetchingFresh, setIsFetchingFresh] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generationError, setGenerationError] = useState<string | null>(null);
-  const [, setUserRating] = useState<TriviaFeedback['rating'] | null>(null);
-  const [feedbackMap, setFeedbackMap] = useState<Map<string, TriviaFeedback['rating']>>(new Map());
+
+  // Ensemble local des IDs déjà lus par cet utilisateur (localStorage + session)
+  const [localReadIds, setLocalReadIds] = useState<string[]>([]);
 
   const [swipeDirection, setSwipeDirection] = useState<'left' | 'right' | null>(null);
   const startTimeRef = useRef<number>(Date.now());
   const hasClickedWikiRef = useRef<boolean>(false);
   const hasInitialized = useRef<boolean>(false);
+  const isFetchingRef = useRef<boolean>(false);
 
+  const storageKey = useMemo(
+    () => `kolyoum_trivia_read_${user?.uid || 'guest'}`,
+    [user?.uid]
+  );
+
+  // Charger les anecdotes déjà lues depuis localStorage pour cet utilisateur
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setLocalReadIds(parsed);
+        }
+      }
+    } catch {}
+  }, [storageKey]);
+
+  // Base complète fusionnée et dédoublonnée (Statique + Communauté Firestore)
   const combinedDatabase = useMemo(() => {
-    // Évite les doublons d'id entre la base statique et la communauté
     const map = new Map<string, TriviaItem>();
-    STATIC_TRIVIA_DATABASE.forEach(item => map.set(item.id, item));
-    communityTrivia.forEach(item => map.set(item.id, item));
+    const seenTitles = new Set<string>();
+
+    STATIC_TRIVIA_DATABASE.forEach((item) => {
+      map.set(item.id, item);
+      seenTitles.add(item.title.toLowerCase().trim());
+    });
+
+    communityTrivia.forEach((item) => {
+      const normTitle = item.title?.toLowerCase().trim();
+      if (!map.has(item.id) && (!normTitle || !seenTitles.has(normTitle))) {
+        map.set(item.id, item);
+        if (normTitle) seenTitles.add(normTitle);
+      }
+    });
+
     return Array.from(map.values());
   }, [communityTrivia]);
+
+  // Ensemble strict des IDs déjà lus (Firestore + LocalStorage)
+  const readIdsSet = useMemo(() => {
+    const set = new Set<string>(localReadIds);
+    if (userProfile?.triviaFeedback) {
+      userProfile.triviaFeedback.forEach((fb) => set.add(fb.triviaId));
+    }
+    return set;
+  }, [localReadIds, userProfile?.triviaFeedback]);
+
+  // Uniquement les anecdotes NON LUES pour cet utilisateur
+  const unreadDatabase = useMemo(
+    () => combinedDatabase.filter((item) => !readIdsSet.has(item.id)),
+    [combinedDatabase, readIdsSet]
+  );
+
+  // Compteur logique : compte uniquement les anecdotes lues qui font partie du catalogue affiché (jamais 29/27)
+  const readInPoolCount = useMemo(
+    () => combinedDatabase.filter((item) => readIdsSet.has(item.id)).length,
+    [combinedDatabase, readIdsSet]
+  );
+
+  const progressPercent = useMemo(() => {
+    if (combinedDatabase.length === 0) return 0;
+    return Math.min(100, Math.round((readInPoolCount / combinedDatabase.length) * 100));
+  }, [readInPoolCount, combinedDatabase.length]);
 
   const getCategoryPreferences = useCallback(() => {
     const categoryAffinity: Record<string, number> = {};
     if (userProfile?.triviaFeedback) {
-      userProfile.triviaFeedback.forEach(fb => {
-        const item = combinedDatabase.find(t => t.id === fb.triviaId);
+      userProfile.triviaFeedback.forEach((fb) => {
+        const item = combinedDatabase.find((t) => t.id === fb.triviaId);
         if (item) {
           let score = 0;
           if (fb.rating === 'interessant') score = 5;
@@ -190,212 +130,212 @@ export default function TriviaTab() {
     return { preferred, disliked, categoryAffinity };
   }, [userProfile?.triviaFeedback, combinedDatabase]);
 
-  const selectNextTrivia = useCallback(() => {
-    const ratedIds = Array.from(feedbackMap.keys());
-    let seenIds: string[] = [];
-    try {
-      const stored = localStorage.getItem('kolyoum_trivia_seen');
-      if (stored) seenIds = JSON.parse(stored);
-    } catch(e) {}
-
-    const excludedIds = Array.from(new Set([...ratedIds, ...seenIds]));
-    const unratedTrivia = combinedDatabase.filter(item => !excludedIds.includes(item.id));
-
-    const { categoryAffinity } = getCategoryPreferences();
-
-    const filteredUnrated = unratedTrivia.filter(item => {
-      const score = categoryAffinity[item.category] || 0;
-      return score > -10;
-    });
-
-    const activeUnrated = filteredUnrated.length > 0 ? filteredUnrated : unratedTrivia;
-
-    if (activeUnrated.length === 0) {
-      // Toutes les anecdotes ont été vues : on réinitialise l'historique de lecture locale pour boucler
-      seenIds = [];
+  // Enregistrer une anecdote comme lue localement de façon persistante
+  const markTriviaAsReadLocally = useCallback((triviaId: string) => {
+    setLocalReadIds((prev) => {
+      if (prev.includes(triviaId)) return prev;
+      const updated = [...prev, triviaId];
       try {
-        localStorage.setItem('kolyoum_trivia_seen', '[]');
-      } catch(e) {}
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  }, [storageKey]);
 
-      const allUnrated = combinedDatabase.filter(item => !ratedIds.includes(item.id));
-      const pool = allUnrated.length > 0 ? allUnrated : combinedDatabase;
-      if (pool.length === 0) return;
+  // Alimentation silencieuse et automatique en nouvelles anecdotes (IA ou Wikipedia)
+  const fetchFreshTriviaSilently = useCallback(async (displayImmediately = false) => {
+    if (isFetchingRef.current) return null;
+    isFetchingRef.current = true;
+    if (displayImmediately) setIsFetchingFresh(true);
 
-      const chosen = pool[Math.floor(Math.random() * pool.length)];
-      setCurrentTrivia(chosen);
-      setUserRating(null);
-      return;
-    }
-
-    let chosen: TriviaItem;
-    const isSerendipity = Math.random() < 0.2;
-    if (isSerendipity) {
-      chosen = activeUnrated[Math.floor(Math.random() * activeUnrated.length)];
-    } else {
-      const sortedUnrated = [...activeUnrated].sort((a, b) => {
-        const affinityA = categoryAffinity[a.category] || 0;
-        const affinityB = categoryAffinity[b.category] || 0;
-        return affinityB - affinityA;
-      });
-      const topAffinity = categoryAffinity[sortedUnrated[0].category] || 0;
-      const candidates = sortedUnrated.filter(item => (categoryAffinity[item.category] || 0) === topAffinity);
-      chosen = candidates[Math.floor(Math.random() * candidates.length)];
-    }
-
-    setCurrentTrivia(chosen);
-    setUserRating(null);
-
-    seenIds.push(chosen.id);
     try {
-      localStorage.setItem('kolyoum_trivia_seen', JSON.stringify(seenIds));
-    } catch(e) {}
-  }, [feedbackMap, combinedDatabase, getCategoryPreferences]);
+      const { preferred, disliked } = getCategoryPreferences();
+      const existingTitles = combinedDatabase.map((t) => t.title);
+      const result = await generateAndSaveTrivia(preferred, disliked, existingTitles);
 
-  const handleGenerateAI = useCallback(async () => {
-    setIsGenerating(true);
-    setGenerationError(null);
-    const { preferred, disliked } = getCategoryPreferences();
-    try {
-      const result = await generateAndSaveTrivia(preferred, disliked);
       if (result.success && result.trivia) {
-        setCommunityTrivia(prev => [result.trivia!, ...prev]);
-        setCurrentTrivia(result.trivia);
-        setUserRating(null);
-        try {
-          const stored = localStorage.getItem('kolyoum_trivia_seen');
-          let seenIds: string[] = stored ? JSON.parse(stored) : [];
-          seenIds.push(result.trivia.id);
-          localStorage.setItem('kolyoum_trivia_seen', JSON.stringify(seenIds));
-        } catch(e) {}
-        toast({
-          title: "Nouvelle anecdote générée !",
-          description: result.trivia.title,
-        });
-      } else {
-        setGenerationError(result.error || "Génération momentanément indisponible.");
-        toast({
-          title: "Génération IA",
-          description: result.error || "Impossible de joindre l'IA, lecture des anecdotes du catalogue.",
-          variant: "destructive"
-        });
-        // Si aucun trivia n'était affiché, on garantit l'affichage d'un élément de la base
-        if (!currentTrivia) {
-          selectNextTrivia();
+        let finalItem: TriviaItem = result.trivia;
+
+        // Si le serveur n'a pas pu persister via Admin SDK, on sauvegarde via le SDK client Firestore
+        if (!result.savedInAdmin) {
+          try {
+            const clientSaved = await addCommunityTrivia({
+              title: result.trivia.title,
+              content: result.trivia.content,
+              category: result.trivia.category,
+              sourceUrl: result.trivia.sourceUrl,
+              imageUrl: result.trivia.imageUrl,
+            });
+            finalItem = clientSaved;
+          } catch {}
         }
-      }
-    } catch(err) {
-      setGenerationError("Impossible de contacter le service de génération.");
-      if (!currentTrivia) {
-        selectNextTrivia();
-      }
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [getCategoryPreferences, toast, currentTrivia, selectNextTrivia]);
 
-  const handleSwipe = useCallback(async (direction: 'left' | 'right') => {
-    if (!currentTrivia || isSubmitting) return;
-    setIsSubmitting(true);
-    setSwipeDirection(direction);
-
-    const timeSpent = (Date.now() - startTimeRef.current) / 1000;
-    let rating: TriviaFeedback['rating'] = 'mi_interessant';
-
-    if (hasClickedWikiRef.current) {
-      rating = 'interessant';
-    } else if (timeSpent < 4) {
-      rating = 'pas_interessant';
-    } else if (timeSpent >= 8) {
-      rating = 'interessant';
-    }
-
-    try {
-      if (user) {
-        await addTriviaFeedback(user.uid, {
-          triviaId: currentTrivia.id,
-          rating,
-          timestamp: Date.now(),
-          category: currentTrivia.category
+        setCommunityTrivia((prev) => {
+          if (prev.some((p) => p.id === finalItem.id || p.title === finalItem.title)) return prev;
+          return [finalItem, ...prev];
         });
-      }
 
-      let toastTitle = "Suivant ➡️";
-      let toastDesc = "Anecdote passée.";
-      if (rating === 'interessant') {
-        toastTitle = "Aimé ! 💡";
-        toastDesc = "Nous te proposerons plus d'anecdotes similaires.";
-      } else if (rating === 'pas_interessant') {
-        toastTitle = "Pas aimé 👎";
-        toastDesc = "Nous réduirons ce genre d'anecdotes.";
+        if (displayImmediately) {
+          setCurrentTrivia(finalItem);
+        }
+        return finalItem;
       }
-
-      toast({
-        title: toastTitle,
-        description: toastDesc,
-        duration: 1500
-      });
     } catch (err) {
-      console.error("Error saving trivia feedback", err);
+      console.warn('[Trivia Auto-Fetch] Erreur silencieuse:', err);
+    } finally {
+      isFetchingRef.current = false;
+      if (displayImmediately) setIsFetchingFresh(false);
     }
+    return null;
+  }, [getCategoryPreferences, combinedDatabase]);
 
-    setTimeout(() => {
-      selectNextTrivia();
-      setSwipeDirection(null);
-      setIsSubmitting(false);
-    }, 200);
-  }, [user, currentTrivia, isSubmitting, selectNextTrivia, toast]);
+  // Choisir la prochaine anecdote NON LUE pour cet utilisateur
+  const selectNextTrivia = useCallback(
+    async (excludeCurrentId?: string) => {
+      const pool = unreadDatabase.filter((item) => item.id !== excludeCurrentId);
 
-  // Récupération des anecdotes de la communauté (avec fallback côté client)
+      // Pré-chargement anticipé si la réserve d'anecdotes non lues devient faible
+      if (pool.length <= 2) {
+        fetchFreshTriviaSilently(false);
+      }
+
+      if (pool.length === 0) {
+        // Plus aucune anecdote locale/Firestore non lue -> on génère ou récupère une nouvelle immédiatement
+        setCurrentTrivia(null);
+        await fetchFreshTriviaSilently(true);
+        return;
+      }
+
+      const { categoryAffinity } = getCategoryPreferences();
+      const filtered = pool.filter((item) => (categoryAffinity[item.category] || 0) > -10);
+      const activePool = filtered.length > 0 ? filtered : pool;
+
+      let chosen: TriviaItem;
+      const isSerendipity = Math.random() < 0.25;
+      if (isSerendipity) {
+        chosen = activePool[Math.floor(Math.random() * activePool.length)];
+      } else {
+        const sorted = [...activePool].sort((a, b) => {
+          const affinityA = categoryAffinity[a.category] || 0;
+          const affinityB = categoryAffinity[b.category] || 0;
+          return affinityB - affinityA;
+        });
+        const topAffinity = categoryAffinity[sorted[0].category] || 0;
+        const candidates = sorted.filter((item) => (categoryAffinity[item.category] || 0) === topAffinity);
+        chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      setCurrentTrivia(chosen);
+    },
+    [unreadDatabase, getCategoryPreferences, fetchFreshTriviaSilently]
+  );
+
+  // Passer à l'anecdote suivante : marque l'actuelle comme LUE définitivement pour cet utilisateur
+  const handleSwipe = useCallback(
+    async (direction: 'left' | 'right') => {
+      if (!currentTrivia || isSubmitting) return;
+      setIsSubmitting(true);
+      setSwipeDirection(direction);
+
+      const finishedId = currentTrivia.id;
+      const finishedCategory = currentTrivia.category;
+
+      const timeSpent = (Date.now() - startTimeRef.current) / 1000;
+      let rating: TriviaFeedback['rating'] = 'mi_interessant';
+
+      if (hasClickedWikiRef.current) {
+        rating = 'interessant';
+      } else if (timeSpent < 4) {
+        rating = 'pas_interessant';
+      } else if (timeSpent >= 8) {
+        rating = 'interessant';
+      }
+
+      // 1. Marquer immédiatement comme lue localement pour ne JAMAIS la réafficher
+      markTriviaAsReadLocally(finishedId);
+
+      // 2. Sauvegarder dans Firestore pour cet utilisateur
+      try {
+        if (user) {
+          await addTriviaFeedback(user.uid, {
+            triviaId: finishedId,
+            rating,
+            timestamp: Date.now(),
+            category: finishedCategory,
+          });
+        }
+
+        let toastTitle = 'Suivant ➡️';
+        let toastDesc = 'Anecdote enregistrée.';
+        if (rating === 'interessant') {
+          toastTitle = 'Aimé ! 💡';
+          toastDesc = 'Nous te proposerons plus de sujets similaires.';
+        } else if (rating === 'pas_interessant') {
+          toastTitle = 'Noté 👍';
+          toastDesc = 'Anecdote suivante chargée.';
+        }
+
+        toast({
+          title: toastTitle,
+          description: toastDesc,
+          duration: 1400,
+        });
+      } catch (err) {
+        console.error('Error saving trivia feedback', err);
+      }
+
+      setTimeout(() => {
+        selectNextTrivia(finishedId);
+        setSwipeDirection(null);
+        setIsSubmitting(false);
+      }, 200);
+    },
+    [user, currentTrivia, isSubmitting, markTriviaAsReadLocally, selectNextTrivia, toast]
+  );
+
+  // Chargement initial des anecdotes de la communauté
   useEffect(() => {
     let isMounted = true;
     const fetchCommunityTrivia = async () => {
       try {
-        // Tentative 1 : Server Action Admin
         const dbTrivia = await getCommunityTriviaAction();
         if (isMounted && dbTrivia && dbTrivia.length > 0) {
           setCommunityTrivia(dbTrivia);
           return;
         }
-      } catch (e) {}
+      } catch {}
 
       try {
-        // Tentative 2 : Client Firestore
         const clientTrivia = await getCommunityTrivia();
         if (isMounted && clientTrivia && clientTrivia.length > 0) {
           setCommunityTrivia(clientTrivia as TriviaItem[]);
           return;
         }
-      } catch (e) {}
+      } catch {}
     };
 
     fetchCommunityTrivia().finally(() => {
       if (isMounted) setIsLoadingDb(false);
     });
 
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, []);
-
-  useEffect(() => {
-    if (userProfile?.triviaFeedback) {
-      const map = new Map();
-      userProfile.triviaFeedback.forEach(fb => map.set(fb.triviaId, fb.rating));
-      setFeedbackMap(map);
-    }
-  }, [userProfile]);
 
   useEffect(() => {
     startTimeRef.current = Date.now();
     hasClickedWikiRef.current = false;
   }, [currentTrivia]);
 
-  // Sélection initiale dès que le chargement est terminé
+  // Sélection initiale dès que la base est prête
   useEffect(() => {
     if (isLoadingDb) return;
 
     const linkedId = searchParams.get('id');
-    if (linkedId) {
-      const linkedItem = combinedDatabase.find(t => t.id === linkedId);
-      if (linkedItem) {
+    if (linkedId && !hasInitialized.current) {
+      const linkedItem = combinedDatabase.find((t) => t.id === linkedId);
+      if (linkedItem && !readIdsSet.has(linkedItem.id)) {
         setCurrentTrivia(linkedItem);
         hasInitialized.current = true;
         return;
@@ -405,30 +345,44 @@ export default function TriviaTab() {
     if (!hasInitialized.current) {
       hasInitialized.current = true;
       selectNextTrivia();
+    } else if (currentTrivia && readIdsSet.has(currentTrivia.id) && !isSubmitting) {
+      // Si l'anecdote affichée s'avère déjà lue une fois le profil Firestore synchronisé, on passe automatiquement à une non-lue
+      selectNextTrivia(currentTrivia.id);
     }
-  }, [searchParams, isLoadingDb, combinedDatabase, selectNextTrivia]);
+  }, [searchParams, isLoadingDb, combinedDatabase, readIdsSet, currentTrivia, isSubmitting, selectNextTrivia]);
 
   const getCategoryColor = (category: string) => {
     switch (category) {
-      case 'Histoire': return 'bg-amber-500/10 text-amber-500 border-amber-500/20';
-      case 'Gastronomie': return 'bg-rose-500/10 text-rose-500 border-rose-500/20';
-      case 'Culture': return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20';
-      case 'Géographie': return 'bg-sky-500/10 text-sky-500 border-sky-500/20';
-      case 'Art': return 'bg-purple-500/10 text-purple-500 border-purple-500/20';
-      case 'Science': return 'bg-teal-500/10 text-teal-500 border-teal-500/20';
-      case 'Espace': return 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20';
-      default: return 'bg-primary/10 text-primary border-primary/20';
+      case 'Histoire':
+        return 'bg-amber-500/10 text-amber-500 border-amber-500/20';
+      case 'Gastronomie':
+        return 'bg-rose-500/10 text-rose-500 border-rose-500/20';
+      case 'Culture':
+        return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20';
+      case 'Géographie':
+        return 'bg-sky-500/10 text-sky-500 border-sky-500/20';
+      case 'Art':
+        return 'bg-purple-500/10 text-purple-500 border-purple-500/20';
+      case 'Science':
+        return 'bg-teal-500/10 text-teal-500 border-teal-500/20';
+      case 'Espace':
+        return 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20';
+      case 'Nature':
+        return 'bg-green-500/10 text-green-500 border-green-500/20';
+      case 'Cinéma':
+        return 'bg-pink-500/10 text-pink-500 border-pink-500/20';
+      default:
+        return 'bg-primary/10 text-primary border-primary/20';
     }
   };
 
-  const ratedCount = feedbackMap.size;
-  const progressPercent = combinedDatabase.length > 0 ? Math.min(100, Math.round((ratedCount / combinedDatabase.length) * 100)) : 0;
-
-  if (isLoadingDb) {
+  if (isLoadingDb || (isFetchingFresh && !currentTrivia)) {
     return (
       <Card className="max-w-2xl mx-auto min-h-[350px] flex flex-col justify-center items-center bg-card/60 backdrop-blur-xl border-dashed">
         <Loader2 className="h-10 w-10 animate-spin text-primary" />
-        <p className="mt-4 text-base text-muted-foreground">Chargement des anecdotes...</p>
+        <p className="mt-4 text-base text-muted-foreground">
+          {isFetchingFresh ? "Recherche d'une nouvelle anecdote..." : 'Chargement des anecdotes...'}
+        </p>
       </Card>
     );
   }
@@ -438,17 +392,17 @@ export default function TriviaTab() {
       <div className="w-full max-w-2xl mx-auto space-y-4">
         <Card className="min-h-[300px] flex flex-col justify-center items-center text-center p-6 bg-card/60 backdrop-blur-xl border border-dashed border-indigo-200">
           <Sparkles className="h-12 w-12 text-indigo-400 mb-4 opacity-50" />
-          <h3 className="text-xl font-headline font-semibold mb-2">Chargement d'une anecdote</h3>
+          <h3 className="text-xl font-headline font-semibold mb-2">Découvrir une nouvelle anecdote</h3>
           <p className="text-muted-foreground mb-6 max-w-sm">
-            Cliquez ci-dessous pour démarrer la lecture des anecdotes !
+            Vous avez exploré toutes les anecdotes actuelles ! Touchez ci-dessous pour en charger une nouvelle inédite.
           </p>
-          
-          <Button 
-            onClick={selectNextTrivia} 
+
+          <Button
+            onClick={() => fetchFreshTriviaSilently(true)}
             className="rounded-full shadow-lg bg-indigo-600 hover:bg-indigo-700 text-white"
           >
             <Lightbulb className="mr-2 h-4 w-4" />
-            Découvrir une anecdote
+            Charger une nouvelle anecdote
           </Button>
         </Card>
       </div>
@@ -457,49 +411,22 @@ export default function TriviaTab() {
 
   return (
     <div className="w-full max-w-2xl mx-auto space-y-4">
+      {/* Barre de progression logique (toujours <= 100%) */}
       <div className="bg-card/50 backdrop-blur-md border rounded-xl p-3 flex items-center justify-between text-xs sm:text-sm">
         <div className="flex items-center gap-2">
           <BookOpen className="h-4 w-4 text-primary" />
           <span className="font-medium">
-            Anecdotes lues : {ratedCount} / {combinedDatabase.length}
+            Anecdotes lues : {readInPoolCount} / {combinedDatabase.length}
           </span>
         </div>
         <div className="w-32 bg-secondary rounded-full h-2 overflow-hidden hidden sm:block">
-          <div 
-            className="bg-primary h-full transition-all duration-500 ease-out" 
+          <div
+            className="bg-primary h-full transition-all duration-500 ease-out"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
         <span className="text-muted-foreground text-xs">{progressPercent}% complété</span>
       </div>
-
-      <div className="flex justify-center mb-6">
-        <Button 
-          onClick={handleGenerateAI} 
-          disabled={isGenerating}
-          variant="outline"
-          className="rounded-full shadow-md bg-white hover:bg-slate-50 text-indigo-600 border-indigo-200"
-        >
-          {isGenerating ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Génération en cours...
-            </>
-          ) : (
-            <>
-              <Sparkles className="mr-2 h-4 w-4" />
-              Générer une anecdote inédite avec l'IA
-            </>
-          )}
-        </Button>
-      </div>
-
-      {generationError && (
-        <div className="flex items-center text-xs text-amber-700 dark:text-amber-300 mb-4 justify-center bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-lg">
-          <AlertCircle className="w-4 h-4 mr-2 shrink-0 text-amber-500" />
-          <span>{generationError}</span>
-        </div>
-      )}
 
       <AnimatePresence mode="wait">
         <motion.div
@@ -507,7 +434,7 @@ export default function TriviaTab() {
           drag="x"
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={0.7}
-          onDragEnd={async (event, info) => {
+          onDragEnd={async (_event, info) => {
             const offset = info.offset.x;
             const velocity = info.velocity.x;
             if (offset < -120 || velocity < -500) {
@@ -518,11 +445,11 @@ export default function TriviaTab() {
           }}
           initial={{ opacity: 0, y: 20, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ 
-            opacity: 0, 
-            x: swipeDirection === 'left' ? -200 : (swipeDirection === 'right' ? 200 : -20), 
-            rotate: swipeDirection === 'left' ? -12 : (swipeDirection === 'right' ? 12 : 0),
-            scale: 0.95 
+          exit={{
+            opacity: 0,
+            x: swipeDirection === 'left' ? -200 : swipeDirection === 'right' ? 200 : -20,
+            rotate: swipeDirection === 'left' ? -12 : swipeDirection === 'right' ? 12 : 0,
+            scale: 0.95,
           }}
           transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
           className="cursor-grab active:cursor-grabbing touch-none select-none"
@@ -534,10 +461,12 @@ export default function TriviaTab() {
 
             <CardHeader className="space-y-3 pb-4">
               <div className="flex items-center justify-between">
-                <span className={cn(
-                  "text-xs px-2.5 py-1 rounded-full border font-semibold tracking-wider uppercase",
-                  getCategoryColor(currentTrivia.category)
-                )}>
+                <span
+                  className={cn(
+                    'text-xs px-2.5 py-1 rounded-full border font-semibold tracking-wider uppercase',
+                    getCategoryColor(currentTrivia.category)
+                  )}
+                >
                   {currentTrivia.category}
                 </span>
                 <div className="flex items-center gap-1.5 text-xs text-amber-500 font-medium">
@@ -553,7 +482,10 @@ export default function TriviaTab() {
             <CardContent className="space-y-4 pb-6">
               <div className="relative w-full h-44 sm:h-52 rounded-xl overflow-hidden border bg-black/40 flex items-center justify-center">
                 <Image
-                  src={currentTrivia.imageUrl || 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=600&auto=format&fit=crop'}
+                  src={
+                    currentTrivia.imageUrl ||
+                    'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=600&auto=format&fit=crop'
+                  }
                   alt={currentTrivia.title}
                   fill
                   className="object-cover opacity-90 transition-transform duration-700 hover:scale-105"
@@ -573,9 +505,9 @@ export default function TriviaTab() {
 
               {currentTrivia.sourceUrl && (
                 <div className="pt-2">
-                  <a 
-                    href={currentTrivia.sourceUrl} 
-                    target="_blank" 
+                  <a
+                    href={currentTrivia.sourceUrl}
+                    target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => {
                       hasClickedWikiRef.current = true;
@@ -602,17 +534,6 @@ export default function TriviaTab() {
               >
                 Passer à la suivante ➡️
               </Button>
-
-              {ratedCount === combinedDatabase.length && combinedDatabase.length > 0 && (
-                <Button
-                  variant="ghost"
-                  onClick={selectNextTrivia}
-                  className="mt-1 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  Continuer la lecture (toutes lues)
-                </Button>
-              )}
             </CardFooter>
           </Card>
         </motion.div>
