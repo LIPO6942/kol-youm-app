@@ -74,7 +74,23 @@ export default function DailyExpressionCard() {
       const seenHistory = getSeenExpressionsHistory();
 
       try {
-        const res = await generateFreshExpressionAction(filter, seenHistory);
+        const clientGroqKey =
+          typeof window !== 'undefined'
+            ? localStorage.getItem('kolyoum_groq_api_key') || undefined
+            : undefined;
+        let res = await generateFreshExpressionAction(filter, seenHistory, clientGroqKey);
+        if (
+          res.success &&
+          res.expression &&
+          seenHistory.some((h) => h.toLowerCase() === res.expression!.expression.toLowerCase())
+        ) {
+          // Si par hasard l'IA a redonné une expression déjà vue, retenter une fois avec l'historique enrichi
+          res = await generateFreshExpressionAction(
+            filter,
+            [...seenHistory, res.expression.expression],
+            clientGroqKey
+          );
+        }
         if (res.success && res.expression) {
           addExpressionToHistory(res.expression.expression);
           setCurrentExpression(res.expression);

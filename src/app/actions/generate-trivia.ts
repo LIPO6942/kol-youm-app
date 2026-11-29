@@ -142,28 +142,51 @@ Le format JSON doit être exactement celui-ci :
         userPrompt += ` Évite absolument ces sujets déjà vus : ${excludeTitles.slice(-10).join(', ')}.`;
       }
 
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt }
-          ],
-          temperature: 0.9,
-          response_format: { type: "json_object" }
-        })
-      });
+      const primaryModel = 'qwen/qwen3.8-27b';
+      const fallbackModel = 'llama-3.3-70b-versatile';
+
+      const callGroq = async (model: string, withJsonFormat: boolean) => {
+        return fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt }
+            ],
+            temperature: 0.95,
+            ...(withJsonFormat ? { response_format: { type: "json_object" } } : {})
+          })
+        });
+      };
+
+      let response = await callGroq(primaryModel, true);
+      if (!response.ok && response.status === 400) {
+        response = await callGroq(primaryModel, false);
+      }
+      if (!response.ok && response.status !== 401) {
+        response = await callGroq(fallbackModel, true);
+      }
 
       if (response.ok) {
         const data = await response.json();
         const contentText = data.choices[0]?.message?.content;
         if (contentText) {
-          const parsed = JSON.parse(contentText);
+          let parsed: any;
+          try {
+            parsed = JSON.parse(contentText);
+          } catch {
+            const cleaned = contentText
+              .replace(/<think>[\s\S]*?<\/think>/gi, '')
+              .replace(/```json/gi, '')
+              .replace(/```/g, '')
+              .trim();
+            parsed = JSON.parse(cleaned);
+          }
           let finalImageUrl = FALLBACK_BACKGROUNDS[Math.floor(Math.random() * FALLBACK_BACKGROUNDS.length)];
           try {
             if (parsed.sourceUrl && parsed.sourceUrl.includes('wikipedia.org/wiki/')) {
