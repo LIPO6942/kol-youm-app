@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
-import { addTriviaFeedback, type TriviaFeedback } from '@/lib/firebase/firestore';
+import { addTriviaFeedback, type TriviaFeedback, getCommunityTrivia } from '@/lib/firebase/firestore';
 import { generateAndSaveTrivia } from '@/app/actions/generate-trivia';
 import { getCommunityTriviaAction } from '@/app/actions/get-community-trivia';
 import { useToast } from '@/hooks/use-toast';
@@ -23,7 +23,121 @@ type TriviaItem = {
   sourceUrl?: string;
 };
 
-const STATIC_TRIVIA_DATABASE: TriviaItem[] = [];
+// Base d'anecdotes fiables, culturelles et universelles (toujours accessibles, même hors ligne)
+const STATIC_TRIVIA_DATABASE: TriviaItem[] = [
+  {
+    id: 'kafteji-origin',
+    category: 'Gastronomie',
+    title: 'Le secret du Kafteji tunisien',
+    content: "Le nom 'Kafteji' vient du mot turc 'Köfteci' (le marchand de boulettes). Importé sous l'Empire ottoman, le plat a été réinventé à Kairouan au XIXe siècle en remplaçant la viande par un mélange savoureux de courge, piments, tomates et foie coupés au couteau traditionnel.",
+    imageUrl: 'https://images.unsplash.com/photo-1541544741938-0af808871cc0?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Kafteji',
+  },
+  {
+    id: 'el-jem-amphitheatre',
+    category: 'Histoire',
+    title: "Le mystère du Colisée d'El Jem",
+    content: "L'amphithéâtre d'El Jem (l'antique Thysdrus) est le troisième plus grand amphithéâtre romain au monde, pouvant accueillir jusqu'à 35 000 spectateurs. Fait remarquable : il a été bâti entièrement sans fondations creusées dans la roche, reposant sur un socle de blocs de grès dunaires assemblés au millimètre.",
+    imageUrl: 'https://images.unsplash.com/photo-1584646098378-0874589d76b1?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Amphith%C3%A9%C3%A2tre_d%27El_Jem',
+  },
+  {
+    id: 'jasmin-symbole',
+    category: 'Culture',
+    title: 'La tradition du Machmoum de Jasmin',
+    content: "Le machmoum, ce petit bouquet de fleurs de jasmin confectionné à la main, n'est pas seulement un emblème olfactif tunisien : traditionnellement, le porter derrière l'oreille gauche signale que l'on est célibataire, tandis que le porter à droite indique qu'on est engagé ou marié.",
+    imageUrl: 'https://images.unsplash.com/photo-1589308078059-be1415eab4c3?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Machmoum',
+  },
+  {
+    id: 'didon-carthage',
+    category: 'Histoire',
+    title: 'La ruse de la peau de bœuf de Didon',
+    content: "Selon la légende, la princesse phénicienne Élyssa (Didon) demanda au roi berbère Hiarbas autant de terre qu'en pouvait couvrir une peau de bœuf pour fonder Carthage. Elle découpa la peau en lanières si fines qu'elle parvint à encercler toute la colline de Byrsa.",
+    imageUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Didon',
+  },
+  {
+    id: 'cleopatre-lune',
+    category: 'Histoire',
+    title: "Cléopâtre et l'alunissage d'Apollo 11",
+    content: "Chronologiquement, Cléopâtre VII (née en 69 av. J.-C.) a vécu plus près de l'alunissage d'Apollo 11 en 1969 que de la construction de la grande pyramide de Gizeh, érigée vers 2560 av. J.-C.",
+    imageUrl: 'https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Cl%C3%A9op%C3%A2tre_VII',
+  },
+  {
+    id: 'miel-immortel',
+    category: 'Science',
+    title: 'Le miel ne périme jamais',
+    content: "Grâce à son très faible taux d'humidité et son pH acide naturel, les bactéries et micro-organismes ne peuvent pas s'y développer. Des archéologues ont retrouvé dans des tombes égyptiennes du miel vieux de plus de 3 000 ans parfaitement comestible.",
+    imageUrl: 'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Miel',
+  },
+  {
+    id: 'baleine-coeur',
+    category: 'Science',
+    title: "Le cœur géant de la baleine bleue",
+    content: "Le cœur d'une baleine bleue adulte pèse près de 180 kg (la taille d'une petite voiture) et ses artères sont si larges qu'un humain pourrait y nager. En plongée profonde, il ne bat que 2 fois par minute pour économiser l'oxygène.",
+    imageUrl: 'https://images.unsplash.com/photo-1568430462989-44163eb1752f?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Baleine_bleue',
+  },
+  {
+    id: 'espace-odeur',
+    category: 'Espace',
+    title: "L'odeur singulière de l'espace",
+    content: "Bien que l'espace soit sous vide, les astronautes remarquent sur leurs combinaisons dès leur retour dans le sas une odeur très distincte : un mélange d'ozone, de métal chaud et de steak grillé, causé par les vibrations énergétiques des particules stellaires.",
+    imageUrl: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Espace_(cosmologie)',
+  },
+  {
+    id: 'venus-jour',
+    category: 'Espace',
+    title: 'Une journée plus longue qu’une année sur Vénus',
+    content: "Vénus tourne sur elle-même de manière exceptionnellement lente : il lui faut 243 jours terrestres pour effectuer une seule rotation, alors qu'elle ne met que 225 jours pour faire le tour du Soleil. Un jour vénusien est donc plus long que son année !",
+    imageUrl: 'https://images.unsplash.com/photo-1614728894747-a83421e2b9c9?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/V%C3%A9nus_(plan%C3%A8te)',
+  },
+  {
+    id: 'octopuses-hearts',
+    category: 'Science',
+    title: 'Les 3 cœurs et le sang bleu du poulpe',
+    content: "Le poulpe possède trois cœurs : deux pompent le sang vers les branchies et le troisième vers le reste du corps. De plus, son sang est bleu car il utilise une protéine riche en cuivre (l'hémocyanine) pour transporter l'oxygène dans les eaux froides et pauvres en oxygène.",
+    imageUrl: 'https://images.unsplash.com/photo-1545671913-b89ac1b4ac10?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Poulpe',
+  },
+  {
+    id: 'tour-eiffel-ete',
+    category: 'Science',
+    title: 'La Tour Eiffel grandit en été',
+    content: "En raison du phénomène physique de dilatation thermique du fer puddlé sous l'effet de la chaleur, la Tour Eiffel peut mesurer jusqu'à 15 centimètres de plus en plein été qu'en hiver, et s'incliner légèrement à l'opposé du Soleil.",
+    imageUrl: 'https://images.unsplash.com/photo-1511739001486-6bfe10ce785f?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Tour_Eiffel',
+  },
+  {
+    id: 'mona-lisa-vol',
+    category: 'Art',
+    title: 'Le vol qui rendit la Joconde célèbre',
+    content: "Avant 1911, la Joconde de Léonard de Vinci était une œuvre admirée des spécialistes mais peu connue du grand public. C'est son vol rocambolesque par un vitrier italien nommé Vincenzo Peruggia et la frénésie médiatique internationale qui dura deux ans qui en ont fait le tableau le plus célèbre du monde.",
+    imageUrl: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/La_Joconde',
+  },
+  {
+    id: 'arbres-communication',
+    category: 'Science',
+    title: 'Le réseau secret de communication des forêts',
+    content: "Sous la terre, les arbres d'une même forêt sont interconnectés par un réseau mycorhizien de filaments de champignons (surnommé le 'Wood Wide Web'). Ce réseau leur permet d'échanger des nutriments et de s'envoyer des signaux chimiques d'alerte en cas d'attaque d'insectes.",
+    imageUrl: 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Mycorhize',
+  },
+  {
+    id: 'chocolat-monnaie',
+    category: 'Histoire',
+    title: 'Les fèves de cacao comme monnaie officielle',
+    content: "Chez les Mayas et les Aztèques, les fèves de cacao étaient si précieuses qu'elles servaient de monnaie d'échange courante : un lapin coûtait 10 fèves de cacao, et une journée de travail environ 100 fèves. Certains faussaires s'amusaient même à fabriquer de fausses fèves en terre cuite !",
+    imageUrl: 'https://images.unsplash.com/photo-1549007994-cb92caebd54b?w=600&auto=format&fit=crop',
+    sourceUrl: 'https://fr.wikipedia.org/wiki/Chocolat',
+  },
+];
 
 export default function TriviaTab() {
   const searchParams = useSearchParams();
@@ -35,17 +149,21 @@ export default function TriviaTab() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
-  const [userRating, setUserRating] = useState<TriviaFeedback['rating'] | null>(null);
+  const [, setUserRating] = useState<TriviaFeedback['rating'] | null>(null);
   const [feedbackMap, setFeedbackMap] = useState<Map<string, TriviaFeedback['rating']>>(new Map());
 
   const [swipeDirection, setSwipeDirection] = useState<'left' | 'right' | null>(null);
   const startTimeRef = useRef<number>(Date.now());
   const hasClickedWikiRef = useRef<boolean>(false);
-  const hasAutoGenerated = useRef<boolean>(false);
+  const hasInitialized = useRef<boolean>(false);
 
-  const combinedDatabase = useMemo(() => [...STATIC_TRIVIA_DATABASE, ...communityTrivia], [communityTrivia]);
-
-
+  const combinedDatabase = useMemo(() => {
+    // Évite les doublons d'id entre la base statique et la communauté
+    const map = new Map<string, TriviaItem>();
+    STATIC_TRIVIA_DATABASE.forEach(item => map.set(item.id, item));
+    communityTrivia.forEach(item => map.set(item.id, item));
+    return Array.from(map.values());
+  }, [communityTrivia]);
 
   const getCategoryPreferences = useCallback(() => {
     const categoryAffinity: Record<string, number> = {};
@@ -72,32 +190,6 @@ export default function TriviaTab() {
     return { preferred, disliked, categoryAffinity };
   }, [userProfile?.triviaFeedback, combinedDatabase]);
 
-  const handleGenerateAI = useCallback(async () => {
-    setIsGenerating(true);
-    setGenerationError(null);
-    const { preferred, disliked } = getCategoryPreferences();
-    try {
-      const result = await generateAndSaveTrivia(preferred, disliked);
-      if (result.success && result.trivia) {
-        setCommunityTrivia(prev => [result.trivia!, ...prev]);
-        setCurrentTrivia(result.trivia);
-        setUserRating(null);
-        try {
-          const stored = localStorage.getItem('kolyoum_trivia_seen');
-          let seenIds: string[] = stored ? JSON.parse(stored) : [];
-          seenIds.push(result.trivia.id);
-          localStorage.setItem('kolyoum_trivia_seen', JSON.stringify(seenIds));
-        } catch(e) {}
-      } else {
-        setGenerationError(result.error || "Une erreur est survenue");
-      }
-    } catch(err) {
-      setGenerationError("Impossible de contacter l'IA.");
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [getCategoryPreferences]);
-
   const selectNextTrivia = useCallback(() => {
     const ratedIds = Array.from(feedbackMap.keys());
     let seenIds: string[] = [];
@@ -111,7 +203,6 @@ export default function TriviaTab() {
 
     const { categoryAffinity } = getCategoryPreferences();
 
-    // Exclude highly disliked categories (score <= -10) from the selection pool if other options exist
     const filteredUnrated = unratedTrivia.filter(item => {
       const score = categoryAffinity[item.category] || 0;
       return score > -10;
@@ -120,45 +211,24 @@ export default function TriviaTab() {
     const activeUnrated = filteredUnrated.length > 0 ? filteredUnrated : unratedTrivia;
 
     if (activeUnrated.length === 0) {
+      // Toutes les anecdotes ont été vues : on réinitialise l'historique de lecture locale pour boucler
       seenIds = [];
-      localStorage.setItem('kolyoum_trivia_seen', '[]');
+      try {
+        localStorage.setItem('kolyoum_trivia_seen', '[]');
+      } catch(e) {}
+
       const allUnrated = combinedDatabase.filter(item => !ratedIds.includes(item.id));
-      const filteredAllUnrated = allUnrated.filter(item => {
-        const score = categoryAffinity[item.category] || 0;
-        return score > -10;
-      });
-      const finalUnrated = filteredAllUnrated.length > 0 ? filteredAllUnrated : allUnrated;
+      const pool = allUnrated.length > 0 ? allUnrated : combinedDatabase;
+      if (pool.length === 0) return;
 
-      if (finalUnrated.length === 0) {
-        // No unrated trivia left (or database is empty)
-        setCurrentTrivia(null);
-        handleGenerateAI();
-        return;
-      }
-      
-      // Select from finalUnrated
-      let chosen: TriviaItem;
-      const isSerendipity = Math.random() < 0.2;
-      if (isSerendipity) {
-        chosen = finalUnrated[Math.floor(Math.random() * finalUnrated.length)];
-      } else {
-        const sortedUnrated = [...finalUnrated].sort((a, b) => {
-          const affinityA = categoryAffinity[a.category] || 0;
-          const affinityB = categoryAffinity[b.category] || 0;
-          return affinityB - affinityA;
-        });
-        const topAffinity = categoryAffinity[sortedUnrated[0].category] || 0;
-        const candidates = sortedUnrated.filter(item => (categoryAffinity[item.category] || 0) === topAffinity);
-        chosen = candidates[Math.floor(Math.random() * candidates.length)];
-      }
-
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
       setCurrentTrivia(chosen);
       setUserRating(null);
       return;
     }
 
     let chosen: TriviaItem;
-    const isSerendipity = Math.random() < 0.2; // 20% serendipity to respect user taste more
+    const isSerendipity = Math.random() < 0.2;
     if (isSerendipity) {
       chosen = activeUnrated[Math.floor(Math.random() * activeUnrated.length)];
     } else {
@@ -179,16 +249,55 @@ export default function TriviaTab() {
     try {
       localStorage.setItem('kolyoum_trivia_seen', JSON.stringify(seenIds));
     } catch(e) {}
-  }, [feedbackMap, combinedDatabase, getCategoryPreferences, handleGenerateAI]);
+  }, [feedbackMap, combinedDatabase, getCategoryPreferences]);
 
-
+  const handleGenerateAI = useCallback(async () => {
+    setIsGenerating(true);
+    setGenerationError(null);
+    const { preferred, disliked } = getCategoryPreferences();
+    try {
+      const result = await generateAndSaveTrivia(preferred, disliked);
+      if (result.success && result.trivia) {
+        setCommunityTrivia(prev => [result.trivia!, ...prev]);
+        setCurrentTrivia(result.trivia);
+        setUserRating(null);
+        try {
+          const stored = localStorage.getItem('kolyoum_trivia_seen');
+          let seenIds: string[] = stored ? JSON.parse(stored) : [];
+          seenIds.push(result.trivia.id);
+          localStorage.setItem('kolyoum_trivia_seen', JSON.stringify(seenIds));
+        } catch(e) {}
+        toast({
+          title: "Nouvelle anecdote générée !",
+          description: result.trivia.title,
+        });
+      } else {
+        setGenerationError(result.error || "Génération momentanément indisponible.");
+        toast({
+          title: "Génération IA",
+          description: result.error || "Impossible de joindre l'IA, lecture des anecdotes du catalogue.",
+          variant: "destructive"
+        });
+        // Si aucun trivia n'était affiché, on garantit l'affichage d'un élément de la base
+        if (!currentTrivia) {
+          selectNextTrivia();
+        }
+      }
+    } catch(err) {
+      setGenerationError("Impossible de contacter le service de génération.");
+      if (!currentTrivia) {
+        selectNextTrivia();
+      }
+    } finally {
+      setIsGenerating(false);
+    }
+  }, [getCategoryPreferences, toast, currentTrivia, selectNextTrivia]);
 
   const handleSwipe = useCallback(async (direction: 'left' | 'right') => {
     if (!currentTrivia || isSubmitting) return;
     setIsSubmitting(true);
     setSwipeDirection(direction);
 
-    // Calculate implicit rating
     const timeSpent = (Date.now() - startTimeRef.current) / 1000;
     let rating: TriviaFeedback['rating'] = 'mi_interessant';
 
@@ -229,7 +338,6 @@ export default function TriviaTab() {
       console.error("Error saving trivia feedback", err);
     }
 
-    // Small delay to allow the exit animation to finish
     setTimeout(() => {
       selectNextTrivia();
       setSwipeDirection(null);
@@ -237,16 +345,34 @@ export default function TriviaTab() {
     }, 200);
   }, [user, currentTrivia, isSubmitting, selectNextTrivia, toast]);
 
+  // Récupération des anecdotes de la communauté (avec fallback côté client)
   useEffect(() => {
+    let isMounted = true;
     const fetchCommunityTrivia = async () => {
       try {
+        // Tentative 1 : Server Action Admin
         const dbTrivia = await getCommunityTriviaAction();
-        setCommunityTrivia(dbTrivia);
-      } finally {
-        setIsLoadingDb(false);
-      }
+        if (isMounted && dbTrivia && dbTrivia.length > 0) {
+          setCommunityTrivia(dbTrivia);
+          return;
+        }
+      } catch (e) {}
+
+      try {
+        // Tentative 2 : Client Firestore
+        const clientTrivia = await getCommunityTrivia();
+        if (isMounted && clientTrivia && clientTrivia.length > 0) {
+          setCommunityTrivia(clientTrivia as TriviaItem[]);
+          return;
+        }
+      } catch (e) {}
     };
-    fetchCommunityTrivia();
+
+    fetchCommunityTrivia().finally(() => {
+      if (isMounted) setIsLoadingDb(false);
+    });
+
+    return () => { isMounted = false; };
   }, []);
 
   useEffect(() => {
@@ -262,21 +388,25 @@ export default function TriviaTab() {
     hasClickedWikiRef.current = false;
   }, [currentTrivia]);
 
+  // Sélection initiale dès que le chargement est terminé
   useEffect(() => {
+    if (isLoadingDb) return;
+
     const linkedId = searchParams.get('id');
     if (linkedId) {
       const linkedItem = combinedDatabase.find(t => t.id === linkedId);
       if (linkedItem) {
         setCurrentTrivia(linkedItem);
+        hasInitialized.current = true;
         return;
       }
     }
 
-    if (!hasAutoGenerated.current && !isLoadingDb) {
-      hasAutoGenerated.current = true;
-      handleGenerateAI();
+    if (!hasInitialized.current) {
+      hasInitialized.current = true;
+      selectNextTrivia();
     }
-  }, [searchParams, isLoadingDb, handleGenerateAI, combinedDatabase]);
+  }, [searchParams, isLoadingDb, combinedDatabase, selectNextTrivia]);
 
   const getCategoryColor = (category: string) => {
     switch (category) {
@@ -296,9 +426,9 @@ export default function TriviaTab() {
 
   if (isLoadingDb) {
     return (
-      <Card className="max-w-2xl mx-auto min-h-[400px] flex flex-col justify-center items-center bg-card/60 backdrop-blur-xl border-dashed">
+      <Card className="max-w-2xl mx-auto min-h-[350px] flex flex-col justify-center items-center bg-card/60 backdrop-blur-xl border-dashed">
         <Loader2 className="h-10 w-10 animate-spin text-primary" />
-        <p className="mt-4 text-lg text-muted-foreground">Chargement des anecdotes...</p>
+        <p className="mt-4 text-base text-muted-foreground">Chargement des anecdotes...</p>
       </Card>
     );
   }
@@ -308,43 +438,18 @@ export default function TriviaTab() {
       <div className="w-full max-w-2xl mx-auto space-y-4">
         <Card className="min-h-[300px] flex flex-col justify-center items-center text-center p-6 bg-card/60 backdrop-blur-xl border border-dashed border-indigo-200">
           <Sparkles className="h-12 w-12 text-indigo-400 mb-4 opacity-50" />
-          {isGenerating ? (
-            <>
-              <h3 className="text-xl font-headline font-semibold mb-2">Génération en cours...</h3>
-              <p className="text-muted-foreground mb-6 max-w-sm">
-                L'IA fouille dans ses archives pour vous dénicher une pépite de culture générale !
-              </p>
-            </>
-          ) : (
-            <>
-              <h3 className="text-xl font-headline font-semibold mb-2">Aucune anecdote trouvée</h3>
-              <p className="text-muted-foreground mb-6 max-w-sm">
-                Vous avez lu toutes les anecdotes ! L'IA va en générer une nouvelle...
-              </p>
-            </>
-          )}
+          <h3 className="text-xl font-headline font-semibold mb-2">Chargement d'une anecdote</h3>
+          <p className="text-muted-foreground mb-6 max-w-sm">
+            Cliquez ci-dessous pour démarrer la lecture des anecdotes !
+          </p>
           
           <Button 
-            onClick={handleGenerateAI} 
-            disabled={isGenerating}
+            onClick={selectNextTrivia} 
             className="rounded-full shadow-lg bg-indigo-600 hover:bg-indigo-700 text-white"
           >
-            {isGenerating ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Génération...
-              </>
-            ) : (
-              <>
-                <Sparkles className="mr-2 h-4 w-4" />
-                Forcer la génération
-              </>
-            )}
+            <Lightbulb className="mr-2 h-4 w-4" />
+            Découvrir une anecdote
           </Button>
-
-          {generationError && (
-            <p className="text-sm text-red-500 mt-4">{generationError}</p>
-          )}
         </Card>
       </div>
     );
@@ -390,9 +495,9 @@ export default function TriviaTab() {
       </div>
 
       {generationError && (
-        <div className="flex items-center text-sm text-red-500 mb-4 justify-center bg-red-50 p-2 rounded-lg">
-          <AlertCircle className="w-4 h-4 mr-2" />
-          {generationError}
+        <div className="flex items-center text-xs text-amber-700 dark:text-amber-300 mb-4 justify-center bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-lg">
+          <AlertCircle className="w-4 h-4 mr-2 shrink-0 text-amber-500" />
+          <span>{generationError}</span>
         </div>
       )}
 

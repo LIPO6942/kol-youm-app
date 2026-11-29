@@ -1,15 +1,13 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
-  getDailyExpression, 
   getRandomExpression, 
-  type DailyExpression, 
-  type ExpressionLanguage 
+  type DailyExpression 
 } from '@/lib/5amem/daily-expressions';
 import { 
   Volume2, 
@@ -20,7 +18,6 @@ import {
   ChevronDown, 
   ChevronUp, 
   Lightbulb, 
-  Languages, 
   MessageSquareQuote,
   Quote
 } from 'lucide-react';
@@ -31,44 +28,63 @@ export default function DailyExpressionCard() {
   const { toast } = useToast();
   const [langFilter, setLangFilter] = useState<'all' | 'fr' | 'en'>('all');
   const [currentExpression, setCurrentExpression] = useState<DailyExpression | null>(null);
-  const [isExpanded, setIsExpanded] = useState(true);
+  // Plié par défaut selon la demande de l'utilisateur
+  const [isExpanded, setIsExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [dialogueLang, setDialogueLang] = useState<'both' | 'target'>('both');
 
-  // Initialisation avec l'expression du jour
+  // À chaque ouverture de l'onglet (montage du composant), une nouvelle expression est choisie
   useEffect(() => {
-    // Restaurer préférence utilisateur éventuelle
+    let savedLang: 'all' | 'fr' | 'en' = 'all';
+    let lastSeenId: string | undefined;
+
     try {
-      const savedLang = localStorage.getItem('kolyoum_expression_lang') as 'all' | 'fr' | 'en' | null;
-      if (savedLang && ['all', 'fr', 'en'].includes(savedLang)) {
-        setLangFilter(savedLang);
-        setCurrentExpression(getDailyExpression(undefined, savedLang));
-        return;
+      const stored = localStorage.getItem('kolyoum_expression_lang') as 'all' | 'fr' | 'en' | null;
+      if (stored && ['all', 'fr', 'en'].includes(stored)) {
+        savedLang = stored;
+        setLangFilter(stored);
       }
+      lastSeenId = localStorage.getItem('kolyoum_last_expression_id') || undefined;
     } catch {}
 
-    setCurrentExpression(getDailyExpression(undefined, 'all'));
+    // Tirer une nouvelle expression différente de la dernière vue
+    const chosen = getRandomExpression(lastSeenId, savedLang);
+    setCurrentExpression(chosen);
+
+    try {
+      localStorage.setItem('kolyoum_last_expression_id', chosen.id);
+    } catch {}
   }, []);
 
-  // Changement de filtre de langue
-  const handleLangChange = useCallback((newLang: 'all' | 'fr' | 'en') => {
+  // Changement de filtre de langue (Mix / EN / FR)
+  const handleLangChange = useCallback((newLang: 'all' | 'fr' | 'en', e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     setLangFilter(newLang);
     try {
       localStorage.setItem('kolyoum_expression_lang', newLang);
     } catch {}
-    setCurrentExpression(getDailyExpression(undefined, newLang));
-  }, []);
+    const nextExp = getRandomExpression(currentExpression?.id, newLang);
+    setCurrentExpression(nextExp);
+    try {
+      localStorage.setItem('kolyoum_last_expression_id', nextExp.id);
+    } catch {}
+  }, [currentExpression]);
 
   // Découvrir une autre expression
-  const handleNextRandom = useCallback(() => {
+  const handleNextRandom = useCallback((e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     if (!currentExpression) return;
     const nextExp = getRandomExpression(currentExpression.id, langFilter);
     setCurrentExpression(nextExp);
+    try {
+      localStorage.setItem('kolyoum_last_expression_id', nextExp.id);
+    } catch {}
   }, [currentExpression, langFilter]);
 
   // Prononciation audio via SpeechSynthesis natif
-  const handlePronounce = useCallback(() => {
+  const handlePronounce = useCallback((e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     if (!currentExpression || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       toast({
         title: 'Audio non supporté',
@@ -81,21 +97,22 @@ export default function DailyExpressionCard() {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(currentExpression.expression);
       utterance.lang = currentExpression.language === 'fr' ? 'fr-FR' : 'en-US';
-      utterance.rate = 0.9; // légèrement plus lent pour bien articuler
+      utterance.rate = 0.9;
 
       utterance.onstart = () => setIsSpeaking(true);
       utterance.onend = () => setIsSpeaking(false);
       utterance.onerror = () => setIsSpeaking(false);
 
       window.speechSynthesis.speak(utterance);
-    } catch (e) {
-      console.warn('Erreur synthèse vocale:', e);
+    } catch (err) {
+      console.warn('Erreur synthèse vocale:', err);
       setIsSpeaking(false);
     }
   }, [currentExpression, toast]);
 
   // Partager ou copier l'expression
-  const handleShare = useCallback(async () => {
+  const handleShare = useCallback(async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     if (!currentExpression) return;
 
     const shareText = `🗣️ Expression du jour sur Kol Youm : "${currentExpression.expression}"
@@ -111,9 +128,7 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
           text: shareText,
         });
         return;
-      } catch (err) {
-        // Annulé ou non supporté, on bascule sur la copie
-      }
+      } catch (err) {}
     }
 
     try {
@@ -135,9 +150,10 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
   if (!currentExpression) return null;
 
   const isEn = currentExpression.language === 'en';
+  const equivalentText = isEn ? currentExpression.equivalentFR : currentExpression.equivalentEN;
 
   return (
-    <Card className="relative overflow-hidden border border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 shadow-md">
+    <Card className="relative overflow-hidden border border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 shadow-sm transition-all duration-300">
       {/* Accent de couleur décoratif en arrière-plan */}
       <div 
         className={cn(
@@ -148,41 +164,43 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
         )} 
       />
 
-      <CardHeader className="pt-4 pb-2 px-4 sm:px-6">
+      {/* En-tête : Cliquable pour déplier/replier facilement */}
+      <CardHeader 
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="pt-4 pb-3 px-4 sm:px-6 cursor-pointer select-none space-y-2.5 transition-colors hover:bg-muted/30"
+      >
+        {/* Ligne 1 : Badges, sélecteur de langue et boutons d'action */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Badge & Date */}
           <div className="flex items-center gap-2">
-            <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-primary/10 text-primary font-bold text-xs shadow-inner">
-              <Sparkles className="w-4 h-4 text-primary" />
+            <span className="flex items-center justify-center w-6 h-6 rounded-md bg-primary/10 text-primary font-bold text-xs shadow-inner">
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  L'Expression du Jour
-                </span>
-                <Badge 
-                  variant="outline" 
-                  className={cn(
-                    "text-[10px] font-medium px-2 py-0 border",
-                    isEn 
-                      ? "border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10" 
-                      : "border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                  )}
-                >
-                  {isEn ? '🇬🇧 English Idiom' : '🇫🇷 Expression Française'}
-                </Badge>
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Expression du Moment
+              </span>
+              <Badge 
+                variant="outline" 
+                className={cn(
+                  "text-[10px] font-medium px-2 py-0 border",
+                  isEn 
+                    ? "border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10" 
+                    : "border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
+                )}
+              >
+                {isEn ? '🇬🇧 English Idiom' : '🇫🇷 Expression Française'}
+              </Badge>
             </div>
           </div>
 
-          {/* Sélecteur de langue & Actions */}
-          <div className="flex items-center gap-1">
-            <div className="inline-flex rounded-lg border border-border/60 bg-muted/50 p-0.5 text-xs">
+          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            {/* Filtre de langue */}
+            <div className="inline-flex rounded-lg border border-border/60 bg-muted/60 p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => handleLangChange('all')}
+                onClick={(e) => handleLangChange('all', e)}
                 className={cn(
-                  "px-2 py-1 rounded-md transition-all font-medium",
+                  "px-2 py-0.5 rounded transition-all font-medium text-[11px]",
                   langFilter === 'all' 
                     ? "bg-background text-foreground shadow-xs font-semibold" 
                     : "text-muted-foreground hover:text-foreground"
@@ -193,9 +211,9 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
               </button>
               <button
                 type="button"
-                onClick={() => handleLangChange('en')}
+                onClick={(e) => handleLangChange('en', e)}
                 className={cn(
-                  "px-2 py-1 rounded-md transition-all font-medium flex items-center gap-1",
+                  "px-2 py-0.5 rounded transition-all font-medium text-[11px]",
                   langFilter === 'en' 
                     ? "bg-background text-foreground shadow-xs font-semibold" 
                     : "text-muted-foreground hover:text-foreground"
@@ -206,9 +224,9 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
               </button>
               <button
                 type="button"
-                onClick={() => handleLangChange('fr')}
+                onClick={(e) => handleLangChange('fr', e)}
                 className={cn(
-                  "px-2 py-1 rounded-md transition-all font-medium flex items-center gap-1",
+                  "px-2 py-0.5 rounded transition-all font-medium text-[11px]",
                   langFilter === 'fr' 
                     ? "bg-background text-foreground shadow-xs font-semibold" 
                     : "text-muted-foreground hover:text-foreground"
@@ -219,113 +237,135 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
               </button>
             </div>
 
+            {/* Tirer une autre expression */}
             <Button
               variant="ghost"
               size="icon"
               onClick={handleNextRandom}
-              title="Découvrir une autre expression"
-              className="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg"
+              title="Changer d'expression"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground rounded-lg"
             >
-              <Shuffle className="w-4 h-4" />
+              <Shuffle className="w-3.5 h-3.5" />
             </Button>
 
+            {/* Bouton déplier/replier */}
             <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setIsExpanded(!isExpanded)}
-              title={isExpanded ? "Réduire la carte" : "Développer les détails"}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg"
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsExpanded(!isExpanded);
+              }}
+              className="h-7 px-2 text-xs rounded-lg gap-1 font-medium border-border/80 text-muted-foreground hover:text-foreground"
             >
-              {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <span>{isExpanded ? "Replier" : "Détails"}</span>
+              {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </Button>
           </div>
         </div>
-      </CardHeader>
 
-      <CardContent className="px-4 sm:px-6 pb-4 pt-1 space-y-4">
-        {/* En-tête de l'expression mise en vedette */}
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 border-b border-border/40 pb-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground font-headline flex items-center gap-2">
-                <Quote className="w-4 h-4 text-primary shrink-0 opacity-40 rotate-180" />
-                <span>{currentExpression.expression}</span>
-                <Quote className="w-4 h-4 text-primary shrink-0 opacity-40" />
-              </h3>
+        {/* Ligne 2 : L'expression elle-même en vedette DANS L'ENTÊTE (toujours visible même plié) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-border/30">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground font-headline flex items-center gap-1.5">
+              <Quote className="w-3.5 h-3.5 text-primary shrink-0 opacity-40 rotate-180" />
+              <span>{currentExpression.expression}</span>
+              <Quote className="w-3.5 h-3.5 text-primary shrink-0 opacity-40" />
+            </h3>
 
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handlePronounce}
-                disabled={isSpeaking}
-                className={cn(
-                  "h-7 px-2 text-xs rounded-full border-primary/30 text-primary hover:bg-primary/10 gap-1.5 transition-all",
-                  isSpeaking && "animate-pulse bg-primary/20"
-                )}
-                title="Écouter la prononciation exacte"
-              >
-                <Volume2 className={cn("w-3.5 h-3.5", isSpeaking && "text-primary")} />
-                <span className="hidden xs:inline">Écouter</span>
-              </Button>
-            </div>
+            {/* Bouton Prononciation audio */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePronounce}
+              disabled={isSpeaking}
+              className={cn(
+                "h-6 px-2 text-[11px] rounded-full border-primary/30 text-primary hover:bg-primary/10 gap-1 transition-all",
+                isSpeaking && "animate-pulse bg-primary/20"
+              )}
+              title="Écouter la prononciation exacte"
+            >
+              <Volume2 className="w-3 h-3" />
+              <span className="hidden xs:inline">Écouter</span>
+            </Button>
 
             {currentExpression.pronunciation && (
-              <p className="text-xs font-mono text-muted-foreground/80 pl-6">
+              <span className="text-xs font-mono text-muted-foreground/75">
                 {currentExpression.pronunciation}
-              </p>
+              </span>
             )}
           </div>
 
-          <Badge variant="secondary" className="self-start text-[11px] font-normal text-muted-foreground">
-            {currentExpression.categoryLabelFR}
-          </Badge>
-        </div>
-
-        {/* Définitions et Équivalents FR / EN */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-muted/30 rounded-xl p-3 sm:p-4 border border-border/50">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
-              <span>🇫🇷 Ce que ça signifie :</span>
-            </div>
-            <p className="text-xs sm:text-sm text-foreground/90 pl-3.5 font-medium leading-relaxed">
-              {currentExpression.meaningFR}
-            </p>
-            {currentExpression.equivalentFR && isEn && (
-              <p className="text-[11px] text-muted-foreground pl-3.5">
-                <span className="font-semibold text-foreground/80">Équivalent français :</span>{' '}
-                <span className="italic">{currentExpression.equivalentFR}</span>
-              </p>
+          {/* Résumé express quand la carte est pliée */}
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            {equivalentText && (
+              <span className="truncate max-w-[260px] sm:max-w-xs font-normal">
+                ≈ <span className="italic font-medium text-foreground/80">{equivalentText}</span>
+              </span>
             )}
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              <span>🇬🇧 In English :</span>
-            </div>
-            <p className="text-xs sm:text-sm text-foreground/90 pl-3.5 font-medium leading-relaxed">
-              {currentExpression.meaningEN}
-            </p>
-            {currentExpression.equivalentEN && !isEn && (
-              <p className="text-[11px] text-muted-foreground pl-3.5">
-                <span className="font-semibold text-foreground/80">English equivalent :</span>{' '}
-                <span className="italic">{currentExpression.equivalentEN}</span>
-              </p>
-            )}
+            <Badge variant="secondary" className="text-[10px] font-normal py-0 px-1.5 shrink-0">
+              {currentExpression.categoryLabelFR}
+            </Badge>
           </div>
         </div>
 
-        {/* Section Dépliable : Comment l'utiliser (FR/EN) & Dialogue concret */}
-        <AnimatePresence>
-          {isExpanded && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-3 overflow-hidden pt-1"
-            >
+        {/* Petit indicateur d'action lorsque la carte est fermée */}
+        {!isExpanded && (
+          <div className="flex items-center justify-between pt-0.5 text-[11px] text-primary/80">
+            <span className="flex items-center gap-1 font-medium">
+              👉 Touchez ici pour voir le sens & comment l'utiliser en situation (FR / EN)
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 animate-bounce" />
+          </div>
+        )}
+      </CardHeader>
+
+      {/* Corps dépliable : Détails complets, significations et exemples */}
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25 }}
+            className="overflow-hidden"
+          >
+            <CardContent className="px-4 sm:px-6 pb-4 pt-1 space-y-3.5 border-t border-border/40">
+              {/* Définitions et Équivalents FR / EN */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-muted/30 rounded-xl p-3 sm:p-4 border border-border/50">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+                    <span>🇫🇷 Ce que ça signifie :</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-foreground/90 pl-3.5 font-medium leading-relaxed">
+                    {currentExpression.meaningFR}
+                  </p>
+                  {currentExpression.equivalentFR && isEn && (
+                    <p className="text-[11px] text-muted-foreground pl-3.5">
+                      <span className="font-semibold text-foreground/80">Équivalent français :</span>{' '}
+                      <span className="italic">{currentExpression.equivalentFR}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                    <span>🇬🇧 In English :</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-foreground/90 pl-3.5 font-medium leading-relaxed">
+                    {currentExpression.meaningEN}
+                  </p>
+                  {currentExpression.equivalentEN && !isEn && (
+                    <p className="text-[11px] text-muted-foreground pl-3.5">
+                      <span className="font-semibold text-foreground/80">English equivalent :</span>{' '}
+                      <span className="italic">{currentExpression.equivalentEN}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
               {/* Contexte d'usage (Quand et comment la placer) */}
               <div className="rounded-xl border border-primary/15 bg-primary/5 p-3 sm:p-3.5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
@@ -435,42 +475,42 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
                   </div>
                 </div>
               )}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
-        {/* Boutons du bas : Partager / Autre expression */}
-        <div className="flex items-center justify-between pt-1 border-t border-border/40 text-xs">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleShare}
-            className="text-muted-foreground hover:text-foreground h-8 px-2.5 gap-1.5"
-          >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-600 dark:text-emerald-400 font-medium">Copié !</span>
-              </>
-            ) : (
-              <>
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Partager l'expression</span>
-              </>
-            )}
-          </Button>
+              {/* Boutons du bas : Partager / Autre expression */}
+              <div className="flex items-center justify-between pt-1 border-t border-border/40 text-xs">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleShare}
+                  className="text-muted-foreground hover:text-foreground h-8 px-2.5 gap-1.5"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">Copié !</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Partager l'expression</span>
+                    </>
+                  )}
+                </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleNextRandom}
-            className="h-8 px-3 gap-1.5 font-medium shadow-xs"
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-            <span>Autre expression</span>
-          </Button>
-        </div>
-      </CardContent>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleNextRandom}
+                  className="h-8 px-3 gap-1.5 font-medium shadow-xs"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span>Autre expression</span>
+                </Button>
+              </div>
+            </CardContent>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Card>
   );
 }
