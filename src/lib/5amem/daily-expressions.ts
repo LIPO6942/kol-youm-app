@@ -526,10 +526,10 @@ export function getDailyExpression(
 }
 
 /**
- * Récupère une expression aléatoire différente de l'actuelle
+ * Récupère une expression aléatoire différente de l'actuelle ou de l'historique récent
  */
 export function getRandomExpression(
-  excludeId?: string,
+  excludeIdOrText?: string | string[],
   filterLang: 'all' | 'fr' | 'en' = 'all'
 ): DailyExpression {
   const pool =
@@ -537,9 +537,19 @@ export function getRandomExpression(
       ? DAILY_EXPRESSIONS
       : DAILY_EXPRESSIONS.filter((exp) => exp.language === filterLang);
 
-  const available = pool.filter((exp) => exp.id !== excludeId);
-  if (available.length === 0) return pool[0] || DAILY_EXPRESSIONS[0];
+  const excluded = Array.isArray(excludeIdOrText)
+    ? new Set(excludeIdOrText.map((s) => s.toLowerCase()))
+    : excludeIdOrText
+      ? new Set([excludeIdOrText.toLowerCase()])
+      : new Set<string>();
 
-  const randomIndex = Math.floor(Math.random() * available.length);
-  return available[randomIndex];
+  const available = pool.filter(
+    (exp) => !excluded.has(exp.id.toLowerCase()) && !excluded.has(exp.expression.toLowerCase())
+  );
+
+  const list = available.length > 0 ? available : pool;
+  if (list.length === 0) return DAILY_EXPRESSIONS[0];
+
+  const randomIndex = Math.floor(Math.random() * list.length);
+  return list[randomIndex];
 }
