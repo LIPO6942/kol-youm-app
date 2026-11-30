@@ -10,6 +10,13 @@ import {
 import { useMonthlyWrapUp, WrapUpStats, KharjetOuting, MomentyMoment } from '@/hooks/use-monthly-wrapup';
 import { type UserProfile, type MonthlyMovieRanking, getStoredMovieRanking, isTestMovieTitle, MovieCategory, MOVIE_CATEGORIES, MOVIE_CATEGORY_CONFIG } from '@/lib/firebase/firestore';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
 import { toPng } from 'html-to-image';
 import { wrapUpAudio } from '@/lib/wrapup-audio';
 import { fetchCarCareMonthlyMileage, CarCareMonthlyStats } from '@/lib/carcare-service';
@@ -244,15 +251,16 @@ export function MonthlyWrapUpModal({ user, isOpen, onClose, targetDate: passedTa
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isDuelOpen, setIsDuelOpen] = useState(false);
+  const [showLearnedWordsModal, setShowLearnedWordsModal] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<MovieCategory | 'all'>('all');
   const [duelInitialCategory, setDuelInitialCategory] = useState<MovieCategory | 'all'>('all');
   const storyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (isDuelOpen) {
+    if (isDuelOpen || showLearnedWordsModal) {
       setIsPaused(true);
     }
-  }, [isDuelOpen]);
+  }, [isDuelOpen, showLearnedWordsModal]);
 
   // Classement dynamique et réactif du Wrap-Up (Synchronisation bidirectionnelle avec Tfarrej)
   const effectiveMovies = stats?.movies?.allMonthMovies || [];
@@ -1814,6 +1822,42 @@ export function MonthlyWrapUpModal({ user, isOpen, onClose, targetDate: passedTa
                           </motion.div>
                         )}
 
+                        {/* ── SECTION 5AMEM : MOTS APPRIS CE MOIS ── */}
+                        {stats.learnedWordsSummary && stats.learnedWordsSummary.totalWordsLearned > 0 && (
+                          <motion.div
+                            variants={itemVariants}
+                            onClick={() => setShowLearnedWordsModal(true)}
+                            className="col-span-2 bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-500/15 rounded-2xl p-3 border border-amber-400/30 backdrop-blur-sm cursor-pointer hover:border-amber-400/50 transition-all space-y-2 shadow-sm"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] uppercase font-bold text-amber-300 tracking-wider flex items-center gap-1.5">
+                                <span>🧠</span>
+                                <span>5amem • {stats.learnedWordsSummary.totalWordsLearned} mot{stats.learnedWordsSummary.totalWordsLearned > 1 ? 's' : ''} appris</span>
+                              </span>
+                              <span className="text-[9px] text-amber-300/80 font-semibold underline underline-offset-2">
+                                Voir la liste
+                              </span>
+                            </div>
+
+                            {/* Mini-tuiles élégantes */}
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {stats.learnedWordsSummary.wordsList.slice(0, 4).map((w, idx) => (
+                                <span
+                                  key={idx}
+                                  className="px-2 py-0.5 rounded-lg bg-amber-100/90 text-amber-950 font-headline font-black text-[11px] shadow-xs border border-amber-300/80"
+                                >
+                                  {w.word}
+                                </span>
+                              ))}
+                              {stats.learnedWordsSummary.wordsList.length > 4 && (
+                                <span className="px-2 py-0.5 rounded-lg bg-white/10 text-white/80 font-medium text-[10px] border border-white/15">
+                                  +{stats.learnedWordsSummary.wordsList.length - 4} autres
+                                </span>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+
                         {/* Full-width: Côté Assiette + Boisson (Clean food only!) */}
                         <motion.div variants={itemVariants} className="col-span-2 bg-white/8 rounded-2xl p-3.5 backdrop-blur-sm border border-white/8 flex items-center justify-between">
                           <div>
@@ -1957,6 +2001,48 @@ export function MonthlyWrapUpModal({ user, isOpen, onClose, targetDate: passedTa
                 }}
               />
             )}
+
+            {/* Modal de consultation des mots appris ce mois */}
+            <Dialog
+              open={showLearnedWordsModal}
+              onOpenChange={(open) => {
+                setShowLearnedWordsModal(open);
+                if (!open) setIsPaused(false);
+              }}
+            >
+              <DialogContent className="max-w-md max-h-[80vh] flex flex-col p-5 rounded-3xl z-50">
+                <DialogHeader className="text-left space-y-1">
+                  <DialogTitle className="text-lg font-headline font-black flex items-center gap-2">
+                    <span>🧠</span>
+                    <span>Vocabulaire Découvert • {stats?.monthName}</span>
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground">
+                    {stats?.learnedWordsSummary?.totalWordsLearned || 0} mot{(stats?.learnedWordsSummary?.totalWordsLearned || 0) > 1 ? 's' : ''} appris au cours de ce mois sur 5amem.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="flex-1 overflow-y-auto mt-3 space-y-2.5 max-h-[55vh] pr-1">
+                  {stats?.learnedWordsSummary?.wordsList?.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-2xl bg-muted/40 border border-border/60 space-y-1"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-headline font-black text-amber-400 text-sm">
+                          {item.word}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-mono">
+                          {item.date}
+                        </span>
+                      </div>
+                      <p className="text-xs text-foreground/90 leading-relaxed">
+                        {item.definition}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
         </motion.div>
       )}

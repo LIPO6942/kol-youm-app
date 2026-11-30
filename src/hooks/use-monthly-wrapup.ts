@@ -3,6 +3,7 @@ import { getStoredMovieRanking, type UserProfile, type VisitLog, type SeenMovie,
 import { analyzeMonthlyMovieTastes, MonthlyMovieTasteAnalysis } from '@/lib/movie-genre-analyzer';
 import type { DuelMovieItem } from '@/lib/movie-duel-engine';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
+import { getLearnedWordsForMonth, type MonthLearnedWordsSummary } from '@/lib/5amem/capsule-storage';
 
 export type CinemaSession = {
   title: string;
@@ -80,6 +81,7 @@ export type WrapUpStats = {
   };
   totalMovies: number; // Sum of both for Persona
   userPersona: string;
+  learnedWordsSummary?: MonthLearnedWordsSummary;
   evolution?: {
     prevTotalOutings: number;
     prevTotalMovies: number;
@@ -894,6 +896,8 @@ export function useMonthlyWrapUp(
       };
     }
 
+    const learnedWordsSummary = getLearnedWordsForMonth(targetYear, targetMonth);
+
     return {
       monthIndex: targetMonth,
       monthName: `${MONTH_NAMES[targetMonth]} ${targetYear}`,
@@ -924,6 +928,7 @@ export function useMonthlyWrapUp(
       } : undefined,
       totalMovies,
       userPersona,
+      learnedWordsSummary: learnedWordsSummary.totalWordsLearned > 0 ? learnedWordsSummary : undefined,
       evolution
     };
 
