@@ -178,21 +178,21 @@ export default function ScrabbleBoard({
   };
 
   return (
-    <div className="space-y-5 w-full max-w-lg mx-auto">
-      {/* Indice / Définition mystère */}
-      <div className="rounded-2xl p-3.5 bg-amber-500/10 border border-amber-500/25 flex items-start gap-3">
-        <Lightbulb className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-        <div className="text-xs text-amber-200/90 leading-relaxed">
-          <span className="font-bold text-amber-400 block mb-0.5">Le Mot Mystère ({cleanTarget.length} lettres) :</span>
+    <div className="space-y-3.5 w-full max-w-lg mx-auto">
+      {/* Indice compact */}
+      <div className="rounded-xl px-3 py-2 bg-amber-500/10 border border-amber-500/25 flex items-center gap-2.5">
+        <Lightbulb className="h-4 w-4 text-amber-400 shrink-0" />
+        <p className="text-[11px] text-amber-200/90 leading-snug">
+          <span className="font-bold text-amber-400">{cleanTarget.length} lettres : </span>
           {mysteryClue}
-        </div>
+        </p>
       </div>
 
-      {/* Slots du mot cible (Grille de Scrabble) */}
+      {/* Slots du mot cible (Feutrine sombre de plateau) */}
       <motion.div
         animate={shakeError ? { x: [-8, 8, -6, 6, -3, 3, 0] } : {}}
         transition={{ duration: 0.4 }}
-        className="flex flex-wrap justify-center gap-1.5 sm:gap-2 p-3 sm:p-4 rounded-2xl bg-card/60 border border-border/70 backdrop-blur-md shadow-inner"
+        className="flex flex-wrap justify-center gap-1.5 p-3 rounded-2xl bg-emerald-950/35 border border-emerald-500/25 backdrop-blur-md shadow-inner"
       >
         {placedSlots.map((slot, index) => (
           <button

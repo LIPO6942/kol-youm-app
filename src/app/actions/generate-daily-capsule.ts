@@ -15,7 +15,7 @@ const CAPSULE_THEMES = [
   "La Résilience et l'Art du Rebond",
   "Les Paradoxes du Temps et de la Mémoire",
   "La Maîtrise des Émotions et la Sagesse Pratique",
-  "L'Intuition Scientifique et les Coups de Génie"
+  "L'Intuition Scientifique et les Coups de Génie",
 ];
 
 function cleanAndParseJson(rawText: string) {
@@ -36,6 +36,68 @@ function cleanAndParseJson(rawText: string) {
   }
 }
 
+/**
+ * Récupère une vraie vignette Wikipédia compacte et propre pour illustrer l'anecdote du jour.
+ * Retourne null en cas d'échec ou hors-ligne pour basculer sur l'illustration locale.
+ */
+async function fetchWikipediaImage(searchTerm?: string): Promise<{ url: string; caption?: string } | null> {
+  if (!searchTerm || !searchTerm.trim()) return null;
+
+  const tryLang = async (lang: 'fr' | 'en', query: string) => {
+    try {
+      const encoded = encodeURIComponent(query.trim().replace(/\s+/g, '_'));
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encoded}`, {
+        headers: { 'User-Agent': 'KolYoumApp/1.0 (contact@kolyoum.app)' },
+        signal: controller.signal,
+        next: { revalidate: 86400 },
+      });
+      clearTimeout(timeout);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const thumb = data?.thumbnail?.source || data?.originalimage?.source;
+      if (thumb && typeof thumb === 'string' && thumb.startsWith('https://')) {
+        return {
+          url: thumb,
+          caption: data?.title ? `${data.title} • Archive` : undefined,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Essai direct FR puis EN, sinon recherche OpenSearch FR
+  const directFr = await tryLang('fr', searchTerm);
+  if (directFr) return directFr;
+
+  const directEn = await tryLang('en', searchTerm);
+  if (directEn) return directEn;
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    const searchRes = await fetch(
+      `https://fr.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(searchTerm)}&limit=1&namespace=0&format=json`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timeout);
+    if (searchRes.ok) {
+      const json = await searchRes.json();
+      const topTitle = json?.[1]?.[0];
+      if (topTitle) {
+        return await tryLang('fr', topTitle);
+      }
+    }
+  } catch {
+    // fallback silencieux
+  }
+
+  return null;
+}
+
 export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
@@ -43,84 +105,126 @@ export async function generateDailyCapsuleAction(
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
 
-  // Si pas de clé, fallback immédiat fluide et déterministe
+  // Si pas de clé, enrichir quand même la capsule locale avec la vignette Wikipédia si possible
   if (!apiKey) {
+    const fallback = getFallbackCapsuleForDate(dateStr);
+    const wikiImg = await fetchWikipediaImage(fallback.climax.wikiSearchTerm);
+    if (wikiImg) {
+      fallback.climax = {
+        ...fallback.climax,
+        imageUrl: wikiImg.url,
+        imageCaption: fallback.climax.imageCaption || wikiImg.caption,
+      };
+    }
     return {
       success: true,
-      capsule: getFallbackCapsuleForDate(dateStr),
+      capsule: fallback,
       isAiGenerated: false,
     };
   }
 
   const chosenTheme = CAPSULE_THEMES[Math.floor(Math.random() * CAPSULE_THEMES.length)];
   const isEnglishExpression = Math.random() < 0.5;
+  const preferOrderMechanic = Math.random() < 0.4;
   const recentExclusions = excludeWords.slice(-50).join(', ');
 
-  const systemPrompt = `Tu es le concepteur intellectuel en chef de Kol Youm (application de culture, lifestyle et esprit).
-Ta mission : concevoir une "Capsule 5amem" du jour HYPER-COHÉRENTE, élégante et stimulante.
-Tous les éléments doivent s'imbriquer autour du thème : "${chosenTheme}".
+  const systemPrompt = `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
+Ta mission : concevoir une "Capsule 5amem" du jour ULTRA-VISUELLE, CONCISE, INTERACTIVE et HYPER-COHÉRENTE autour du thème : "${chosenTheme}".
 
-RÈGLES D'OR DE COHÉRENCE :
-1. L'Expression idiomatique (${isEnglishExpression ? 'en anglais' : 'en français'}) introduit le concept ou l'attitude du jour.
-2. Le Mot Rare est un mot français élégant, précis et peu commun qui résonne avec cette idée.
-3. La Gym Cérébrale est un défi logique ou de déduction directement inspiré de cette même thématique.
-4. Le Flash Quiz pose une question d'application concrète pour tester la compréhension de l'expression ou du mot rare.
-5. L'Anecdote Climax est une histoire vraie captivante (historique, scientifique ou humaine) qui s'arrête au moment critique où un mot clé doit être trouvé au Scrabble.
-6. Le Mot Scrabble doit être un mot en MAJUSCULES (5 à 11 lettres, SANS accents, ex: "APORIE", "SERENDIPITE", "FLAIR", "DESTIN", "LEURRE", "MOISISSURE", "COURAGE") qui débloque la fin de l'histoire.
-7. Ne jamais réutiliser ces mots déjà vus : [${recentExclusions}].
+RÈGLES DE QUALITÉ & GAMEPLAY :
+1. Zéro mur de texte ! Chaque phrase doit être courte, vivante et percutante.
+2. Expression (${isEnglishExpression ? 'en anglais' : 'en français'}) :
+   - Fournis 2 fausses expressions plausibles ("distractorExpressions") pour le mini-jeu de dialogue à trous.
+   - Dans "speakerB", écris "text" contenant l'expression exacte, ET découpe proprement "beforeBlank" et "afterBlank" autour de l'expression.
+3. Mot Rare :
+   - Un mot français élégant lié au thème.
+   - Ajoute "nuanceQuestion" (1 mini-question rapide d'intuition à 3 choix très courts).
+4. Gym Cérébrale :
+   - ${preferOrderMechanic ? 'Utilise le format "order" (mechanic: "order"): 4 étapes courtes à remettre dans le bon ordre logique, avec "correctOrder" (ex: [2, 0, 3, 1]).' : 'Utilise le format "grid" (mechanic: "grid"): un intrus ou paradoxe visuel à 4 options très courtes avec "correctIndex".'}
+   - Fournis exactement 4 émojis expressifs dans "optionBadges" (1 par option).
+5. Flash Quiz (Swipe Vrai / Piège) :
+   - Génère 3 micro-affirmations courtes et piégeuses dans "swipeCards" ({ statement, isTrue, feedback }) testant l'expression et le mot rare.
+   - Remplis aussi question/options/correctIndex/explanation pour compatibilité.
+6. Anecdote Climax & Scrabble :
+   - "wikiSearchTerm" : nom exact d'un personnage historique, lieu ou invention célèbre sur Wikipédia (ex: "Archimède", "Cléopâtre", "Alan Turing", "Tour Eiffel") pour illustrer l'anecdote.
+   - "storyText" : 2 à 3 phrases courtes et haletantes qui s'arrêtent juste avant le mot manquant ("...").
+   - "targetWord" : mot en MAJUSCULES sans accents (5 à 10 lettres) qui débloque la fin de l'histoire.
+   - "extraLetters" : 3 lettres pièges en majuscules.
+7. Ne jamais réutiliser ces mots : [${recentExclusions}].
 
 Format JSON obligatoire :
 {
   "theme": "${chosenTheme}",
-  "tagline": "Une phrase d'accroche poétique ou percutante en français",
+  "tagline": "Accroche courte et poétique (max 10 mots)",
   "expression": {
     "expression": "L'expression exacte (${isEnglishExpression ? 'en anglais' : 'en français'})",
     "language": "${isEnglishExpression ? 'en' : 'fr'}",
     "pronunciation": "/phonétique/",
-    "meaningFR": "Définition claire en français",
-    "meaningEN": "Clear definition in English",
+    "meaningFR": "Définition courte en français (1 phrase)",
+    "meaningEN": "Short English definition",
     "equivalentFR": "Équivalent en français",
     "equivalentEN": "Equivalent in English",
-    "categoryLabel": "Court label (ex: Stratégie & Audace)",
+    "categoryLabel": "Label court",
+    "distractorExpressions": ["Fausse expression 1", "Fausse expression 2"],
     "howToUse": {
-      "context": "Quand et comment la placer naturellement dans une conversation",
+      "context": "Quand la placer (1 phrase courte)",
       "dialogue": {
-        "speakerA": { "name": "Prénom A", "text": "Réplique A" },
-        "speakerB": { "name": "Prénom B", "text": "Réponse B utilisant l'expression" }
+        "speakerA": { "name": "Prénom A", "text": "Réplique A courte" },
+        "speakerB": {
+          "name": "Prénom B",
+          "text": "Réplique B complète incluant l'expression",
+          "beforeBlank": "Début de réplique B avant le trou ",
+          "afterBlank": " fin de réplique B"
+        }
       },
-      "tip": "Anecdote historique ou étymologique sur l'expression"
+      "tip": "Anecdote courte sur son origine (1 phrase)"
     }
   },
   "rareWord": {
     "word": "Mot rare en français",
     "phonetic": "/phonétique/",
     "grammaticalType": "nom masculin | nom féminin | adjectif",
-    "definition": "Définition claire et percutante en une phrase",
-    "etymology": "Origine étymologique courte",
-    "usageExample": "Exemple d'usage élégant et moderne",
-    "whyItsCool": "Pourquoi ce mot est fort et beau à placer"
+    "definition": "Définition percutante en 1 phrase",
+    "etymology": "Origine courte (1 phrase)",
+    "usageExample": "Exemple moderne et élégant",
+    "whyItsCool": "Pourquoi ce mot fait mouche (1 phrase)",
+    "nuanceQuestion": {
+      "prompt": "Mini-devinette d'intuition sur le mot ?",
+      "choices": ["Choix court 1", "Choix court 2", "Choix court 3"],
+      "correctIndex": 1
+    }
   },
   "brainGym": {
-    "title": "Titre du mini-casse tête",
-    "challengeType": "intrus | deduction | paradoxe",
-    "prompt": "Énoncé clair du casse-tête ou de l'énigme",
-    "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+    "title": "Titre court du défi",
+    "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
+    "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
+    "optionBadges": ["🎯", "⚡", "🧭", "💎"],
+    "prompt": "Consigne courte et claire (1-2 phrases)",
+    "options": ["Option courte 1", "Option courte 2", "Option courte 3", "Option courte 4"],
     "correctIndex": 0,
-    "explanation": "Explication lumineuse et valorisante de la solution"
+    "correctOrder": [0, 1, 2, 3],
+    "explanation": "Explication concise (1-2 phrases)"
   },
   "flashQuiz": {
-    "question": "Question d'ancrage concrète testant la compréhension de l'expression ou du mot",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "swipeCards": [
+      { "statement": "Affirmation courte 1", "isTrue": true, "feedback": "Bravo, rapide et juste !" },
+      { "statement": "Affirmation piège 2", "isTrue": false, "feedback": "Piège ! Voici pourquoi..." },
+      { "statement": "Affirmation courte 3", "isTrue": true, "feedback": "Exact !" }
+    ],
+    "question": "Question de secours",
+    "options": ["A", "B", "C", "D"],
     "correctIndex": 0,
-    "explanation": "Explication de la bonne réponse"
+    "explanation": "Explication"
   },
   "climax": {
-    "storyTitle": "Titre de l'anecdote historique ou insolite",
-    "storyText": "Récit immersif qui s'arrête au moment clé où le mot doit être trouvé...",
-    "mysteryClue": "Indice clair (X lettres, sens)",
-    "targetWord": "MOTENMAJUSCULES",
+    "storyTitle": "Titre court de l'anecdote",
+    "wikiSearchTerm": "Nom Wikipédia précis du sujet",
+    "imageCaption": "Lieu, année",
+    "storyText": "Récit court (2-3 phrases max) s'arrêtant pile avant le mot à trouver...",
+    "mysteryClue": "Indice clair (X lettres)",
+    "targetWord": "MOTCIBLE",
     "extraLetters": ["X", "Y", "Z"],
-    "storyResolution": "La fin de l'histoire et sa leçon mémorable révélée après victoire"
+    "storyResolution": "Chute mémorable en 1 à 2 phrases."
   }
 }`;
 
@@ -143,7 +247,7 @@ Format JSON obligatoire :
             content: `Génère la Capsule 5amem du jour (${dateStr}) autour du thème : "${chosenTheme}".`,
           },
         ],
-        temperature: 0.9,
+        temperature: 0.88,
         response_format: { type: 'json_object' },
       }),
       cache: 'no-store',
@@ -158,46 +262,70 @@ Format JSON obligatoire :
 
     if (res.ok) {
       const data = await res.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (content) {
-        const parsed = cleanAndParseJson(content);
-        if (parsed?.expression && parsed?.rareWord && parsed?.brainGym && parsed?.climax) {
-          const targetWordClean = String(parsed.climax.targetWord || '')
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
+      const rawText = data.choices?.[0]?.message?.content;
+      if (rawText) {
+        const parsed = cleanAndParseJson(rawText);
+
+        if (
+          parsed?.expression?.expression &&
+          parsed?.rareWord?.word &&
+          parsed?.brainGym?.options?.length >= 3 &&
+          parsed?.climax?.targetWord
+        ) {
+          const cleanTarget = String(parsed.climax.targetWord)
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
             .toUpperCase()
             .replace(/[^A-Z]/g, '');
 
-          const capsule: DailyCapsule = {
-            id: `capsule-${dateStr}`,
-            date: dateStr,
-            theme: parsed.theme || chosenTheme,
-            tagline: parsed.tagline || "Affûtez votre esprit en 4 minutes.",
-            expression: parsed.expression,
-            rareWord: parsed.rareWord,
-            brainGym: parsed.brainGym,
-            flashQuiz: parsed.flashQuiz,
-            climax: {
-              ...parsed.climax,
-              targetWord: targetWordClean || "ESPRIT",
-              extraLetters: Array.isArray(parsed.climax.extraLetters) && parsed.climax.extraLetters.length > 0
-                ? parsed.climax.extraLetters.map((l: string) => l.toUpperCase().slice(0, 1))
-                : ["X", "Z", "Q"],
-            },
-          };
+          if (cleanTarget.length >= 4 && cleanTarget.length <= 13) {
+            const wikiImg = await fetchWikipediaImage(parsed.climax.wikiSearchTerm || parsed.climax.storyTitle);
 
-          return { success: true, capsule, isAiGenerated: true };
+            const capsule: DailyCapsule = {
+              id: `capsule-${dateStr}`,
+              date: dateStr,
+              theme: parsed.theme || chosenTheme,
+              tagline: parsed.tagline || '4 minutes pour affûter votre esprit.',
+              expression: parsed.expression,
+              rareWord: parsed.rareWord,
+              brainGym: parsed.brainGym,
+              flashQuiz: parsed.flashQuiz,
+              climax: {
+                ...parsed.climax,
+                targetWord: cleanTarget,
+                extraLetters: Array.isArray(parsed.climax.extraLetters)
+                  ? parsed.climax.extraLetters.slice(0, 3).map((l: string) => l.toUpperCase().charAt(0))
+                  : ['X', 'K', 'Z'],
+                imageUrl: wikiImg?.url || '/images/5amem/anecdote-fallback.jpg',
+                imageCaption: parsed.climax.imageCaption || wikiImg?.caption,
+              },
+            };
+
+            return {
+              success: true,
+              capsule,
+              isAiGenerated: true,
+            };
+          }
         }
       }
     }
   } catch (err) {
-    console.warn('[Capsule Generator] Fallback local déterministe:', err);
+    console.error('[generateDailyCapsuleAction] Erreur Groq, utilisation du fallback local:', err);
   }
 
-  // Fallback propre et instantané
+  const fallback = getFallbackCapsuleForDate(dateStr);
+  const wikiImg = await fetchWikipediaImage(fallback.climax.wikiSearchTerm);
+  if (wikiImg) {
+    fallback.climax = {
+      ...fallback.climax,
+      imageUrl: wikiImg.url,
+      imageCaption: fallback.climax.imageCaption || wikiImg.caption,
+    };
+  }
   return {
     success: true,
-    capsule: getFallbackCapsuleForDate(dateStr),
+    capsule: fallback,
     isAiGenerated: false,
   };
 }

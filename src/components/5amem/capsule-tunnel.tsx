@@ -1,27 +1,30 @@
 'use client';
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import {
-  Volume2,
   Sparkles,
   ArrowRight,
   ArrowLeft,
   X,
-  CheckCircle2,
-  XCircle,
-  BookOpen,
-  Brain,
-  Quote,
   Trophy,
-  Compass,
-  Lightbulb,
+  Flame,
+  MessageCircle,
+  Gem,
+  Brain,
+  Zap,
+  Puzzle,
 } from 'lucide-react';
 import type { DailyCapsule, CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
 import ScrabbleBoard from './scrabble-board';
+import StepExpressionChat from './step-expression-chat';
+import StepRareWordCard from './step-rareword-card';
+import StepBrainGymPuzzle from './step-braingym-puzzle';
+import StepSwipeQuiz from './step-swipe-quiz';
+import WordRevealText from './word-reveal-text';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { saveCompletedCapsule } from '@/lib/5amem/capsule-storage';
 import { cn } from '@/lib/utils';
@@ -32,20 +35,29 @@ interface CapsuleTunnelProps {
   onClose: () => void;
 }
 
-const TOTAL_STEPS = 5;
+const STEPS_META = [
+  { id: 1, label: 'Expression', icon: MessageCircle, glow: 'from-cyan-500/15 via-sky-500/5 to-transparent' },
+  { id: 2, label: 'Mot rare', icon: Gem, glow: 'from-amber-500/15 via-yellow-500/5 to-transparent' },
+  { id: 3, label: 'Cerveau', icon: Brain, glow: 'from-indigo-500/15 via-violet-500/5 to-transparent' },
+  { id: 4, label: 'Réflexe', icon: Zap, glow: 'from-rose-500/15 via-pink-500/5 to-transparent' },
+  { id: 5, label: 'Climax', icon: Puzzle, glow: 'from-emerald-500/15 via-teal-500/5 to-transparent' },
+];
 
 export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleTunnelProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [combo, setCombo] = useState(1);
 
-  // Étape 3 (Gym cérébrale) state
-  const [selectedGymOption, setSelectedGymOption] = useState<number | null>(null);
-
-  // Étape 4 (Flash quiz) state
-  const [selectedQuizOption, setSelectedQuizOption] = useState<number | null>(null);
-
-  // Étape 5 (Scrabble) state
+  // Progression par étape
+  const [step1Done, setStep1Done] = useState(false);
+  const [step2Done, setStep2Done] = useState(false);
+  const [step3Done, setStep3Done] = useState(false);
+  const [step4Done, setStep4Done] = useState(false);
+  const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
+  const [imgSrc, setImgSrc] = useState(
+    capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg'
+  );
 
   // Prononciation audio
   const handlePronounce = useCallback(() => {
@@ -64,9 +76,16 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
     }
   }, [capsule.expression]);
 
+  const registerStepSolved = (firstTry: boolean, setter: (v: boolean) => void) => {
+    setter(true);
+    if (firstTry) {
+      setCombo((c) => Math.min(5, c + 1));
+    }
+  };
+
   const handleNextStep = () => {
     soundFX.playTileClick();
-    if (currentStep < TOTAL_STEPS) {
+    if (currentStep < STEPS_META.length) {
       setCurrentStep((s) => s + 1);
     }
   };
@@ -78,9 +97,7 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
     }
   };
 
-  // Fin du tunnel
   const handleFinalFinish = () => {
-    const isQuizSuccess = selectedQuizOption === capsule.flashQuiz.correctIndex;
     const record = saveCompletedCapsule({
       date: capsule.date,
       completedAt: Date.now(),
@@ -95,433 +112,245 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
         lang: capsule.expression.language,
       },
       scrabbleWord: capsule.climax.targetWord,
-      quizSuccess: isQuizSuccess,
+      quizSuccess,
+      comboScore: combo,
     });
 
     soundFX.playSuccess();
     onComplete(record);
   };
 
+  const currentMeta = STEPS_META[currentStep - 1];
+  const canContinue =
+    (currentStep === 1 && step1Done) ||
+    (currentStep === 2 && step2Done) ||
+    (currentStep === 3 && step3Done) ||
+    (currentStep === 4 && step4Done);
+
   return (
     <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-xl flex flex-col justify-between overflow-hidden">
-      {/* ── HEADER SUPÉRIEUR ÉLÉGANT ── */}
-      <header className="px-4 py-3 border-b border-border/50 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0">
+      {/* Halo ambiant dynamique selon la salle du tunnel */}
+      <div
+        className={cn(
+          'pointer-events-none fixed inset-0 bg-gradient-to-b transition-all duration-700 opacity-80',
+          currentMeta.glow
+        )}
+      />
+
+      {/* ── HEADER SUPÉRIEUR : FRISE D'ICÔNES + COMBO ── */}
+      <header className="relative z-10 px-3 sm:px-4 py-2.5 border-b border-border/50 max-w-2xl mx-auto w-full flex items-center justify-between gap-2 shrink-0">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={onClose}
-          className="rounded-full text-muted-foreground hover:text-foreground h-9 w-9"
+          className="rounded-full text-muted-foreground hover:text-foreground h-8 w-8 shrink-0"
           title="Fermer le tunnel"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </Button>
 
-        {/* Barre de progression segmentée (5 segments modernes) */}
-        <div className="flex-1 max-w-xs flex gap-1.5 items-center">
-          {Array.from({ length: TOTAL_STEPS }).map((_, idx) => {
-            const stepNum = idx + 1;
-            const isCompleted = stepNum < currentStep;
-            const isCurrent = stepNum === currentStep;
+        {/* Parcours visuel 5 nœuds connectés */}
+        <div className="flex-1 max-w-xs flex items-center justify-between relative px-2">
+          <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 h-0.5 bg-muted-foreground/20 rounded-full" />
+          <div
+            className="absolute left-4 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-cyan-400 via-amber-400 to-emerald-400 rounded-full transition-all duration-500"
+            style={{ width: `${((currentStep - 1) / (STEPS_META.length - 1)) * 88}%` }}
+          />
+          {STEPS_META.map((step) => {
+            const Icon = step.icon;
+            const isCompleted = step.id < currentStep;
+            const isCurrent = step.id === currentStep;
             return (
               <div
-                key={stepNum}
+                key={step.id}
                 className={cn(
-                  'h-1.5 flex-1 rounded-full transition-all duration-300',
+                  'relative z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300 border',
                   isCompleted
-                    ? 'bg-primary'
+                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
                     : isCurrent
-                    ? 'bg-gradient-to-r from-amber-400 to-amber-500 shadow-sm shadow-amber-500/50 scale-y-125'
-                    : 'bg-muted-foreground/20'
+                    ? 'bg-amber-400 text-slate-950 border-amber-200 scale-110 shadow-md shadow-amber-500/30'
+                    : 'bg-card text-muted-foreground border-border/70'
                 )}
-              />
+                title={step.label}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </div>
             );
           })}
         </div>
 
-        {/* Badge étape */}
-        <div className="text-right">
-          <span className="text-[11px] font-bold text-muted-foreground">
-            {currentStep}/{TOTAL_STEPS}
-          </span>
+        {/* Badge Combo */}
+        <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black shrink-0">
+          <Flame className="h-3 w-3 text-orange-400 fill-orange-400" />
+          <span>x{combo}</span>
         </div>
       </header>
 
-      {/* ── THÈME DU JOUR BANDEAU SUBTIL ── */}
-      <div className="py-1 text-center bg-primary/5 border-b border-primary/10 shrink-0">
-        <p className="text-[11px] font-bold text-primary tracking-wider uppercase flex items-center justify-center gap-1.5">
+      {/* ── BANDEAU THÈME SUBTIL ── */}
+      <div className="relative z-10 py-1 text-center bg-background/40 border-b border-border/30 shrink-0">
+        <p className="text-[10px] font-bold text-muted-foreground tracking-wider uppercase flex items-center justify-center gap-1.5">
           <Sparkles className="h-3 w-3 text-amber-400" />
           <span>{capsule.theme}</span>
         </p>
       </div>
 
-      {/* ── CONTENU CENTRAL DÉFILANT AVEC TRANSITIONS ── */}
-      <main className="flex-1 overflow-y-auto px-4 py-6 max-w-xl mx-auto w-full flex flex-col justify-center">
+      {/* ── CONTENU CENTRAL DÉFILANT ── */}
+      <main className="relative z-10 flex-1 overflow-y-auto px-4 py-4 max-w-xl mx-auto w-full flex flex-col justify-center">
         <AnimatePresence mode="wait">
-          {/* ═════════════════════════════════════════════════════════════════
-              ÉTAPE 1 : L'EXPRESSION DU JOUR
-          ═════════════════════════════════════════════════════════════════ */}
           {currentStep === 1 && (
             <motion.div
               key="step_1"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-5"
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.25 }}
             >
-              <div className="text-center space-y-2">
-                <Badge variant="outline" className="text-xs border-primary/30 text-primary">
-                  Étape 1 sur 5 • L'Étincelle du Jour
-                </Badge>
-                <p className="text-xs text-muted-foreground">{capsule.tagline}</p>
-              </div>
-
-              <Card className="p-5 sm:p-6 rounded-3xl border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 shadow-xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none" />
-
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <Badge className="bg-primary/15 text-primary border-primary/30 text-[10px] uppercase font-bold">
-                    {capsule.expression.categoryLabel}
-                  </Badge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handlePronounce}
-                    className="h-8 gap-1.5 text-xs rounded-full border-border/80"
-                  >
-                    <Volume2 className={cn('h-3.5 w-3.5', isSpeaking && 'text-primary animate-pulse')} />
-                    <span>Écouter</span>
-                  </Button>
-                </div>
-
-                <div className="text-center py-2 space-y-1">
-                  <h2 className="text-2xl sm:text-3xl font-headline font-black text-foreground tracking-tight">
-                    « {capsule.expression.expression} »
-                  </h2>
-                  {capsule.expression.pronunciation && (
-                    <p className="text-xs text-muted-foreground font-mono">
-                      {capsule.expression.pronunciation}
-                    </p>
-                  )}
-                </div>
-
-                {/* Définition */}
-                <div className="my-4 p-3.5 rounded-2xl bg-muted/50 border border-border/60">
-                  <p className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
-                    Ce que cela signifie :
-                  </p>
-                  <p className="text-sm font-medium text-foreground leading-relaxed">
-                    {capsule.expression.meaningFR}
-                  </p>
-                  {capsule.expression.equivalentFR && (
-                    <p className="text-xs text-muted-foreground mt-2 italic">
-                      Équivalent : {capsule.expression.equivalentFR}
-                    </p>
-                  )}
-                </div>
-
-                {/* Dialogue en situation réelle */}
-                <div className="space-y-2 pt-1 border-t border-border/50">
-                  <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
-                    <Quote className="h-3 w-3 text-primary" />
-                    <span>En situation réelle :</span>
-                  </p>
-                  <div className="space-y-1.5 text-xs leading-relaxed bg-background/50 p-3 rounded-2xl border border-border/40">
-                    <p>
-                      <strong className="text-primary">{capsule.expression.howToUse.dialogue.speakerA.name} :</strong>{' '}
-                      « {capsule.expression.howToUse.dialogue.speakerA.text} »
-                    </p>
-                    <p>
-                      <strong className="text-amber-500">{capsule.expression.howToUse.dialogue.speakerB.name} :</strong>{' '}
-                      « {capsule.expression.howToUse.dialogue.speakerB.text} »
-                    </p>
-                  </div>
-                </div>
-
-                {/* Petit tip historique */}
-                {capsule.expression.howToUse.tip && (
-                  <p className="text-[11px] text-muted-foreground/80 italic mt-3 text-center">
-                    💡 {capsule.expression.howToUse.tip}
-                  </p>
-                )}
-              </Card>
+              <StepExpressionChat
+                expression={capsule.expression}
+                isSpeaking={isSpeaking}
+                onPronounce={handlePronounce}
+                onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
+              />
             </motion.div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              ÉTAPE 2 : LE MOT RARE DU JOUR
-          ═════════════════════════════════════════════════════════════════ */}
           {currentStep === 2 && (
             <motion.div
               key="step_2"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-5"
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.25 }}
             >
-              <div className="text-center space-y-2">
-                <Badge variant="outline" className="text-xs border-amber-500/30 text-amber-500">
-                  Étape 2 sur 5 • L'Élégance du Vocabulaire
-                </Badge>
-                <p className="text-xs text-muted-foreground">Un mot rare et précis pour briller avec finesse.</p>
-              </div>
-
-              <Card className="p-5 sm:p-6 rounded-3xl border-amber-500/25 bg-gradient-to-br from-card via-card to-amber-500/5 shadow-xl relative overflow-hidden">
-                <div className="text-center py-3 space-y-2">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 text-xs font-semibold">
-                    <span>{capsule.rareWord.grammaticalType}</span>
-                    {capsule.rareWord.phonetic && <span>• {capsule.rareWord.phonetic}</span>}
-                  </div>
-
-                  <h2 className="text-3xl sm:text-4xl font-headline font-black text-foreground tracking-tight py-1 text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500">
-                    {capsule.rareWord.word}
-                  </h2>
-                </div>
-
-                {/* Définition percutante */}
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 my-3">
-                  <p className="text-xs uppercase font-bold text-amber-400 tracking-wider mb-1">
-                    Définition :
-                  </p>
-                  <p className="text-sm font-semibold text-foreground leading-relaxed">
-                    {capsule.rareWord.definition}
-                  </p>
-                </div>
-
-                {/* Exemple d'usage */}
-                <div className="space-y-3 pt-2 text-xs leading-relaxed">
-                  <div className="p-3 rounded-2xl bg-muted/40 border border-border/50">
-                    <p className="font-bold text-muted-foreground uppercase text-[10px] tracking-widest mb-1">
-                      Exemple dans une phrase :
-                    </p>
-                    <p className="text-foreground italic font-serif text-sm">
-                      « {capsule.rareWord.usageExample} »
-                    </p>
-                  </div>
-
-                  {capsule.rareWord.etymology && (
-                    <div className="flex items-start gap-2 text-muted-foreground text-[11.5px]">
-                      <Compass className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>{capsule.rareWord.etymology}</span>
-                    </div>
-                  )}
-
-                  <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary font-medium flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-primary shrink-0" />
-                    <span>{capsule.rareWord.whyItsCool}</span>
-                  </div>
-                </div>
-              </Card>
+              <StepRareWordCard
+                rareWord={capsule.rareWord}
+                onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
+              />
             </motion.div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              ÉTAPE 3 : GYM CÉRÉBRALE
-          ═════════════════════════════════════════════════════════════════ */}
           {currentStep === 3 && (
             <motion.div
               key="step_3"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-5"
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.25 }}
             >
-              <div className="text-center space-y-2">
-                <Badge variant="outline" className="text-xs border-indigo-500/30 text-indigo-400">
-                  Étape 3 sur 5 • Gym Cérébrale
-                </Badge>
-                <h3 className="text-lg font-headline font-bold text-foreground">
-                  {capsule.brainGym.title}
-                </h3>
-              </div>
-
-              <Card className="p-5 rounded-3xl border-border/70 bg-card/70 shadow-lg space-y-4">
-                <p className="text-sm font-medium text-foreground/90 leading-relaxed">
-                  {capsule.brainGym.prompt}
-                </p>
-
-                {/* Options de réponses */}
-                <div className="space-y-2">
-                  {capsule.brainGym.options.map((opt, idx) => {
-                    const isSelected = selectedGymOption === idx;
-                    const isCorrect = idx === capsule.brainGym.correctIndex;
-                    const hasAnswered = selectedGymOption !== null;
-
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          if (hasAnswered) return;
-                          setSelectedGymOption(idx);
-                          if (isCorrect) soundFX.playSuccess();
-                          else soundFX.playError();
-                        }}
-                        className={cn(
-                          'w-full p-3.5 rounded-2xl text-left text-xs font-medium transition-all duration-200 border cursor-pointer flex items-center justify-between gap-3',
-                          !hasAnswered && 'bg-card hover:bg-muted/70 border-border/70 active:scale-[0.98]',
-                          hasAnswered && isCorrect && 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 font-bold',
-                          hasAnswered && isSelected && !isCorrect && 'bg-rose-500/15 border-rose-500/50 text-rose-300 font-bold',
-                          hasAnswered && !isSelected && !isCorrect && 'opacity-50 border-border/30'
-                        )}
-                      >
-                        <span>{opt}</span>
-                        {hasAnswered && isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />}
-                        {hasAnswered && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-rose-400 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Explication après réponse */}
-                {selectedGymOption !== null && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="p-3.5 rounded-2xl bg-muted/60 border border-border/60 text-xs leading-relaxed space-y-1"
-                  >
-                    <span className="font-bold text-foreground block">
-                      {selectedGymOption === capsule.brainGym.correctIndex ? '🎉 Exactement !' : '💡 Explication :'}
-                    </span>
-                    <p className="text-muted-foreground">{capsule.brainGym.explanation}</p>
-                  </motion.div>
-                )}
-              </Card>
+              <StepBrainGymPuzzle
+                brainGym={capsule.brainGym}
+                onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
+              />
             </motion.div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              ÉTAPE 4 : FLASH QUIZ D'ANCRAGE
-          ═════════════════════════════════════════════════════════════════ */}
           {currentStep === 4 && (
             <motion.div
               key="step_4"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-5"
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.25 }}
             >
-              <div className="text-center space-y-2">
-                <Badge variant="outline" className="text-xs border-purple-500/30 text-purple-400">
-                  Étape 4 sur 5 • Le Test Réflexe
-                </Badge>
-                <h3 className="text-lg font-headline font-bold text-foreground">
-                  Ancrer ce que vous venez d'apprendre
-                </h3>
-              </div>
-
-              <Card className="p-5 rounded-3xl border-border/70 bg-card/70 shadow-lg space-y-4">
-                <div className="p-3.5 rounded-2xl bg-primary/10 border border-primary/20 text-sm font-semibold text-foreground leading-relaxed">
-                  {capsule.flashQuiz.question}
-                </div>
-
-                {/* Options */}
-                <div className="space-y-2">
-                  {capsule.flashQuiz.options.map((opt, idx) => {
-                    const isSelected = selectedQuizOption === idx;
-                    const isCorrect = idx === capsule.flashQuiz.correctIndex;
-                    const hasAnswered = selectedQuizOption !== null;
-
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          if (hasAnswered) return;
-                          setSelectedQuizOption(idx);
-                          if (isCorrect) soundFX.playSuccess();
-                          else soundFX.playError();
-                        }}
-                        className={cn(
-                          'w-full p-3.5 rounded-2xl text-left text-xs font-medium transition-all duration-200 border cursor-pointer flex items-center justify-between gap-3',
-                          !hasAnswered && 'bg-card hover:bg-muted/70 border-border/70 active:scale-[0.98]',
-                          hasAnswered && isCorrect && 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 font-bold',
-                          hasAnswered && isSelected && !isCorrect && 'bg-rose-500/15 border-rose-500/50 text-rose-300 font-bold',
-                          hasAnswered && !isSelected && !isCorrect && 'opacity-50 border-border/30'
-                        )}
-                      >
-                        <span>{opt}</span>
-                        {hasAnswered && isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />}
-                        {hasAnswered && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-rose-400 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {selectedQuizOption !== null && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="p-3 rounded-2xl bg-muted/60 text-xs text-muted-foreground leading-relaxed"
-                  >
-                    {capsule.flashQuiz.explanation}
-                  </motion.div>
-                )}
-              </Card>
+              <StepSwipeQuiz
+                flashQuiz={capsule.flashQuiz}
+                onAllSwiped={(correctCount, totalCount) => {
+                  const isGood = correctCount >= Math.ceil(totalCount / 2);
+                  setQuizSuccess(isGood);
+                  registerStepSolved(correctCount === totalCount, setStep4Done);
+                }}
+              />
             </motion.div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              ÉTAPE 5 : ANECDOTE & LE CLIMAX SCRABBLE
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* ── ÉTAPE 5 : ANECDOTE ILLUSTRÉE COMPACTE + MOT-SERRURE + SCRABBLE ── */}
           {currentStep === 5 && (
             <motion.div
               key="step_5"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-4"
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.25 }}
+              className="space-y-3"
             >
-              <div className="text-center space-y-1">
-                <Badge variant="outline" className="text-xs border-amber-500/40 text-amber-400 font-bold">
-                  Étape Finale • L'Histoire & Le Mot Clé
+              <div className="flex items-center justify-between">
+                <Badge className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10px] uppercase font-bold">
+                  🧩 Le Mot-Clé de l&apos;Histoire
                 </Badge>
-                <h3 className="text-xl font-headline font-black text-foreground">
+                <span className="text-[11px] font-headline font-bold text-foreground/80">
                   {capsule.climax.storyTitle}
-                </h3>
+                </span>
               </div>
 
-              {/* Récit de l'anecdote */}
-              <Card className="p-4 sm:p-5 rounded-3xl border-amber-500/30 bg-gradient-to-br from-card via-card to-amber-950/20 shadow-xl space-y-3">
-                <p className="text-xs sm:text-sm font-serif italic text-foreground/90 leading-relaxed">
-                  « {capsule.climax.storyText} »
-                </p>
-
-                {/* Jeu de Scrabble interactif */}
-                <ScrabbleBoard
-                  targetWord={capsule.climax.targetWord}
-                  extraLetters={capsule.climax.extraLetters}
-                  mysteryClue={capsule.climax.mysteryClue}
-                  onSuccess={() => setIsScrabbleSolved(true)}
-                />
-
-                {/* Conclusion de l'histoire débloquée après Scrabble */}
-                {isScrabbleSolved && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-xs sm:text-sm text-foreground leading-relaxed space-y-2 mt-4"
-                  >
-                    <span className="font-bold text-emerald-400 block text-xs uppercase tracking-wider">
-                      ✨ Le dénouement de l'Histoire :
+              <Card className="rounded-3xl border-emerald-500/30 bg-gradient-to-br from-card via-card to-emerald-950/20 shadow-xl overflow-hidden">
+                {/* Image d'archive compacte (max h-24/h-28 pour garder la place au Scrabble) */}
+                <div className="relative h-24 sm:h-28 w-full bg-slate-900 overflow-hidden">
+                  <img
+                    src={imgSrc}
+                    alt={capsule.climax.storyTitle}
+                    onError={() => setImgSrc('/images/5amem/anecdote-fallback.jpg')}
+                    className="w-full h-full object-cover object-center opacity-85"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-card via-card/30 to-transparent" />
+                  {capsule.climax.imageCaption && (
+                    <span className="absolute bottom-2 left-3 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-sm text-[10px] text-slate-200 font-medium">
+                      📸 {capsule.climax.imageCaption}
                     </span>
-                    <p>{capsule.climax.storyResolution}</p>
-                  </motion.div>
-                )}
+                  )}
+                </div>
+
+                <div className="p-4 space-y-3.5">
+                  {/* Récit écrit mot à mot + serrure visuelle */}
+                  <div className="text-xs sm:text-sm font-serif text-foreground/95 leading-relaxed">
+                    <WordRevealText text={capsule.climax.storyText} wordDelayMs={36} />{' '}
+                    {isScrabbleSolved ? (
+                      <motion.span
+                        initial={{ scale: 0.85, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="inline-block px-2 py-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400 text-emerald-300 font-headline font-black text-xs not-italic align-baseline"
+                      >
+                        {capsule.climax.targetWord}
+                      </motion.span>
+                    ) : (
+                      <span className="inline-block px-2 py-0.5 rounded-lg border border-dashed border-amber-400/70 bg-amber-500/15 text-amber-300 font-mono font-bold text-[11px] not-italic animate-pulse align-baseline">
+                        🔒 {capsule.climax.targetWord.length} LETTRES
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Plateau Scrabble compact */}
+                  <ScrabbleBoard
+                    targetWord={capsule.climax.targetWord}
+                    extraLetters={capsule.climax.extraLetters}
+                    mysteryClue={capsule.climax.mysteryClue}
+                    onSuccess={() => setIsScrabbleSolved(true)}
+                  />
+
+                  {/* Dénouement mot à mot */}
+                  {isScrabbleSolved && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-xs text-foreground leading-relaxed space-y-1"
+                    >
+                      <span className="font-bold text-emerald-400 block text-[10px] uppercase tracking-wider">
+                        ✨ Dénouement
+                      </span>
+                      <p>
+                        <WordRevealText text={capsule.climax.storyResolution} wordDelayMs={35} />
+                      </p>
+                    </motion.div>
+                  )}
+                </div>
               </Card>
             </motion.div>
           )}
         </AnimatePresence>
       </main>
 
-      {/* ── BARRE INFÉRIEURE D'ACTIONS (SUIVANT / VALIDER) ── */}
-      <footer className="p-4 border-t border-border/50 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0">
+      {/* ── BARRE INFÉRIEURE ── */}
+      <footer className="relative z-10 px-4 py-3 border-t border-border/50 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0 bg-background/60 backdrop-blur-md">
         <Button
           type="button"
           variant="outline"
@@ -534,21 +363,28 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
           <span className="hidden sm:inline">Précédent</span>
         </Button>
 
-        {currentStep < TOTAL_STEPS ? (
+        {currentStep < STEPS_META.length ? (
           <Button
             type="button"
             onClick={handleNextStep}
-            disabled={
-              (currentStep === 3 && selectedGymOption === null) ||
-              (currentStep === 4 && selectedQuizOption === null)
-            }
-            className="rounded-xl px-5 text-xs font-bold gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md active:scale-95 transition-all"
+            disabled={!canContinue}
+            className={cn(
+              'rounded-xl px-5 text-xs font-bold gap-2 text-white shadow-md transition-all',
+              canContinue
+                ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 active:scale-95'
+                : 'bg-muted text-muted-foreground'
+            )}
           >
             <span>
-              {currentStep === 1 && 'Continuer vers le mot rare'}
-              {currentStep === 2 && 'Passer au casse-tête'}
-              {currentStep === 3 && 'Valider et continuer'}
-              {currentStep === 4 && 'Passer à l\'histoire finale'}
+              {!canContinue
+                ? 'Complétez le défi ci-dessus'
+                : currentStep === 1
+                ? 'Découvrir le mot rare'
+                : currentStep === 2
+                ? 'Passer au puzzle'
+                : currentStep === 3
+                ? 'Lancer le réflexe'
+                : 'Ouvrir l’histoire finale'}
             </span>
             <ArrowRight className="h-4 w-4" />
           </Button>
@@ -557,10 +393,10 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
             type="button"
             onClick={handleFinalFinish}
             disabled={!isScrabbleSolved}
-            className="rounded-xl px-6 text-xs font-bold gap-2 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:brightness-110 text-white shadow-lg active:scale-95 transition-all animate-pulse"
+            className="rounded-xl px-5 text-xs font-bold gap-2 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:brightness-110 text-white shadow-lg active:scale-95 transition-all"
           >
             <Trophy className="h-4 w-4" />
-            <span>Valider ma Capsule du Jour</span>
+            <span>Valider ma Capsule</span>
           </Button>
         )}
       </footer>

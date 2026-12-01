@@ -9,11 +9,21 @@ export interface DailyExpression {
   equivalentFR?: string;
   equivalentEN?: string;
   categoryLabel: string;
+  /** 1 à 2 fausses expressions plausibles pour le mini-jeu de dialogue à trous */
+  distractorExpressions?: string[];
   howToUse: {
     context: string;
     dialogue: {
       speakerA: { name: string; text: string };
-      speakerB: { name: string; text: string };
+      speakerB: {
+        name: string;
+        /** Texte complet avec l'expression */
+        text: string;
+        /** Partie avant le trou (optionnel, générée automatiquement sinon) */
+        beforeBlank?: string;
+        /** Partie après le trou (optionnel) */
+        afterBlank?: string;
+      };
     };
     tip?: string;
   };
@@ -26,19 +36,43 @@ export interface DailyRareWord {
   definition: string;
   etymology?: string;
   usageExample: string;
-  whyItsCool: string; // Pourquoi ce mot est élégant ou marquant
+  whyItsCool: string;
+  /** Question rapide d'intuition au recto de la carte 3D (ex: "Plutôt positif, critique ou neutre ?") */
+  nuanceQuestion?: {
+    prompt: string;
+    choices: string[];
+    correctIndex: number;
+  };
 }
+
+export type BrainGymChallengeType = 'intrus' | 'deduction' | 'paradoxe' | 'order';
 
 export interface DailyBrainGym {
   title: string;
-  challengeType: 'intrus' | 'deduction' | 'paradoxe';
+  challengeType: BrainGymChallengeType;
+  /** Mode visuel: 'grid' (grille 2x2 A/B/C/D) ou 'order' (classer 1->2->3->4) */
+  mechanic?: 'grid' | 'order';
+  /** Icônes/émojis ou petits tags visuels associés aux options */
+  optionBadges?: string[];
   prompt: string;
   options: string[];
+  /** Pour 'grid': index de la bonne réponse */
   correctIndex: number;
+  /** Pour 'order': indices dans l'ordre logique attendu (ex: [2, 0, 3, 1]) */
+  correctOrder?: number[];
   explanation: string;
 }
 
+export interface SwipeCardItem {
+  statement: string;
+  isTrue: boolean;
+  feedback: string;
+}
+
 export interface DailyFlashQuiz {
+  /** Cartes à swiper Vrai / Piège */
+  swipeCards?: SwipeCardItem[];
+  /** Fallback classique si jamais absent */
   question: string;
   options: string[];
   correctIndex: number;
@@ -47,7 +81,13 @@ export interface DailyFlashQuiz {
 
 export interface DailyScrabbleClimax {
   storyTitle: string;
-  storyText: string; // Récit immersif qui s'arrête au moment clé
+  /** Terme Wikipédia pour récupérer une vraie vignette d'archive compacte */
+  wikiSearchTerm?: string;
+  /** URL image dynamique (Wikipédia ou fallback local) */
+  imageUrl?: string;
+  /** Crédit ou légende très courte sous l'image */
+  imageCaption?: string;
+  storyText: string; // Récit court et percutant s'arrêtant au mot manquant
   mysteryClue: string; // Indice pour guider le joueur
   targetWord: string; // Mot en MAJUSCULES sans accents à reconstituer
   extraLetters: string[]; // 2 à 3 lettres distractrices
@@ -82,4 +122,5 @@ export interface CompletedCapsuleRecord {
   scrabbleWord: string;
   quizSuccess: boolean;
   streak: number;
+  comboScore?: number;
 }
