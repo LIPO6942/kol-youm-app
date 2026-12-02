@@ -1932,56 +1932,46 @@ export async function deleteVisitLog(
 ) {
     if (!uid || uid === 'guest') return;
     try {
-        const COUPLE_UIDS = ['9Q87pssUMweGMsQ5ULgC1cPi2DV2', 'MpVFX2wVxJYPrrGfpwpz4sbjEMx2'];
-        const targetUids = COUPLE_UIDS.includes(uid) 
-            ? Array.from(new Set([uid, ...COUPLE_UIDS]))
-            : [uid];
+        // Isolation stricte : on supprime uniquement dans le document de l'utilisateur connecté
+        const userRef = doc(firestoreDb, 'users', uid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+            const remoteVisits: VisitLog[] = Array.isArray(userSnap.data()?.visits)
+                ? userSnap.data()!.visits
+                : [];
 
-        for (const targetUid of targetUids) {
-            try {
-                const userRef = doc(firestoreDb, 'users', targetUid);
-                const userSnap = await getDoc(userRef);
-                if (!userSnap.exists()) continue;
-
-                const remoteVisits: VisitLog[] = Array.isArray(userSnap.data()?.visits)
-                    ? userSnap.data()!.visits
-                    : [];
-
-                // Critère de suppression : par ID ou par empreinte placeName + date
-                const isTargetVisit = (v: VisitLog) => {
-                    if (visitId && v.id === visitId) return true;
-                    if (fallback?.placeName) {
-                        const pMatch = (v.placeName || '').trim().toLowerCase() === fallback.placeName.trim().toLowerCase();
-                        if (pMatch) {
-                            if (!fallback.date) return true;
-                            const dMatch = Math.abs((Number(v.date) || 0) - Number(fallback.date)) < 12 * 3600 * 1000;
-                            if (dMatch) return true;
-                        }
-                    }
-                    return false;
-                };
-
-                let remaining = remoteVisits.filter(v => !isTargetVisit(v));
-
-                // Si pas encore trouvé dans ce doc et qu'on a un profil local avec un refVisit
-                if (remaining.length === remoteVisits.length && visitId) {
-                    const localProfile = await getUserFromDb(uid);
-                    const refVisit = (localProfile?.visits || []).find((v: VisitLog) => v.id === visitId);
-                    if (refVisit) {
-                        const TWELVE_H = 12 * 60 * 60 * 1000;
-                        remaining = remoteVisits.filter(v => !(
-                            (v.placeName || '').trim().toLowerCase() === (refVisit.placeName || '').trim().toLowerCase() &&
-                            Math.abs((Number(v.date) || 0) - (Number(refVisit.date) || 0)) < TWELVE_H
-                        ));
+            // Critère de suppression : par ID ou par empreinte placeName + date
+            const isTargetVisit = (v: VisitLog) => {
+                if (visitId && v.id === visitId) return true;
+                if (fallback?.placeName) {
+                    const pMatch = (v.placeName || '').trim().toLowerCase() === fallback.placeName.trim().toLowerCase();
+                    if (pMatch) {
+                        if (!fallback.date) return true;
+                        const dMatch = Math.abs((Number(v.date) || 0) - Number(fallback.date)) < 12 * 3600 * 1000;
+                        if (dMatch) return true;
                     }
                 }
+                return false;
+            };
 
-                if (remaining.length < remoteVisits.length) {
-                    await updateDoc(userRef, { visits: remaining });
-                    console.log(`[deleteVisitLog] Deleted visit from uid ${targetUid}. Remaining: ${remaining.length}`);
+            let remaining = remoteVisits.filter(v => !isTargetVisit(v));
+
+            // Si pas encore trouvé dans ce doc et qu'on a un profil local avec un refVisit
+            if (remaining.length === remoteVisits.length && visitId) {
+                const localProfile = await getUserFromDb(uid);
+                const refVisit = (localProfile?.visits || []).find((v: VisitLog) => v.id === visitId);
+                if (refVisit) {
+                    const TWELVE_H = 12 * 60 * 60 * 1000;
+                    remaining = remoteVisits.filter(v => !(
+                        (v.placeName || '').trim().toLowerCase() === (refVisit.placeName || '').trim().toLowerCase() &&
+                        Math.abs((Number(v.date) || 0) - (Number(refVisit.date) || 0)) < TWELVE_H
+                    ));
                 }
-            } catch (targetErr) {
-                console.warn(`[deleteVisitLog] Error processing target uid ${targetUid}:`, targetErr);
+            }
+
+            if (remaining.length < remoteVisits.length) {
+                await updateDoc(userRef, { visits: remaining });
+                console.log(`[deleteVisitLog] Deleted visit from uid ${uid}. Remaining: ${remaining.length}`);
             }
         }
 

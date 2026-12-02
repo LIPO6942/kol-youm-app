@@ -78,7 +78,6 @@ async function handleVisitRequest(request: NextRequest) {
             postId,
             instant_id,
             visitId: bodyVisitId,
-            oldDishName,
             action
         } = body;
 
@@ -148,36 +147,40 @@ async function handleVisitRequest(request: NextRequest) {
             ''
         ).toString();
 
-        // 4. Rechercher l'utilisateur par email dans Firestore (avec support comptes liés Moslem/Rania)
-        const COUPLE_EMAILS = ['moslem.gouia@gmail.com', 'zayani.rania@gmail.com'];
-        const isCouple = COUPLE_EMAILS.includes(userEmail.toLowerCase().trim());
+        // 4. Rechercher strictement l'utilisateur cible par son email dans Firestore (isolation totale par compte)
+        const trimmedEmail = String(userEmail).trim();
+        const lowerEmail = trimmedEmail.toLowerCase();
 
         const usersRef = collection(db, 'users');
-        const targetUserDocs: { id: string; ref: any; data: any }[] = [];
+        let matchedDoc: any = null;
 
-        if (isCouple) {
-            for (const email of COUPLE_EMAILS) {
-                const qUser = query(usersRef, where('email', '==', email));
-                const snap = await getDocs(qUser);
-                if (!snap.empty) {
-                    targetUserDocs.push({
-                        id: snap.docs[0].id,
-                        ref: doc(db, 'users', snap.docs[0].id),
-                        data: snap.docs[0].data()
-                    });
-                }
-            }
-        } else {
-            const q = query(usersRef, where('email', '==', userEmail));
-            const querySnapshot = await getDocs(q);
-            if (!querySnapshot.empty) {
-                targetUserDocs.push({
-                    id: querySnapshot.docs[0].id,
-                    ref: doc(db, 'users', querySnapshot.docs[0].id),
-                    data: querySnapshot.docs[0].data()
-                });
+        const qExact = query(usersRef, where('email', '==', trimmedEmail));
+        const exactSnap = await getDocs(qExact);
+        if (!exactSnap.empty) {
+            matchedDoc = exactSnap.docs[0];
+        } else if (lowerEmail !== trimmedEmail) {
+            const qLower = query(usersRef, where('email', '==', lowerEmail));
+            const lowerSnap = await getDocs(qLower);
+            if (!lowerSnap.empty) {
+                matchedDoc = lowerSnap.docs[0];
             }
         }
+
+        // Fallback insensible à la casse si l'email stocké dans Firestore diffère uniquement par la casse
+        if (!matchedDoc) {
+            const allUsersSnap = await getDocs(usersRef);
+            matchedDoc = allUsersSnap.docs.find(
+                d => String(d.data()?.email || '').trim().toLowerCase() === lowerEmail
+            ) || null;
+        }
+
+        const targetUserDocs: { id: string; ref: any; data: any }[] = matchedDoc
+            ? [{
+                id: matchedDoc.id,
+                ref: doc(db, 'users', matchedDoc.id),
+                data: matchedDoc.data()
+            }]
+            : [];
 
         if (targetUserDocs.length === 0) {
             console.log(`[External Visit API] User not found for email: ${userEmail}`);
@@ -274,7 +277,6 @@ async function handleVisitRequest(request: NextRequest) {
         const isExplicitUpdate = action === 'update' || action === 'updateDish' || action === 'edit';
         let wasUpdated = false;
         let resultingVisitId = '';
-        let oldDishToReplace: string | null = oldDishName || null;
 
         for (const userItem of targetUserDocs) {
             const existingVisits = (userItem.data.visits || []) as Record<string, any>[];
@@ -368,7 +370,6 @@ async function handleVisitRequest(request: NextRequest) {
                 // ==========================================
                 const existing = existingVisits[existingIndex];
                 resultingVisitId = existing.id;
-                oldDishToReplace = oldDishToReplace || existing.dishName || existing.orderedItem || null;
 
                 const updatedVisit: Record<string, any> = {
                     ...existing,
@@ -464,65 +465,8 @@ async function handleVisitRequest(request: NextRequest) {
             }
         }
 
-        // ==============================================================
-        // 7. Synchroniser le plat / spécialité dans la base globale zones
-        // ==============================================================
-        try {
-            const currentEffectivePlace = (wasUpdated ? finalVisitsArray[existingIndex]?.placeName : placeName) || placeName;
-            const newDishCandidate = resolvedDishName || incomingDesc;
-
-            if (currentEffectivePlace && newDishCandidate) {
-                const zonesSnap = await getDocs(collection(db, 'zones'));
-                const normalizedPlace = currentEffectivePlace.trim().toLowerCase();
-                let targetZoneDoc = null;
-                let currentSpecialties: Record<string, string[]> = {};
-
-                for (const zoneDoc of zonesSnap.docs) {
-                    const data = zoneDoc.data();
-                    const allPlacesInZone = [
-                        ...(data.cafes || []),
-                        ...(data.restaurants || []),
-                        ...(data.fastFoods || []),
-                        ...(data.brunch || []),
-                        ...(data.kharjet || data.balade || []),
-                        ...(data.shopping || [])
-                    ];
-
-                    const matchedPlace = allPlacesInZone.find(p => fuzzyMatch(p.toLowerCase(), normalizedPlace));
-                    if (matchedPlace) {
-                        targetZoneDoc = zoneDoc;
-                        currentSpecialties = data.specialties || {};
-                        break;
-                    }
-                }
-
-                if (targetZoneDoc) {
-                    const placeKey = Object.keys(currentSpecialties).find(k => k.toLowerCase() === normalizedPlace) || currentEffectivePlace.trim();
-                    let existingDishList = currentSpecialties[placeKey] || [];
-
-                    // Si on modifie un plat existant, on remplace l'ancienne valeur par la nouvelle
-                    if (oldDishToReplace && existingDishList.some(d => d.toLowerCase() === oldDishToReplace.toLowerCase())) {
-                        existingDishList = existingDishList.map(d =>
-                            d.toLowerCase() === oldDishToReplace.toLowerCase() ? newDishCandidate : d
-                        );
-                    } else if (!existingDishList.some(d => d.toLowerCase() === newDishCandidate.toLowerCase())) {
-                        existingDishList = [...existingDishList, newDishCandidate];
-                    }
-
-                    const updatedSpecialties = {
-                        ...currentSpecialties,
-                        [placeKey]: existingDishList
-                    };
-
-                    await updateDoc(doc(db, 'zones', targetZoneDoc.id), {
-                        specialties: updatedSpecialties
-                    });
-                    console.log(`[External Visit API] Synchronized dish in global specialties for ${currentEffectivePlace}: ${newDishCandidate}`);
-                }
-            }
-        } catch (syncError) {
-            console.error('[External Visit API] Failed to sync specialty with zones:', syncError);
-        }
+        // Les plats ajoutés depuis Momenty restent strictement personnels dans users/{uid}.visits
+        // (aucune écriture dans la base globale partagée zones.specialties).
 
         return NextResponse.json({
             success: true,
