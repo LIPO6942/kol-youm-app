@@ -26,13 +26,29 @@ export function getCompletedCapsules(): CompletedCapsuleRecord[] {
 export function isCapsuleCompletedToday(): boolean {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
-  return all.some(c => c.date === today);
+  return all.some(c => c.date === today && !c.isBonus);
 }
 
 export function getTodayCompletedRecord(): CompletedCapsuleRecord | null {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
-  return all.find(c => c.date === today) || null;
+  return all.find(c => c.date === today && !c.isBonus) || null;
+}
+
+export function isBonusCapsuleCompletedToday(): boolean {
+  const today = getTodayDateString();
+  const all = getCompletedCapsules();
+  return all.some(c => c.date === today && Boolean(c.isBonus));
+}
+
+export function getTodayBonusRecord(): CompletedCapsuleRecord | null {
+  const today = getTodayDateString();
+  const all = getCompletedCapsules();
+  return all.find(c => c.date === today && Boolean(c.isBonus)) || null;
+}
+
+export function isBonusUnlockedForStreak(streak: number): boolean {
+  return streak >= 3 && streak % 3 === 0;
 }
 
 export function calculateCurrentStreak(): number {
@@ -75,12 +91,18 @@ export function calculateCurrentStreak(): number {
 }
 
 export function saveCompletedCapsule(record: Omit<CompletedCapsuleRecord, 'streak'>): CompletedCapsuleRecord {
-  const currentAll = getCompletedCapsules().filter(c => c.date !== record.date);
+  const isBonus = Boolean(record.isBonus);
+  const currentAll = getCompletedCapsules().filter(
+    c => !(c.date === record.date && Boolean(c.isBonus) === isBonus)
+  );
   const currentStreak = calculateCurrentStreak();
-  const newStreak = currentStreak + (isCapsuleCompletedToday() ? 0 : 1);
+  const newStreak = isBonus
+    ? currentStreak
+    : currentStreak + (isCapsuleCompletedToday() ? 0 : 1);
 
   const fullRecord: CompletedCapsuleRecord = {
     ...record,
+    isBonus,
     streak: Math.max(1, newStreak),
   };
 
@@ -131,7 +153,7 @@ export function getLearnedWordsForMonth(year: number, monthIndex: number): Month
     year,
     totalWordsLearned: wordsList.length,
     wordsList,
-    totalDaysActive: monthRecords.length,
+    totalDaysActive: new Set(monthRecords.map(c => c.date)).size,
   };
 }
 

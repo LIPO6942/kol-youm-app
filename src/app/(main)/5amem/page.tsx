@@ -21,6 +21,9 @@ import {
   getTodayDateString,
   isCapsuleCompletedToday,
   getTodayCompletedRecord,
+  isBonusCapsuleCompletedToday,
+  getTodayBonusRecord,
+  isBonusUnlockedForStreak,
   calculateCurrentStreak,
   getAllLearnedWords,
 } from '@/lib/5amem/capsule-storage';
@@ -34,17 +37,23 @@ import { motion } from 'framer-motion';
 export default function AmemPage() {
   const [todayDate] = useState(() => getTodayDateString());
   const [completedRecord, setCompletedRecord] = useState<CompletedCapsuleRecord | null>(null);
+  const [bonusRecord, setBonusRecord] = useState<CompletedCapsuleRecord | null>(null);
   const [streak, setStreak] = useState(0);
 
   const [capsule, setCapsule] = useState<DailyCapsule | null>(null);
+  const [bonusCapsule, setBonusCapsule] = useState<DailyCapsule | null>(null);
   const [isLoadingCapsule, setIsLoadingCapsule] = useState(true);
+  const [isLoadingBonus, setIsLoadingBonus] = useState(false);
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
+  const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
 
   useEffect(() => {
-    const isCompleted = isCapsuleCompletedToday();
-    if (isCompleted) {
+    if (isCapsuleCompletedToday()) {
       setCompletedRecord(getTodayCompletedRecord());
+    }
+    if (isBonusCapsuleCompletedToday()) {
+      setBonusRecord(getTodayBonusRecord());
     }
     setStreak(calculateCurrentStreak());
   }, []);
@@ -92,6 +101,40 @@ export default function AmemPage() {
     setIsTunnelOpen(false);
   }, []);
 
+  const handleBonusCompleted = useCallback((record: CompletedCapsuleRecord) => {
+    setBonusRecord(record);
+    setIsBonusTunnelOpen(false);
+  }, []);
+
+  const handleStartBonusCapsule = useCallback(async () => {
+    setIsLoadingBonus(true);
+    const learned = getAllLearnedWords().map((w) => w.word);
+    const bonusKey = `${todayDate}-bonus`;
+
+    try {
+      const clientGroqKey =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('kolyoum_groq_api_key') || undefined
+          : undefined;
+
+      const res = await generateDailyCapsuleAction(bonusKey, learned, clientGroqKey);
+      if (res.success && res.capsule) {
+        setBonusCapsule(res.capsule);
+      } else {
+        setBonusCapsule(getFallbackCapsuleForDate(bonusKey));
+      }
+    } catch {
+      setBonusCapsule(getFallbackCapsuleForDate(bonusKey));
+    } finally {
+      setIsLoadingBonus(false);
+      setIsBonusTunnelOpen(true);
+    }
+  }, [todayDate]);
+
+  const bonusUnlocked = Boolean(
+    completedRecord && isBonusUnlockedForStreak(completedRecord.streak)
+  );
+
   return (
     <div className="space-y-5 pb-8 relative">
       {/* Orbes glassmorphiques subtiles en arrière-plan */}
@@ -101,13 +144,14 @@ export default function AmemPage() {
       {/* ── EN-TÊTE DE LA SECTION ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-2xl font-bold font-headline tracking-tight flex items-center gap-2 text-slate-900 dark:text-white">
+          <h2 className="text-2xl font-bold font-headline tracking-tight flex items-center gap-2.5 text-slate-900 dark:text-white">
             <span>5amem</span>
-            <span className="text-sm font-normal text-slate-500 dark:text-slate-400 font-sans">
-              • La Capsule
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/70 dark:bg-white/10 backdrop-blur-xl border border-blue-500/25 shadow-sm text-xs font-bold text-blue-700 dark:text-blue-300 font-sans">
+              <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+              <span>Capsule</span>
             </span>
           </h2>
-          <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm">
+          <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-0.5">
             5 mini-jeux visuels en 4 minutes pour affûter votre esprit.
           </p>
         </div>
@@ -138,6 +182,10 @@ export default function AmemPage() {
       {completedRecord ? (
         <CapsuleCompletedView
           record={completedRecord}
+          bonusUnlocked={bonusUnlocked}
+          bonusRecord={bonusRecord}
+          isLoadingBonus={isLoadingBonus}
+          onStartBonus={handleStartBonusCapsule}
           onOpenCarnet={() => setIsCarnetOpen(true)}
         />
       ) : (
@@ -230,12 +278,22 @@ export default function AmemPage() {
         </div>
       )}
 
-      {/* ── MODALE TUNNEL PLEIN ÉCRAN IMMERSIF ── */}
+      {/* ── MODALE TUNNEL PRINCIPAL ── */}
       {isTunnelOpen && capsule && (
         <CapsuleTunnel
           capsule={capsule}
           onComplete={handleCapsuleCompleted}
           onClose={() => setIsTunnelOpen(false)}
+        />
+      )}
+
+      {/* ── MODALE TUNNEL BONUS (SÉRIE X3) ── */}
+      {isBonusTunnelOpen && bonusCapsule && (
+        <CapsuleTunnel
+          capsule={bonusCapsule}
+          isBonus
+          onComplete={handleBonusCompleted}
+          onClose={() => setIsBonusTunnelOpen(false)}
         />
       )}
 

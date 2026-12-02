@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 
 interface CapsuleTunnelProps {
   capsule: DailyCapsule;
+  isBonus?: boolean;
   onComplete: (record: CompletedCapsuleRecord) => void;
   onClose: () => void;
 }
@@ -47,7 +48,7 @@ const STEPS_META = [
   { id: 5, label: 'Climax', icon: Puzzle, orb: 'bg-emerald-400/20' },
 ];
 
-export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleTunnelProps) {
+export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, onClose }: CapsuleTunnelProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [combo, setCombo] = useState(1);
@@ -128,6 +129,7 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
       comboScore: combo,
       storyTitle: capsule.climax.storyTitle,
       storyUrl: wikipediaUrl,
+      isBonus,
     });
 
     soundFX.playSuccess();
@@ -184,8 +186,8 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
                   isCompleted
                     ? 'bg-blue-600 text-white border-blue-400 shadow-sm'
                     : isCurrent
-                    ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
-                    : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15'
+                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
+                      : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15'
                 )}
                 title={step.label}
               >
@@ -206,7 +208,7 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
       <div className="relative z-10 py-1 text-center shrink-0">
         <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 tracking-wider uppercase flex items-center justify-center gap-1.5">
           <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-          <span>{capsule.theme}</span>
+          <span>{isBonus ? `Capsule Bonus • ${capsule.theme}` : capsule.theme}</span>
         </p>
       </div>
 
@@ -416,12 +418,12 @@ export default function CapsuleTunnel({ capsule, onComplete, onClose }: CapsuleT
               {!canContinue
                 ? 'Complétez le défi ci-dessus'
                 : currentStep === 1
-                ? 'Découvrir le mot rare'
-                : currentStep === 2
-                ? 'Passer au puzzle'
-                : currentStep === 3
-                ? 'Lancer le réflexe'
-                : 'Ouvrir l’histoire finale'}
+                  ? 'Découvrir le mot rare'
+                  : currentStep === 2
+                    ? 'Passer au puzzle'
+                    : currentStep === 3
+                      ? 'Lancer le réflexe'
+                      : 'Ouvrir l’histoire finale'}
             </span>
             <ArrowRight className="h-4 w-4" />
           </Button>

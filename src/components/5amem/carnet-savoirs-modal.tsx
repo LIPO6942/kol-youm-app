@@ -99,13 +99,20 @@ export default function CarnetSavoirsModal({
                 <TabsContent value="words" className="mt-0 space-y-2.5">
                   {filteredRecords.map((r) => (
                     <div
-                      key={`word_${r.date}`}
+                      key={`word_${r.date}_${r.isBonus ? 'bonus' : 'main'}`}
                       className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-blue-500/40 transition-all space-y-1 backdrop-blur-md"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
-                          {r.rareWord?.word}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
+                            {r.rareWord?.word}
+                          </span>
+                          {r.isBonus && (
+                            <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-indigo-500/30 text-indigo-700 dark:text-indigo-300">
+                              Bonus
+                            </Badge>
+                          )}
+                        </div>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                           {r.date}
                         </span>
@@ -123,7 +130,7 @@ export default function CarnetSavoirsModal({
                 <TabsContent value="expressions" className="mt-0 space-y-2.5">
                   {filteredRecords.map((r) => (
                     <div
-                      key={`exp_${r.date}`}
+                      key={`exp_${r.date}_${r.isBonus ? 'bonus' : 'main'}`}
                       className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-sky-500/40 transition-all space-y-1 backdrop-blur-md"
                     >
                       <div className="flex items-center justify-between">
@@ -147,12 +154,12 @@ export default function CarnetSavoirsModal({
                 <TabsContent value="history" className="mt-0 space-y-2.5">
                   {filteredRecords.map((r) => (
                     <div
-                      key={`hist_${r.date}`}
+                      key={`hist_${r.date}_${r.isBonus ? 'bonus' : 'main'}`}
                       className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 space-y-1.5 backdrop-blur-md"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-blue-700 dark:text-blue-300">
-                          {r.theme}
+                          {r.isBonus ? `Bonus • ${r.theme}` : r.theme}
                         </span>
                         <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                           {r.date}

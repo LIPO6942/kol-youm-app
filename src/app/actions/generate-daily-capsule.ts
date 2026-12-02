@@ -146,8 +146,11 @@ Ta mission : concevoir une "Capsule 5amem" du jour ULTRA-VISUELLE, CONCISE, INTE
 RÈGLES DE QUALITÉ & GAMEPLAY :
 1. Zéro mur de texte ! Chaque phrase doit être courte, vivante et percutante.
 2. Expression (${isEnglishExpression ? 'en anglais' : 'en français'}) :
-   - Fournis 2 fausses expressions plausibles ("distractorExpressions") pour le mini-jeu de dialogue à trous.
-   - Dans "speakerB", écris "text" contenant l'expression exacte, ET découpe proprement "beforeBlank" et "afterBlank" autour de l'expression.
+   - "expression" : la forme canonique/dictionnaire de l'expression à retenir (ex: "Tourner autour du pot", "To turn the tables").
+   - "dialogueTarget" : la forme EXACTE conjuguée et accordée qui s'insère dans la phrase de speakerB (ex: "tourne autour du pot", "turned the tables").
+   - "distractorExpressions" : 2 fausses expressions plausibles DÉJÀ CONJUGUÉES ET ACCORDÉES À LA MÊME PERSONNE, AU MÊME TEMPS ET À LA MÊME CASSE que "dialogueTarget", pour qu'aucune proposition n'ait de faute de grammaire ou d'élision entre "beforeBlank" et "afterBlank" !
+     ATTENTION CRITIQUE : si "beforeBlank" est "Je " (sans apostrophe), aucune proposition ne doit commencer par une voyelle/h muet ("ai le cafard" -> INTERDIT après "Je "). Vérifie en lisant mentalement : beforeBlank + chaque option + afterBlank DOIT être 100% grammaticalement correct !
+   - Dans "speakerB", écris "text" contenant "dialogueTarget" exactement, ET découpe proprement "beforeBlank" et "afterBlank" autour de "dialogueTarget".
 3. Mot Rare :
    - Un mot français élégant lié au thème.
    - Ajoute "nuanceQuestion" (1 mini-question rapide d'intuition à 3 choix très courts).
@@ -169,7 +172,8 @@ Format JSON obligatoire :
   "theme": "${chosenTheme}",
   "tagline": "Accroche courte et poétique (max 10 mots)",
   "expression": {
-    "expression": "L'expression exacte (${isEnglishExpression ? 'en anglais' : 'en français'})",
+    "expression": "Forme dictionnaire (${isEnglishExpression ? 'en anglais' : 'en français'})",
+    "dialogueTarget": "Forme exacte conjuguée qui complète beforeBlank + ... + afterBlank",
     "language": "${isEnglishExpression ? 'en' : 'fr'}",
     "pronunciation": "/phonétique/",
     "meaningFR": "Définition courte en français (1 phrase)",
@@ -177,14 +181,14 @@ Format JSON obligatoire :
     "equivalentFR": "Équivalent en français",
     "equivalentEN": "Equivalent in English",
     "categoryLabel": "Label court",
-    "distractorExpressions": ["Fausse expression 1", "Fausse expression 2"],
+    "distractorExpressions": ["Fausse expression déjà conjuguée 1", "Fausse expression déjà conjuguée 2"],
     "howToUse": {
       "context": "Quand la placer (1 phrase courte)",
       "dialogue": {
         "speakerA": { "name": "Prénom A", "text": "Réplique A courte" },
         "speakerB": {
           "name": "Prénom B",
-          "text": "Réplique B complète incluant l'expression",
+          "text": "Réplique B complète incluant dialogueTarget",
           "beforeBlank": "Début de réplique B avant le trou ",
           "afterBlank": " fin de réplique B"
         }
@@ -296,7 +300,7 @@ Format JSON obligatoire :
 
             const capsule: DailyCapsule = {
               id: `capsule-${dateStr}`,
-              date: dateStr,
+              date: dateStr.replace(/-bonus$/, ''),
               theme: parsed.theme || chosenTheme,
               tagline: parsed.tagline || '4 minutes pour affûter votre esprit.',
               expression: parsed.expression,

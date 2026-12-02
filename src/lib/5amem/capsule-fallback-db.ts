@@ -8,13 +8,14 @@ export const FALLBACK_DAILY_CAPSULES: DailyCapsule[] = [
     tagline: "Quand le hasard sourit aux esprits audacieux.",
     expression: {
       expression: "A blessing in disguise",
+      dialogueTarget: "a blessing in disguise",
       language: "en",
       pronunciation: "/ə ˈbles.ɪŋ ɪn dɪsˈɡaɪz/",
-      meaningFR: "Un mal pour un bien : une mésaventure qui se révèle finalement être une opportunité.",
+      meaningFR: "Un mal pour un bien : une mésaventure qui se révèle finalement être une excellente opportunité.",
       meaningEN: "An apparent misfortune that eventually has good results.",
       equivalentFR: "Un mal pour un bien / À quelque chose malheur est bon",
       categoryLabel: "Sagesse & Destin",
-      distractorExpressions: ["A storm in a teacup", "To miss the boat"],
+      distractorExpressions: ["a storm in a teacup", "a drop in the ocean"],
       howToUse: {
         context: "À placer lors d'un contretemps qui ouvre finalement une meilleure porte.",
         dialogue: {
@@ -106,13 +107,14 @@ export const FALLBACK_DAILY_CAPSULES: DailyCapsule[] = [
     tagline: "Comment renverser un problème réputé insoluble.",
     expression: {
       expression: "To turn the tables",
+      dialogueTarget: "turned the tables",
       language: "en",
       pronunciation: "/tuː tɜːrn ðə ˈteɪ.bəlz/",
       meaningFR: "Renverser la vapeur : inverser un rapport de force en sa faveur alors qu'on était dominé.",
       meaningEN: "To reverse a situation so that you gain the advantage.",
       equivalentFR: "Renverser la vapeur / Faire basculer la situation",
       categoryLabel: "Stratégie & Maîtrise",
-      distractorExpressions: ["To throw in the towel", "To sit on the fence"],
+      distractorExpressions: ["threw in the towel", "missed the boat"],
       howToUse: {
         context: "Idéal dans une négociation ou un défi où vous reprenez soudainement l'avantage.",
         dialogue: {
@@ -205,13 +207,14 @@ export const FALLBACK_DAILY_CAPSULES: DailyCapsule[] = [
     tagline: "Voir clair là où les autres s'aveuglent.",
     expression: {
       expression: "Ne pas être dupe",
+      dialogueTarget: "ne suis pas dupe",
       language: "fr",
       pronunciation: "/nə pa.z‿ɛtʁ dyp/",
       meaningFR: "Garder un esprit critique aiguisé et ne jamais se laisser tromper par les apparences.",
       meaningEN: "Not to be fooled by appearances or false promises.",
       equivalentEN: "To see right through someone",
       categoryLabel: "Clarté d'Esprit",
-      distractorExpressions: ["Se jeter dans la gueule du loup", "Avoir la tête dans les nuages"],
+      distractorExpressions: ["me jette dans la gueule du loup", "pars sur un coup de tête"],
       howToUse: {
         context: "Quand vous percez immédiatement à jour les vraies intentions derrière un beau discours.",
         dialogue: {
@@ -299,16 +302,20 @@ export const FALLBACK_DAILY_CAPSULES: DailyCapsule[] = [
 ];
 
 export function getFallbackCapsuleForDate(dateStr: string): DailyCapsule {
+  const isBonus = dateStr.endsWith('-bonus');
+  const baseDate = isBonus ? dateStr.replace(/-bonus$/, '') : dateStr;
+
   let hash = 0;
-  for (let i = 0; i < dateStr.length; i++) {
-    hash = (hash << 5) - hash + dateStr.charCodeAt(i);
+  for (let i = 0; i < baseDate.length; i++) {
+    hash = (hash << 5) - hash + baseDate.charCodeAt(i);
     hash |= 0;
   }
-  const index = Math.abs(hash) % FALLBACK_DAILY_CAPSULES.length;
+  const baseIndex = Math.abs(hash) % FALLBACK_DAILY_CAPSULES.length;
+  const index = isBonus ? (baseIndex + 1) % FALLBACK_DAILY_CAPSULES.length : baseIndex;
   const capsule = FALLBACK_DAILY_CAPSULES[index];
   return {
     ...capsule,
     id: `capsule-${dateStr}`,
-    date: dateStr,
+    date: baseDate,
   };
 }

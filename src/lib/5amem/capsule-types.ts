@@ -2,6 +2,8 @@ export type ExpressionLanguage = 'fr' | 'en';
 
 export interface DailyExpression {
   expression: string;
+  /** Forme exacte conjuguée/accordée qui s'insère dans la réplique B (sinon = expression) */
+  dialogueTarget?: string;
   language: ExpressionLanguage;
   pronunciation?: string;
   meaningFR: string;
@@ -9,7 +11,7 @@ export interface DailyExpression {
   equivalentFR?: string;
   equivalentEN?: string;
   categoryLabel: string;
-  /** 1 à 2 fausses expressions plausibles pour le mini-jeu de dialogue à trous */
+  /** 1 à 2 fausses expressions accordées/conjuguées exactement pour la même phrase */
   distractorExpressions?: string[];
   howToUse: {
     context: string;
@@ -127,4 +129,5 @@ export interface CompletedCapsuleRecord {
   comboScore?: number;
   storyTitle?: string;
   storyUrl?: string;
+  isBonus?: boolean;
 }

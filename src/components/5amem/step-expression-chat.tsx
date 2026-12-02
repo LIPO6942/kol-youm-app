@@ -36,46 +36,50 @@ export default function StepExpressionChat({
   const [wrongAttempts, setWrongAttempts] = useState<string[]>([]);
   const [showDetails, setShowDetails] = useState(false);
 
-  const isSolved = selectedChoice === expression.expression;
+  const targetInDialogue = expression.dialogueTarget || expression.expression;
+  const isSolved = selectedChoice === targetInDialogue;
 
   const choices = useMemo(() => {
     const distractors =
       expression.distractorExpressions && expression.distractorExpressions.length > 0
         ? expression.distractorExpressions.slice(0, 2)
         : expression.language === 'en'
-        ? ['To miss the point', 'A storm in a teacup']
-        : ['Prendre la poudre d’escampette', 'Faire la sourde oreille'];
+        ? ['missed the point', 'made a storm in a teacup']
+        : ['prends la poudre d’escampette', 'fais la sourde oreille'];
 
-    const pool = [expression.expression, ...distractors];
+    const pool = [targetInDialogue, ...distractors];
     let hash = 0;
-    for (let i = 0; i < expression.expression.length; i++) {
-      hash = (hash << 5) - hash + expression.expression.charCodeAt(i);
+    for (let i = 0; i < targetInDialogue.length; i++) {
+      hash = (hash << 5) - hash + targetInDialogue.charCodeAt(i);
     }
     return [...pool].sort((a, b) => {
       const ha = (a.charCodeAt(0) + Math.abs(hash)) % 17;
       const hb = (b.charCodeAt(0) + Math.abs(hash)) % 17;
       return ha - hb;
     });
-  }, [expression]);
+  }, [expression, targetInDialogue]);
 
   const { beforeBlank, afterBlank } = useMemo(() => {
     const b = expression.howToUse.dialogue.speakerB;
     if (b.beforeBlank !== undefined) {
       return { beforeBlank: b.beforeBlank, afterBlank: b.afterBlank || '' };
     }
-    const idx = b.text.toLowerCase().indexOf(expression.expression.toLowerCase());
-    if (idx !== -1) {
-      return {
-        beforeBlank: b.text.slice(0, idx),
-        afterBlank: b.text.slice(idx + expression.expression.length),
-      };
+    const candidates = [targetInDialogue, expression.expression];
+    for (const candidate of candidates) {
+      const idx = b.text.toLowerCase().indexOf(candidate.toLowerCase());
+      if (idx !== -1) {
+        return {
+          beforeBlank: b.text.slice(0, idx),
+          afterBlank: b.text.slice(idx + candidate.length),
+        };
+      }
     }
     return { beforeBlank: b.text + ' ', afterBlank: '' };
-  }, [expression]);
+  }, [expression, targetInDialogue]);
 
   const handlePickChoice = (choice: string) => {
     if (isSolved) return;
-    if (choice === expression.expression) {
+    if (choice === targetInDialogue) {
       setSelectedChoice(choice);
       soundFX.playSuccess();
       onSolved(wrongAttempts.length === 0);
@@ -164,7 +168,7 @@ export default function StepExpressionChat({
                     animate={{ scale: 1, opacity: 1 }}
                     className="inline-block px-2 py-0.5 mx-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-bold"
                   >
-                    {expression.expression}
+                    {targetInDialogue}
                   </motion.span>
                 ) : (
                   <span className="inline-block px-2.5 py-0.5 mx-0.5 rounded-lg border border-dashed border-sky-500/60 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-bold animate-pulse">
@@ -215,10 +219,10 @@ export default function StepExpressionChat({
                 animate={{ opacity: 1, y: 0 }}
                 className="pt-3 border-t border-emerald-500/25 space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>Expression débloquée</span>
+                    <span>{expression.expression}</span>
                   </div>
                   {expression.pronunciation && (
                     <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">

@@ -17,6 +17,9 @@ import {
   MessageCircle,
   Puzzle,
   ExternalLink,
+  Play,
+  Loader2,
+  Sparkles,
 } from 'lucide-react';
 import type { CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
 import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
@@ -25,11 +28,19 @@ import { toPng } from 'html-to-image';
 
 interface CapsuleCompletedViewProps {
   record: CompletedCapsuleRecord;
+  bonusUnlocked?: boolean;
+  bonusRecord?: CompletedCapsuleRecord | null;
+  isLoadingBonus?: boolean;
+  onStartBonus?: () => void;
   onOpenCarnet: () => void;
 }
 
 export default function CapsuleCompletedView({
   record,
+  bonusUnlocked = false,
+  bonusRecord = null,
+  isLoadingBonus = false,
+  onStartBonus,
   onOpenCarnet,
 }: CapsuleCompletedViewProps) {
   const { toast } = useToast();
@@ -195,6 +206,72 @@ Mot clé : "${record.scrabbleWord}"`;
             </div>
           </Card>
         </div>
+
+        {/* Récompense Série x3 : Capsule supplémentaire débloquée */}
+        {bonusUnlocked && !bonusRecord && onStartBonus && (
+          <Card className="mt-3 p-4 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-indigo-500/35 shadow-[0_8px_28px_rgba(79,70,229,0.12)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 text-left">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Série de {record.streak} jours réussis</span>
+              </div>
+              <p className="text-sm font-headline font-black text-slate-900 dark:text-white">
+                Capsule supplémentaire débloquée
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                3 victoires de suite : profitez d&apos;une seconde capsule inédite aujourd&apos;hui.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={onStartBonus}
+              disabled={isLoadingBonus}
+              className="rounded-2xl h-10 px-4 text-xs font-bold gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-md shrink-0 cursor-pointer"
+            >
+              {isLoadingBonus ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-white" />
+              )}
+              <span>{isLoadingBonus ? 'Préparation...' : 'Jouer le Bonus'}</span>
+            </Button>
+          </Card>
+        )}
+
+        {/* Résumé de la Capsule Bonus complétée aujourd'hui */}
+        {bonusRecord && (
+          <Card className="mt-3 p-4 rounded-2xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-emerald-500/30 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                <Sparkles className="h-3 w-3" />
+                <span>Capsule Bonus accomplie</span>
+              </span>
+              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                {bonusRecord.theme}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-headline font-bold text-blue-700 dark:text-blue-300">
+                {bonusRecord.rareWord.word}
+              </span>
+              <span className="text-slate-600 dark:text-slate-300 truncate">
+                « {bonusRecord.expression.phrase} »
+              </span>
+            </div>
+            {bonusRecord.storyUrl && (
+              <a
+                href={bonusRecord.storyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline"
+              >
+                <BookOpen className="h-3 w-3" />
+                <span>Lire l&apos;histoire bonus sur Wikipédia</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </Card>
+        )}
 
         {/* Lien Wikipédia pour prolonger l'histoire du jour */}
         {record.storyUrl && (
