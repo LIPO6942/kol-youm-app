@@ -82,11 +82,12 @@ async function handleVisitRequest(request: NextRequest) {
             action
         } = body;
 
-        // Normalisation des descriptions et plats
+        // Normalisation des descriptions, plats et URL Momenty
         const resolvedDishName = (dishName || dish || '').trim();
         const resolvedDescription = (description || dishDescription || caption || note || '').trim();
         const incomingDesc = resolvedDescription || resolvedDishName;
         const resolvedImageUrl = momentyImageUrl || imageUrl || photoUrl || '';
+        const rawPostUrl = (postUrl || body.momentyUrl || body.post_url || body.url || body.link || '').trim();
 
         // 3. Valider l'email de l'utilisateur
         if (!userEmail) {
@@ -143,7 +144,7 @@ async function handleVisitRequest(request: NextRequest) {
             postId ||
             instant_id ||
             bodyVisitId ||
-            extractInstantId(postUrl) ||
+            extractInstantId(rawPostUrl) ||
             ''
         ).toString();
 
@@ -262,6 +263,14 @@ async function handleVisitRequest(request: NextRequest) {
             }
         }
 
+        const resolvedPostUrl = rawPostUrl || (
+            incomingInstantId
+                ? (finalCategory === 'Kharjet' || finalCategory === 'Balade'
+                    ? `https://momenty-ten.vercel.app/?instant=${incomingInstantId}`
+                    : `https://momenty-ten.vercel.app/plats?id=${incomingInstantId}`)
+                : ''
+        );
+
         const isExplicitUpdate = action === 'update' || action === 'updateDish' || action === 'edit';
         let wasUpdated = false;
         let resultingVisitId = '';
@@ -270,6 +279,12 @@ async function handleVisitRequest(request: NextRequest) {
         for (const userItem of targetUserDocs) {
             const existingVisits = (userItem.data.visits || []) as Record<string, any>[];
             let existingIndex = -1;
+
+            const hasConflictingInstantId = (v: Record<string, any>) => {
+                if (isExplicitUpdate || !incomingInstantId) return false;
+                const existingInstant = v.instantId || extractInstantId(v.momentyUrl);
+                return Boolean(existingInstant && existingInstant !== incomingInstantId);
+            };
 
             // 1. Par instantId ou id dans momentyUrl
             if (incomingInstantId) {
@@ -282,8 +297,8 @@ async function handleVisitRequest(request: NextRequest) {
             }
 
             // 2. Par postUrl
-            if (existingIndex === -1 && postUrl) {
-                const cleanPostUrl = postUrl.split('#')[0];
+            if (existingIndex === -1 && resolvedPostUrl) {
+                const cleanPostUrl = resolvedPostUrl.split('#')[0];
                 existingIndex = existingVisits.findIndex(v => {
                     if (!v.momentyUrl) return false;
                     return v.momentyUrl.split('#')[0] === cleanPostUrl;
@@ -294,7 +309,7 @@ async function handleVisitRequest(request: NextRequest) {
             if (existingIndex === -1 && placeName && (parsedDate || parsedOldDate)) {
                 const normalizedPlace = placeName.trim().toLowerCase();
                 existingIndex = existingVisits.findIndex(v => {
-                    if (v.source !== 'momenty') return false;
+                    if (v.source !== 'momenty' || hasConflictingInstantId(v)) return false;
                     const vPlace = (v.placeName || '').trim().toLowerCase();
                     const matchesPlace = fuzzyMatch(vPlace, normalizedPlace);
                     if (!matchesPlace) return false;
@@ -309,7 +324,7 @@ async function handleVisitRequest(request: NextRequest) {
                 const normalizedPlace = placeName.trim().toLowerCase();
                 const targetDish = (resolvedDishName || body.dish || body.orderedItem || '').trim().toLowerCase();
                 existingIndex = existingVisits.findIndex(v => {
-                    if (v.source !== 'momenty') return false;
+                    if (v.source !== 'momenty' || hasConflictingInstantId(v)) return false;
                     const vPlace = (v.placeName || '').trim().toLowerCase();
                     const vDish = (v.orderedItem || v.dishName || '').trim().toLowerCase();
                     return fuzzyMatch(vPlace, normalizedPlace) && (fuzzyMatch(vDish, targetDish) || vDish.includes(targetDish) || targetDish.includes(vDish));
@@ -319,12 +334,12 @@ async function handleVisitRequest(request: NextRequest) {
                 }
             }
 
-            // 5. Par placeName parmi les visites Momenty récentes (< 120 jours)
-            if (existingIndex === -1 && placeName) {
+            // 5. Par placeName parmi les visites Momenty récentes (< 120 jours) si pas de nouvel instantId distinct
+            if (existingIndex === -1 && placeName && (isExplicitUpdate || !incomingInstantId)) {
                 const normalizedPlace = placeName.trim().toLowerCase();
                 const ONE_TWENTY_DAYS = 120 * 24 * 60 * 60 * 1000;
                 existingIndex = existingVisits.findIndex(v => {
-                    if (v.source !== 'momenty') return false;
+                    if (v.source !== 'momenty' || hasConflictingInstantId(v)) return false;
                     const vPlace = (v.placeName || '').trim().toLowerCase();
                     const isRecent = !v.date || (Date.now() - Number(v.date)) < ONE_TWENTY_DAYS;
                     return fuzzyMatch(vPlace, normalizedPlace) && isRecent;
@@ -334,12 +349,14 @@ async function handleVisitRequest(request: NextRequest) {
                 }
             }
 
-            // 6. Dernier recours : placeName seul si MAJ explicite ou identifiant
-            if (existingIndex === -1 && placeName && (incomingInstantId || postUrl || isExplicitUpdate)) {
+            // 6. Dernier recours : MAJ explicite ou même lieu le même jour
+            if (existingIndex === -1 && placeName && (isExplicitUpdate || parsedDate)) {
                 const normalizedPlace = placeName.trim().toLowerCase();
                 existingIndex = existingVisits.findIndex(v => {
+                    if (hasConflictingInstantId(v)) return false;
                     const vPlace = (v.placeName || '').trim().toLowerCase();
-                    return fuzzyMatch(vPlace, normalizedPlace);
+                    if (!fuzzyMatch(vPlace, normalizedPlace)) return false;
+                    return isExplicitUpdate || (parsedDate ? isSameDay(v.date, parsedDate) : false);
                 });
             }
 
@@ -355,6 +372,7 @@ async function handleVisitRequest(request: NextRequest) {
 
                 const updatedVisit: Record<string, any> = {
                     ...existing,
+                    source: 'momenty',
                 };
 
                 if (placeName) updatedVisit.placeName = placeName;
@@ -364,7 +382,7 @@ async function handleVisitRequest(request: NextRequest) {
                     updatedVisit.zone = cleanCityName;
                     updatedVisit.cityName = cleanCityName;
                 }
-                if (postUrl) updatedVisit.momentyUrl = postUrl;
+                if (resolvedPostUrl) updatedVisit.momentyUrl = resolvedPostUrl;
                 if (incomingInstantId) updatedVisit.instantId = incomingInstantId;
                 if (resolvedImageUrl) updatedVisit.momentyImageUrl = resolvedImageUrl;
                 updatedVisit.updatedAt = Date.now();
@@ -415,7 +433,7 @@ async function handleVisitRequest(request: NextRequest) {
                 };
 
                 if (incomingInstantId) newVisit.instantId = incomingInstantId;
-                if (postUrl) newVisit.momentyUrl = postUrl;
+                if (resolvedPostUrl) newVisit.momentyUrl = resolvedPostUrl;
                 if (resolvedImageUrl) newVisit.momentyImageUrl = resolvedImageUrl;
 
                 if (resolvedDishName) {

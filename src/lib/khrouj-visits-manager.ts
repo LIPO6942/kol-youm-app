@@ -89,6 +89,11 @@ export function mergeVisitObjects(base: Partial<VisitLog>, incoming: Partial<Vis
             if (typeof val === 'string' && val.startsWith('http')) {
                 merged[key] = val;
             }
+        } else if (key === 'source') {
+            // Préserver systématiquement la provenance Momenty
+            if (typeof val === 'string' && val.toLowerCase() === 'momenty') {
+                merged.source = 'momenty';
+            }
         } else if (key === 'date') {
             // Conserver une date numérique valide
             if (Number(val) > 0) merged[key] = Number(val);
@@ -98,6 +103,10 @@ export function mergeVisitObjects(base: Partial<VisitLog>, incoming: Partial<Vis
                 merged.id = val;
             }
         }
+    }
+
+    if (merged.momentyUrl || merged.momentyImageUrl || merged.instantId) {
+        merged.source = 'momenty';
     }
 
     if (base.id && !merged.id) merged.id = base.id;

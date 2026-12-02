@@ -592,6 +592,31 @@ export default function DecisionMaker() {
     return cleanUrl;
   };
 
+  const isMomentyVisit = (visit?: Partial<VisitLog> | null): boolean => {
+    if (!visit) return false;
+    const v = visit as any;
+    return Boolean(
+      (typeof v.source === 'string' && v.source.toLowerCase() === 'momenty') ||
+      v.momentyUrl ||
+      v.instantId ||
+      v.momentyImageUrl
+    );
+  };
+
+  const getMomentyLink = (visit?: Partial<VisitLog> | null): string => {
+    const v = (visit || {}) as any;
+    const isKharjet = v.category === 'Kharjet' || v.category === 'Balade';
+    if (v.momentyUrl) {
+      return normalizeMomentyUrl(v.momentyUrl, v.category);
+    }
+    if (v.instantId) {
+      return isKharjet
+        ? `https://momenty-ten.vercel.app/?instant=${v.instantId}`
+        : `https://momenty-ten.vercel.app/plats?id=${v.instantId}`;
+    }
+    return isKharjet ? 'https://momenty-ten.vercel.app/timeline' : 'https://momenty-ten.vercel.app/plats';
+  };
+
   const handleVisit = async (suggestion: Suggestion) => {
     if (!user) return;
     try {
@@ -1950,9 +1975,9 @@ export default function DecisionMaker() {
                       <div className="flex items-center gap-3 text-sm">
                         <Calendar className="h-4 w-4 text-primary" />
                         <span>{getDayName(date)} {new Date(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-                        {visit?.source === 'momenty' && (
+                        {isMomentyVisit(visit) && (
                           <Link
-                            href={visit.momentyUrl ? normalizeMomentyUrl(visit.momentyUrl, visit.category) : ((visit.category === 'Kharjet' || visit.category === 'Balade') ? 'https://momenty-ten.vercel.app/timeline' : 'https://momenty-ten.vercel.app/plats')}
+                            href={getMomentyLink(visit)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[9px] font-bold text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-950/50 px-2 py-0.5 rounded-full border border-pink-200 dark:border-pink-800 hover:bg-pink-100 dark:hover:bg-pink-900/50 transition-colors shadow-2xs ml-auto sm:ml-2"
@@ -2071,7 +2096,7 @@ export default function DecisionMaker() {
     const allVisits = userProfile.visits;
     // Kharjet has its own dedicated widget — exclude it from the "Total" counter
     const nonKharjetVisits = allVisits.filter(v => v.category !== 'Kharjet' && v.category !== 'Balade');
-    const totalMomentyVisits = nonKharjetVisits.filter(v => (v as any).source === 'momenty').length;
+    const totalMomentyVisits = nonKharjetVisits.filter(v => isMomentyVisit(v)).length;
     const uniquePlacesTotal = new Set(nonKharjetVisits.map(v => v.placeName)).size;
 
     // Filter Logic
@@ -2080,7 +2105,7 @@ export default function DecisionMaker() {
       if (v.category === 'Kharjet' || v.category === 'Balade') return false;
 
       // 1. Momenty filter
-      if (onlyMomenty && (v as any).source !== 'momenty') return false;
+      if (onlyMomenty && !isMomentyVisit(v)) return false;
 
       // 2. Category filter
       if (selectedCategory !== 'all' && v.category !== selectedCategory) return false;
@@ -2347,7 +2372,7 @@ export default function DecisionMaker() {
                   bgClass: "bg-slate-100",
                   label: visit.category || 'Autre'
                 };
-                const isMomenty = (visit as any).source === 'momenty';
+                const isMomenty = isMomentyVisit(visit);
 
                 return (
                   <div
@@ -2378,20 +2403,18 @@ export default function DecisionMaker() {
                             </span>
                           )}
                           {isMomenty && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-pink-500/15 via-rose-500/15 to-purple-500/15 border border-pink-400/30 text-[9px] font-extrabold text-pink-700 dark:text-pink-300">
+                            <Link
+                              href={getMomentyLink(visit)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500/15 via-rose-500/15 to-purple-500/15 border border-pink-400/30 hover:border-pink-500/60 text-[9px] font-extrabold text-pink-700 dark:text-pink-300 hover:bg-pink-500/20 transition-colors shadow-2xs"
+                              onClick={(e) => e.stopPropagation()}
+                              title="Voir cette publication sur Momenty"
+                            >
                               <Sparkles className="h-2.5 w-2.5 text-pink-600 animate-pulse" />
-                              Momenty
-                              <Link
-                                href={visit.momentyUrl ? normalizeMomentyUrl(visit.momentyUrl) : 'https://momenty-ten.vercel.app/plats'}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-pink-600 hover:text-pink-800 transition-colors ml-0.5"
-                                onClick={(e) => e.stopPropagation()}
-                                title="Voir sur Momenty"
-                              >
-                                <ExternalLink className="h-2.5 w-2.5" />
-                              </Link>
-                            </span>
+                              <span>Momenty</span>
+                              <ExternalLink className="h-2.5 w-2.5 ml-0.5" />
+                            </Link>
                           )}
                         </p>
                       </div>
@@ -3159,9 +3182,9 @@ export default function DecisionMaker() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1.5 flex-wrap">
                           <p className="font-bold text-sm leading-tight truncate">{v.placeName}</p>
-                          {((v as any).source === 'momenty' || (v as any).momentyUrl) && (
+                          {isMomentyVisit(v) && (
                             <Link
-                              href={(v as any).momentyUrl ? normalizeMomentyUrl((v as any).momentyUrl, v.category) : ((v.category === 'Kharjet' || v.category === 'Balade') ? 'https://momenty-ten.vercel.app/timeline' : 'https://momenty-ten.vercel.app/plats')}
+                              href={getMomentyLink(v)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-[9px] font-bold text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-950/50 px-2 py-0.5 rounded-full border border-pink-200 dark:border-pink-800 hover:bg-pink-100 dark:hover:bg-pink-900/50 transition-colors shadow-2xs"
@@ -3395,10 +3418,10 @@ export default function DecisionMaker() {
                   </div>
                   <span className="text-3xl font-bold text-primary group-hover:scale-110 transition-transform duration-300">{stats.total}</span>
                   <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold mt-1">Total</span>
-                  {userProfile?.visits?.some(v => (v as any).source === 'momenty' && v.category !== 'Kharjet' && v.category !== 'Balade') && (
+                  {userProfile?.visits?.some(v => isMomentyVisit(v) && v.category !== 'Kharjet' && v.category !== 'Balade') && (
                     <span className="inline-flex items-center gap-0.5 text-[8px] text-pink-600 dark:text-pink-400 font-extrabold bg-pink-100/90 dark:bg-pink-950/60 px-1.5 py-0.5 rounded-full mt-1.5 shadow-xs">
                       <Sparkles className="h-2 w-2" />
-                      {userProfile.visits.filter(v => (v as any).source === 'momenty' && v.category !== 'Kharjet' && v.category !== 'Balade').length} Momenty
+                      {userProfile.visits.filter(v => isMomentyVisit(v) && v.category !== 'Kharjet' && v.category !== 'Balade').length} Momenty
                     </span>
                   )}
                 </CardContent>
@@ -3573,10 +3596,10 @@ export default function DecisionMaker() {
                             <TypedBadge variant="outline" className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 px-2 py-0.2">
                               Non-food & activités
                             </TypedBadge>
-                            {kharjetVisits.some(v => (v as any).source === 'momenty') && (
+                            {kharjetVisits.some(v => isMomentyVisit(v)) && (
                               <span className="inline-flex items-center gap-0.5 text-[8px] text-pink-600 dark:text-pink-400 font-extrabold bg-pink-100/90 dark:bg-pink-950/60 px-1.5 py-0.5 rounded-full shadow-xs">
                                 <Sparkles className="h-2 w-2" />
-                                {kharjetVisits.filter(v => (v as any).source === 'momenty').length} Momenty
+                                {kharjetVisits.filter(v => isMomentyVisit(v)).length} Momenty
                               </span>
                             )}
                           </div>
