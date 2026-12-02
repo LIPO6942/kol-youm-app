@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Save, Edit2, Database, RefreshCw, Plus, Trash2, X, UtensilsCrossed, Coffee, Sandwich, Pizza, Sun, Mountain, ShoppingBag, Loader2, User, UserSquare, UploadCloud, MapPin, Sparkles, Flame, ChefHat, Clapperboard, Film, History, Mail, ArrowRightLeft, RotateCcw, AlertCircle, AlertTriangle, Key, EyeOff, Search } from 'lucide-react';
+import { ArrowLeft, Save, Edit2, Database, RefreshCw, Plus, Trash2, X, UtensilsCrossed, Coffee, Sandwich, Pizza, Sun, Mountain, ShoppingBag, Loader2, User, UserSquare, UploadCloud, MapPin, Sparkles, Flame, ChefHat, Clapperboard, Film, History, Mail, ArrowRightLeft, RotateCcw, AlertCircle, AlertTriangle, Key, EyeOff, Search, Download, FileSpreadsheet, ShieldCheck } from 'lucide-react';
 import { findSimilarPlaceInZone, SimilarPlaceMatch } from '@/lib/place-matching-utils';
 import { updateCustomDishRules } from '@/lib/firebase/firestore';
 import { Badge } from '@/components/ui/badge';
@@ -1370,6 +1370,136 @@ export default function SettingsPage() {
     }
   }
 
+  const handleExportAllDataJson = () => {
+    if (!user || !userProfile) {
+      toast({ variant: 'destructive', title: 'Aucune donnée', description: 'Profil non encore chargé.' });
+      return;
+    }
+
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const emailPrefix = (user.email || 'utilisateur').split('@')[0].replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      const visitsCount = userProfile.visits?.length || 0;
+      const seenMoviesCount = userProfile.seenMoviesData?.length || userProfile.seenMovieTitles?.length || 0;
+      const watchlistMoviesCount = userProfile.moviesToWatch?.length || 0;
+      const seenSeriesCount = userProfile.seenSeriesData?.length || userProfile.seenSeriesTitles?.length || 0;
+      const watchlistSeriesCount = userProfile.seriesToWatch?.length || 0;
+      const wardrobeCount = userProfile.wardrobe?.length || 0;
+      const brainAttemptsCount = userProfile.brainAttempts?.length || 0;
+
+      // Copie en lecture seule sans exposer le token push FCM
+      const { fcmToken: _omittedToken, ...safeProfileData } = userProfile;
+
+      const exportPayload = {
+        meta: {
+          app: 'Kol Youm',
+          version: '1.0',
+          exportedAt: new Date().toISOString(),
+          uid: user.uid,
+          email: user.email,
+        },
+        summary: {
+          visitsCount,
+          seenMoviesCount,
+          watchlistMoviesCount,
+          seenSeriesCount,
+          watchlistSeriesCount,
+          wardrobeCount,
+          brainAttemptsCount,
+        },
+        data: safeProfileData,
+      };
+
+      const jsonString = JSON.stringify(exportPayload, null, 2);
+      const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `kol-youm-sauvegarde-${emailPrefix}-${todayStr}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast({
+        title: 'Sauvegarde téléchargée ✓',
+        description: `${visitsCount} sorties, ${seenMoviesCount} films vus et ${wardrobeCount} pièces exportés.`,
+      });
+    } catch (err) {
+      console.error('Export JSON error:', err);
+      toast({
+        variant: 'destructive',
+        title: 'Erreur d’export',
+        description: 'Impossible de générer le fichier de sauvegarde.',
+      });
+    }
+  };
+
+  const handleExportKhroujCsv = () => {
+    if (!userProfile?.visits || userProfile.visits.length === 0) {
+      toast({
+        title: 'Aucune sortie à exporter',
+        description: 'Votre historique Khrouj est actuellement vide.',
+      });
+      return;
+    }
+
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const emailPrefix = (user?.email || 'utilisateur').split('@')[0].replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      const escapeCsv = (val: unknown) => {
+        const str = String(val ?? '').replace(/\r?\n/g, ' ').trim();
+        return `"${str.replace(/"/g, '""')}"`;
+      };
+
+      const headers = ['Date', 'Lieu', 'Catégorie', 'Zone', 'Plat / Détail', 'Source', 'Lien Momenty'];
+      const sortedVisits = [...userProfile.visits].sort((a, b) => (Number(b.date) || 0) - (Number(a.date) || 0));
+
+      const rows = sortedVisits.map((v) => {
+        const dateFormatted = v.date ? new Date(Number(v.date)).toLocaleDateString('fr-FR') : '';
+        const zone = (v as any).zone || (v as any).cityName || '';
+        const detail = v.orderedItem || v.dishName || (v as any).description || (v as any).note || '';
+        const source = v.source === 'momenty' ? 'Momenty' : 'Kol Youm';
+        const url = v.momentyUrl || '';
+
+        return [
+          escapeCsv(dateFormatted),
+          escapeCsv(v.placeName),
+          escapeCsv(v.category),
+          escapeCsv(zone),
+          escapeCsv(detail),
+          escapeCsv(source),
+          escapeCsv(url),
+        ].join(';');
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `kol-youm-khrouj-${emailPrefix}-${todayStr}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      toast({
+        title: 'Export CSV prêt ✓',
+        description: `${sortedVisits.length} sortie(s) Khrouj exportée(s) pour Excel.`,
+      });
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      toast({
+        variant: 'destructive',
+        title: 'Erreur d’export CSV',
+        description: 'Impossible de générer le fichier CSV.',
+      });
+    }
+  };
+
   return (
     <div className="container mx-auto px-2 sm:px-4 py-4 max-w-4xl">
       <div className="flex items-center gap-4 mb-6">
@@ -1536,6 +1666,70 @@ export default function SettingsPage() {
           <Separator />
 
           <NotificationSettings />
+
+          <Separator />
+
+          {/* Sauvegarde & Export complet des données personnelles */}
+          <Card className="border-primary/20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
+                <ShieldCheck className="h-5 w-5 text-primary" />
+                Sauvegarde & Export de mes données
+              </CardTitle>
+              <CardDescription>
+                Téléchargez à tout moment une copie personnelle de toutes vos données (lecture seule, sans aucun impact sur votre historique en ligne).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {userProfile && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-xl border bg-muted/30 p-3 text-center">
+                    <p className="text-lg font-bold text-foreground">{userProfile.visits?.length || 0}</p>
+                    <p className="text-[11px] text-muted-foreground">Sorties Khrouj</p>
+                  </div>
+                  <div className="rounded-xl border bg-muted/30 p-3 text-center">
+                    <p className="text-lg font-bold text-foreground">
+                      {(userProfile.seenMoviesData?.length || userProfile.seenMovieTitles?.length || 0) + (userProfile.seenSeriesData?.length || userProfile.seenSeriesTitles?.length || 0)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Films & Séries vus</p>
+                  </div>
+                  <div className="rounded-xl border bg-muted/30 p-3 text-center">
+                    <p className="text-lg font-bold text-foreground">
+                      {(userProfile.moviesToWatch?.length || 0) + (userProfile.seriesToWatch?.length || 0)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Liste « À voir »</p>
+                  </div>
+                  <div className="rounded-xl border bg-muted/30 p-3 text-center">
+                    <p className="text-lg font-bold text-foreground">{userProfile.wardrobe?.length || 0}</p>
+                    <p className="text-[11px] text-muted-foreground">Pièces Dressing</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <Button
+                  type="button"
+                  onClick={handleExportAllDataJson}
+                  disabled={!userProfile}
+                  className="w-full sm:w-auto flex items-center gap-2"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Télécharger ma sauvegarde complète (.json)</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleExportKhroujCsv}
+                  disabled={!userProfile?.visits?.length}
+                  className="w-full sm:w-auto flex items-center gap-2"
+                >
+                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                  <span>Exporter mes sorties Khrouj (.csv)</span>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
