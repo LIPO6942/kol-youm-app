@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Search, BookOpen, ExternalLink } from 'lucide-react';
-import { getCompletedCapsules } from '@/lib/5amem/capsule-storage';
+import { getCompletedCapsules, getRecordLanguage } from '@/lib/5amem/capsule-storage';
 
 interface CarnetSavoirsModalProps {
   isOpen: boolean;
@@ -56,7 +56,6 @@ export default function CarnetSavoirsModal({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Barre de recherche */}
         <div className="relative mt-2">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
@@ -97,102 +96,119 @@ export default function CarnetSavoirsModal({
             ) : (
               <>
                 <TabsContent value="words" className="mt-0 space-y-2.5">
-                  {filteredRecords.map((r) => (
-                    <div
-                      key={`word_${r.date}_${r.isBonus ? 'bonus' : 'main'}`}
-                      className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-blue-500/40 transition-all space-y-1 backdrop-blur-md"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
-                            {r.rareWord?.word}
-                          </span>
-                          {r.isBonus && (
-                            <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-indigo-500/30 text-indigo-700 dark:text-indigo-300">
-                              Bonus
+                  {filteredRecords.map((r, idx) => {
+                    const lang = getRecordLanguage(r);
+                    return (
+                      <div
+                        key={`word_${r.date}_${lang}_${r.isBonus ? 'bonus' : 'main'}_${idx}`}
+                        className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-blue-500/40 transition-all space-y-1 backdrop-blur-md"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
+                              {r.rareWord?.word}
+                            </span>
+                            <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
+                              {lang}
                             </Badge>
-                          )}
+                            {r.isBonus && (
+                              <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-indigo-500/30 text-indigo-700 dark:text-indigo-300">
+                                Bonus
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                            {r.date}
+                          </span>
                         </div>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                          {r.date}
+                        <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                          {r.rareWord?.definition}
+                        </p>
+                        <span className="text-[10px] text-indigo-600 dark:text-indigo-300 font-medium block pt-0.5">
+                          Thème : {r.theme}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                        {r.rareWord?.definition}
-                      </p>
-                      <span className="text-[10px] text-indigo-600 dark:text-indigo-300 font-medium block pt-0.5">
-                        Thème : {r.theme}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </TabsContent>
 
                 <TabsContent value="expressions" className="mt-0 space-y-2.5">
-                  {filteredRecords.map((r) => (
-                    <div
-                      key={`exp_${r.date}_${r.isBonus ? 'bonus' : 'main'}`}
-                      className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-sky-500/40 transition-all space-y-1 backdrop-blur-md"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 dark:text-white text-xs">
-                          « {r.expression?.phrase} »
+                  {filteredRecords.map((r, idx) => {
+                    const lang = getRecordLanguage(r);
+                    return (
+                      <div
+                        key={`exp_${r.date}_${lang}_${r.isBonus ? 'bonus' : 'main'}_${idx}`}
+                        className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-sky-500/40 transition-all space-y-1 backdrop-blur-md"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white text-xs">
+                            « {r.expression?.phrase} »
+                          </span>
+                          <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0 shrink-0">
+                            {lang === 'en' ? 'English' : 'Français'}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {r.expression?.meaning}
+                        </p>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono block pt-0.5">
+                          {r.date} • {r.theme}
                         </span>
-                        <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
-                          {r.expression?.lang === 'en' ? 'Anglais' : 'Français'}
-                        </Badge>
                       </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {r.expression?.meaning}
-                      </p>
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono block pt-0.5">
-                        {r.date} • {r.theme}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </TabsContent>
 
                 <TabsContent value="history" className="mt-0 space-y-2.5">
-                  {filteredRecords.map((r) => (
-                    <div
-                      key={`hist_${r.date}_${r.isBonus ? 'bonus' : 'main'}`}
-                      className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 space-y-1.5 backdrop-blur-md"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-blue-700 dark:text-blue-300">
-                          {r.isBonus ? `Bonus • ${r.theme}` : r.theme}
-                        </span>
-                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                          {r.date}
-                        </span>
+                  {filteredRecords.map((r, idx) => {
+                    const lang = getRecordLanguage(r);
+                    return (
+                      <div
+                        key={`hist_${r.date}_${lang}_${r.isBonus ? 'bonus' : 'main'}_${idx}`}
+                        className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 space-y-1.5 backdrop-blur-md"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0 shrink-0">
+                              {lang}
+                            </Badge>
+                            <span className="font-bold text-xs text-blue-700 dark:text-blue-300 truncate">
+                              {r.isBonus ? `Bonus • ${r.theme}` : r.theme}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                            {r.date}
+                          </span>
+                        </div>
+                        <div className="text-xs space-y-0.5 text-slate-700 dark:text-slate-200">
+                          <p>
+                            <strong className="text-blue-700 dark:text-blue-300">Mot :</strong>{' '}
+                            {r.rareWord?.word}
+                          </p>
+                          <p>
+                            <strong className="text-sky-700 dark:text-sky-300">Expression :</strong>{' '}
+                            « {r.expression?.phrase} »
+                          </p>
+                          <p>
+                            <strong className="text-emerald-700 dark:text-emerald-300">Mot-clé :</strong>{' '}
+                            {r.scrabbleWord}
+                          </p>
+                        </div>
+                        {r.storyUrl && (
+                          <a
+                            href={r.storyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline pt-1"
+                          >
+                            <BookOpen className="h-3 w-3" />
+                            <span>{lang === 'en' ? 'Read on Wikipedia' : 'Lire la suite sur Wikipédia'}</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
                       </div>
-                      <div className="text-xs space-y-0.5 text-slate-700 dark:text-slate-200">
-                        <p>
-                          <strong className="text-blue-700 dark:text-blue-300">Mot :</strong>{' '}
-                          {r.rareWord?.word}
-                        </p>
-                        <p>
-                          <strong className="text-sky-700 dark:text-sky-300">Expression :</strong>{' '}
-                          « {r.expression?.phrase} »
-                        </p>
-                        <p>
-                          <strong className="text-emerald-700 dark:text-emerald-300">Mot-clé :</strong>{' '}
-                          {r.scrabbleWord}
-                        </p>
-                      </div>
-                      {r.storyUrl && (
-                        <a
-                          href={r.storyUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline pt-1"
-                        >
-                          <BookOpen className="h-3 w-3" />
-                          <span>Lire la suite sur Wikipédia</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </TabsContent>
               </>
             )}

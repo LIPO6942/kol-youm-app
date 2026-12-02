@@ -6,22 +6,28 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { RotateCw, Sparkles, Compass, ChevronDown, CheckCircle2, XCircle, Gem } from 'lucide-react';
-import type { DailyRareWord } from '@/lib/5amem/capsule-types';
+import type { DailyRareWord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
 
 interface StepRareWordCardProps {
   rareWord: DailyRareWord;
+  language?: ExpressionLanguage;
   onSolved: (firstTry: boolean) => void;
 }
 
-export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCardProps) {
+export default function StepRareWordCard({
+  rareWord,
+  language = 'fr',
+  onSolved,
+}: StepRareWordCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
   const [selectedNuance, setSelectedNuance] = useState<number | null>(null);
   const [showEtymology, setShowEtymology] = useState(false);
   const [hasReported, setHasReported] = useState(false);
 
+  const isEn = language === 'en';
   const initialLetter = rareWord.word.trim().charAt(0).toUpperCase();
 
   const handleNuanceSelect = (idx: number) => {
@@ -62,7 +68,7 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
       <div className="flex items-center justify-between">
         <Badge className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
           <Gem className="h-3 w-3" />
-          <span>Pièce de Collection</span>
+          <span>{isEn ? 'Collector Card' : 'Pièce de Collection'}</span>
         </Badge>
         <button
           type="button"
@@ -70,13 +76,20 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
           className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-300 hover:underline cursor-pointer"
         >
           <RotateCw className="h-3 w-3" />
-          <span>{isFlipped ? 'Voir le recto' : 'Retourner la carte'}</span>
+          <span>
+            {isFlipped
+              ? isEn
+                ? 'Show front'
+                : 'Voir le recto'
+              : isEn
+              ? 'Flip card'
+              : 'Retourner la carte'}
+          </span>
         </button>
       </div>
 
       <AnimatePresence mode="wait">
         {!isFlipped ? (
-          /* ── RECTO GLASSMORPHISME ── */
           <motion.div
             key="card-front"
             initial={{ rotateY: -90, opacity: 0 }}
@@ -85,17 +98,15 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
             transition={{ duration: 0.28, ease: 'easeOut' }}
           >
             <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(37,99,235,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] relative overflow-hidden">
-              {/* Image compacte */}
               <div className="relative h-20 sm:h-24 w-full overflow-hidden">
                 <img
                   src="/images/5amem/step2-rareword.jpg"
-                  alt="Mot rare du jour"
+                  alt={isEn ? 'Word of the day' : 'Mot rare du jour'}
                   className="w-full h-full object-cover object-center opacity-90"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
               </div>
 
-              {/* Monogramme filigrane élégant */}
               <div
                 aria-hidden
                 className="pointer-events-none select-none absolute right-2 top-14 text-[110px] font-headline font-black text-blue-600/[0.06] dark:text-blue-400/[0.08] leading-none"
@@ -164,7 +175,7 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
                       className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs gap-2"
                     >
                       <RotateCw className="h-3.5 w-3.5" />
-                      <span>Révéler le sens caché</span>
+                      <span>{isEn ? 'Reveal definition' : 'Révéler le sens caché'}</span>
                     </Button>
                   </div>
                 )}
@@ -172,7 +183,6 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
             </Card>
           </motion.div>
         ) : (
-          /* ── VERSO GLASSMORPHISME ── */
           <motion.div
             key="card-back"
             initial={{ rotateY: 90, opacity: 0 }}
@@ -195,7 +205,7 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
 
               <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20">
                 <p className="text-[10px] uppercase font-bold text-blue-700 dark:text-blue-300 tracking-wider mb-1">
-                  Définition
+                  {isEn ? 'Definition' : 'Définition'}
                 </p>
                 <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
                   <WordRevealText text={rareWord.definition} wordDelayMs={38} />
@@ -204,7 +214,7 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
 
               <div className="p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1">
-                  En situation
+                  {isEn ? 'In context' : 'En situation'}
                 </p>
                 <p className="text-xs sm:text-sm italic font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
                   « <WordRevealText text={rareWord.usageExample} wordDelayMs={34} /> »
@@ -218,7 +228,15 @@ export default function StepRareWordCard({ rareWord, onSolved }: StepRareWordCar
                   className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
                 >
                   <Compass className="h-3.5 w-3.5" />
-                  <span>{showEtymology ? 'Masquer l’étymologie' : 'Étymologie & atout secret'}</span>
+                  <span>
+                    {showEtymology
+                      ? isEn
+                        ? 'Hide details'
+                        : 'Masquer l’étymologie'
+                      : isEn
+                      ? 'Etymology & edge'
+                      : 'Étymologie & atout secret'}
+                  </span>
                   <ChevronDown
                     className={cn('h-3 w-3 transition-transform', showEtymology && 'rotate-180')}
                   />

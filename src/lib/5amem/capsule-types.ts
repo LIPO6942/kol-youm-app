@@ -99,8 +99,9 @@ export interface DailyScrabbleClimax {
 }
 
 export interface DailyCapsule {
-  id: string; // 'YYYY-MM-DD'
+  id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
+  language: ExpressionLanguage;
   theme: string;
   tagline: string;
   expression: DailyExpression;
@@ -113,6 +114,7 @@ export interface DailyCapsule {
 export interface CompletedCapsuleRecord {
   date: string; // 'YYYY-MM-DD'
   completedAt: number; // timestamp
+  language?: ExpressionLanguage;
   theme: string;
   rareWord: {
     word: string;

@@ -22,13 +22,14 @@ import {
   Landmark,
   Target,
 } from 'lucide-react';
-import type { DailyBrainGym } from '@/lib/5amem/capsule-types';
+import type { DailyBrainGym, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
 
 interface StepBrainGymPuzzleProps {
   brainGym: DailyBrainGym;
+  language?: ExpressionLanguage;
   onSolved: (firstTry: boolean) => void;
 }
 
@@ -56,7 +57,12 @@ function renderOptionIcon(token: string | undefined, idx: number) {
   return <IconComp className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-300 shrink-0" />;
 }
 
-export default function StepBrainGymPuzzle({ brainGym, onSolved }: StepBrainGymPuzzleProps) {
+export default function StepBrainGymPuzzle({
+  brainGym,
+  language = 'fr',
+  onSolved,
+}: StepBrainGymPuzzleProps) {
+  const isEn = language === 'en';
   const isOrderMode = brainGym.mechanic === 'order' && Array.isArray(brainGym.correctOrder);
   const [selectedGridOption, setSelectedGridOption] = useState<number | null>(null);
 
@@ -125,19 +131,18 @@ export default function StepBrainGymPuzzle({ brainGym, onSolved }: StepBrainGymP
       <div className="flex items-center justify-between gap-2">
         <Badge className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
           <Brain className="h-3 w-3" />
-          <span>{isOrderMode ? 'Séquence Logique' : brainGym.title}</span>
+          <span>{isOrderMode ? (isEn ? 'Logical Sequence' : 'Séquence Logique') : brainGym.title}</span>
         </Badge>
         <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
-          {isOrderMode ? 'Classez 1 à 4' : 'Grille visuelle'}
+          {isOrderMode ? (isEn ? 'Order 1 to 4' : 'Classez 1 à 4') : isEn ? 'Visual Grid' : 'Grille visuelle'}
         </span>
       </div>
 
       <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(79,70,229,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
-        {/* Image compacte */}
         <div className="relative h-20 sm:h-24 w-full overflow-hidden">
           <img
             src="/images/5amem/step3-braingym.jpg"
-            alt="Puzzle logique"
+            alt={isEn ? 'Logic puzzle' : 'Puzzle logique'}
             className="w-full h-full object-cover object-center opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
@@ -174,7 +179,11 @@ export default function StepBrainGymPuzzle({ brainGym, onSolved }: StepBrainGymP
                       {slotIdx + 1}
                     </span>
                     <span className="text-[11px] leading-tight line-clamp-2">
-                      {optIdx !== null ? brainGym.options[optIdx] : 'Emplacement libre'}
+                      {optIdx !== null
+                        ? brainGym.options[optIdx]
+                        : isEn
+                        ? 'Empty slot'
+                        : 'Emplacement libre'}
                     </span>
                   </button>
                 ))}
@@ -184,7 +193,7 @@ export default function StepBrainGymPuzzle({ brainGym, onSolved }: StepBrainGymP
                 <div className="space-y-2 pt-1 border-t border-slate-900/10 dark:border-white/10">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider">
-                      Touchez dans le bon ordre :
+                      {isEn ? 'Tap in the right order:' : 'Touchez dans le bon ordre :'}
                     </span>
                     {orderSlots.some((s) => s !== null) && (
                       <Button
@@ -195,7 +204,7 @@ export default function StepBrainGymPuzzle({ brainGym, onSolved }: StepBrainGymP
                         className="h-6 px-2 text-[10px] gap-1 text-slate-500 dark:text-slate-400"
                       >
                         <RotateCcw className="h-3 w-3" />
-                        <span>Vider</span>
+                        <span>{isEn ? 'Reset' : 'Vider'}</span>
                       </Button>
                     )}
                   </div>

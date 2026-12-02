@@ -20,14 +20,18 @@ import {
   Play,
   Loader2,
   Sparkles,
+  Globe,
+  ArrowRight,
 } from 'lucide-react';
-import type { CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
+import type { CompletedCapsuleRecord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
 import { useToast } from '@/hooks/use-toast';
 import { toPng } from 'html-to-image';
 
 interface CapsuleCompletedViewProps {
   record: CompletedCapsuleRecord;
+  otherTrackCompleted?: boolean;
+  onSwitchLanguage?: (lang: ExpressionLanguage) => void;
   bonusUnlocked?: boolean;
   bonusRecord?: CompletedCapsuleRecord | null;
   isLoadingBonus?: boolean;
@@ -37,6 +41,8 @@ interface CapsuleCompletedViewProps {
 
 export default function CapsuleCompletedView({
   record,
+  otherTrackCompleted = true,
+  onSwitchLanguage,
   bonusUnlocked = false,
   bonusRecord = null,
   isLoadingBonus = false,
@@ -49,6 +55,10 @@ export default function CapsuleCompletedView({
   const [countdown, setCountdown] = useState(getTimeUntilMidnight().formatted);
   const souvenirCardRef = useRef<HTMLDivElement>(null);
 
+  const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
+  const isEn = lang === 'en';
+  const otherLang: ExpressionLanguage = isEn ? 'fr' : 'en';
+
   useEffect(() => {
     const timer = setInterval(() => {
       setCountdown(getTimeUntilMidnight().formatted);
@@ -57,10 +67,10 @@ export default function CapsuleCompletedView({
   }, []);
 
   const handleShareText = async () => {
-    const shareText = `Capsule 5amem validée sur Kol Youm
+    const shareText = `Capsule 5amem (${lang.toUpperCase()}) • Kol Youm
 Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
 Thème : ${record.theme}
-Mot rare : "${record.rareWord.word}"
+Mot : "${record.rareWord.word}"
 Expression : "${record.expression.phrase}"
 Mot clé : "${record.scrabbleWord}"`;
 
@@ -78,8 +88,8 @@ Mot clé : "${record.scrabbleWord}"`;
       await navigator.clipboard.writeText(shareText);
       setCopied(true);
       toast({
-        title: 'Copié dans le presse-papier',
-        description: 'Votre résumé est prêt à être partagé.',
+        title: isEn ? 'Copied to clipboard' : 'Copié dans le presse-papier',
+        description: isEn ? 'Ready to share.' : 'Votre résumé est prêt à être partagé.',
       });
       setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -98,21 +108,21 @@ Mot clé : "${record.scrabbleWord}"`;
 
       const res = await fetch(dataUrl);
       const blob = await res.blob();
-      const file = new File([blob], `5amem-${record.date}.png`, { type: 'image/png' });
+      const file = new File([blob], `5amem-${record.date}-${lang}.png`, { type: 'image/png' });
 
       if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: `Ma Capsule 5amem • ${record.rareWord.word}`,
+          title: `Capsule 5amem • ${record.rareWord.word}`,
           files: [file],
         });
       } else {
         const link = document.createElement('a');
-        link.download = `5amem-${record.date}.png`;
+        link.download = `5amem-${record.date}-${lang}.png`;
         link.href = dataUrl;
         link.click();
         toast({
-          title: 'Carte souvenir téléchargée',
-          description: 'Image prête à être partagée.',
+          title: isEn ? 'Souvenir card saved' : 'Carte souvenir téléchargée',
+          description: isEn ? 'Image ready to share.' : 'Image prête à être partagée.',
         });
       }
     } catch {
@@ -123,23 +133,26 @@ Mot clé : "${record.scrabbleWord}"`;
   };
 
   return (
-    <div className="space-y-4 max-w-xl mx-auto py-1">
+    <div className="space-y-3.5 max-w-xl mx-auto py-1">
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.35 }}
+        transition={{ duration: 0.3 }}
       >
-        {/* Carte Souvenir Glassmorphisme Capture-Ready */}
         <div ref={souvenirCardRef}>
           <Card className="p-5 sm:p-6 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_40px_rgba(37,99,235,0.1)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] relative overflow-hidden text-center space-y-4">
             <div className="absolute -top-12 -right-12 w-44 h-44 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-12 -left-12 w-40 h-40 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 
-            {/* Badges Streak & Combo */}
             <div className="flex items-center justify-center gap-2 flex-wrap relative z-10">
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/[0.06] dark:bg-white/10 border border-slate-900/10 dark:border-white/15 text-slate-800 dark:text-slate-100 font-black text-[10px] uppercase">
+                <Globe className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                <span>{lang === 'en' ? 'English' : 'Français'}</span>
+              </div>
+
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 font-bold text-xs backdrop-blur-md">
                 <Flame className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                <span>Série : {record.streak} j</span>
+                <span>{record.streak} j</span>
               </div>
 
               {record.comboScore && record.comboScore > 1 && (
@@ -155,14 +168,13 @@ Mot clé : "${record.scrabbleWord}"`;
                 <Trophy className="h-6 w-6 text-white" />
               </div>
               <h2 className="text-xl sm:text-2xl font-headline font-black text-slate-900 dark:text-white pt-1">
-                Capsule Accomplie
+                {isEn ? 'Capsule Complete' : 'Capsule Accomplie'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {record.theme} • {record.date}
               </p>
             </div>
 
-            {/* Fiche récapitulative en verre dépoli */}
             <div className="p-4 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/10 text-left space-y-2.5 relative z-10 backdrop-blur-md">
               <div className="flex items-start gap-2.5 text-xs">
                 <div className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -197,7 +209,7 @@ Mot clé : "${record.scrabbleWord}"`;
                   <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <Puzzle className="h-3.5 w-3.5" />
                   </span>
-                  <span>Mot-clé débloqué</span>
+                  <span>{isEn ? 'Key word unlocked' : 'Mot-clé débloqué'}</span>
                 </span>
                 <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider">
                   {record.scrabbleWord}
@@ -206,6 +218,31 @@ Mot clé : "${record.scrabbleWord}"`;
             </div>
           </Card>
         </div>
+
+        {/* Invitation vers la seconde capsule (FR <-> EN) du jour */}
+        {!otherTrackCompleted && onSwitchLanguage && (
+          <Card className="mt-3 p-4 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-sky-500/30 shadow-[0_8px_28px_rgba(14,165,233,0.1)] flex items-center justify-between gap-3">
+            <div className="space-y-0.5 text-left min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                <Globe className="h-3.5 w-3.5" />
+                <span>{otherLang === 'en' ? 'English Capsule' : 'Capsule Français'}</span>
+              </div>
+              <p className="text-xs sm:text-sm font-headline font-bold text-slate-900 dark:text-white truncate">
+                {otherLang === 'en'
+                  ? 'Votre capsule English du jour est prête'
+                  : 'Votre capsule Français du jour est prête'}
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => onSwitchLanguage(otherLang)}
+              className="rounded-2xl h-10 px-4 text-xs font-bold gap-1.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:brightness-110 text-white shadow-md shrink-0 cursor-pointer"
+            >
+              <span>{otherLang === 'en' ? 'Jouer EN' : 'Jouer FR'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </Card>
+        )}
 
         {/* Récompense Série x3 : Capsule supplémentaire débloquée */}
         {bonusUnlocked && !bonusRecord && onStartBonus && (
@@ -219,7 +256,7 @@ Mot clé : "${record.scrabbleWord}"`;
                 Capsule supplémentaire débloquée
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                3 victoires de suite : profitez d&apos;une seconde capsule inédite aujourd&apos;hui.
+                3 victoires de suite : profitez d&apos;une capsule bonus inédite aujourd&apos;hui.
               </p>
             </div>
             <Button
@@ -238,7 +275,6 @@ Mot clé : "${record.scrabbleWord}"`;
           </Card>
         )}
 
-        {/* Résumé de la Capsule Bonus complétée aujourd'hui */}
         {bonusRecord && (
           <Card className="mt-3 p-4 rounded-2xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-emerald-500/30 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -273,7 +309,6 @@ Mot clé : "${record.scrabbleWord}"`;
           </Card>
         )}
 
-        {/* Lien Wikipédia pour prolonger l'histoire du jour */}
         {record.storyUrl && (
           <a
             href={record.storyUrl}
@@ -284,22 +319,22 @@ Mot clé : "${record.scrabbleWord}"`;
             <span className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100 truncate">
               <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className="truncate">
-                Continuer l&apos;histoire{record.storyTitle ? ` : ${record.storyTitle}` : ''}
+                {isEn ? 'Continue the story' : 'Continuer l’histoire'}
+                {record.storyTitle ? ` : ${record.storyTitle}` : ''}
               </span>
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 dark:text-blue-300 shrink-0 group-hover:translate-x-0.5 transition-transform">
-              <span>Wikipédia</span>
+              <span>{isEn ? 'Wikipedia' : 'Wikipédia'}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </span>
           </a>
         )}
 
-        {/* Barre compte à rebours + actions (hors capture PNG) */}
         <div className="mt-3 space-y-2.5">
           <div className="py-2 px-4 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-xl border border-white/80 dark:border-white/10 flex items-center justify-between">
             <span className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Prochaine capsule :</span>
+              <span>{isEn ? 'Next capsule in:' : 'Prochaine capsule :'}</span>
             </span>
             <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100 tracking-wider bg-slate-900/[0.05] dark:bg-white/10 px-2.5 py-1 rounded-lg">
               {countdown}
@@ -311,7 +346,7 @@ Mot clé : "${record.scrabbleWord}"`;
               type="button"
               variant="outline"
               onClick={onOpenCarnet}
-              className="rounded-xl text-xs font-bold gap-1.5 bg-white/65 dark:bg-white/5 border-slate-200 dark:border-white/15 backdrop-blur-md"
+              className="h-10 rounded-xl text-xs font-bold gap-1.5 bg-white/65 dark:bg-white/5 border-slate-200 dark:border-white/15 backdrop-blur-md"
             >
               <BookOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span>Carnet</span>
@@ -321,7 +356,7 @@ Mot clé : "${record.scrabbleWord}"`;
               type="button"
               variant="outline"
               onClick={handleShareText}
-              className="rounded-xl text-xs font-bold gap-1.5 bg-white/65 dark:bg-white/5 border-slate-200 dark:border-white/15 backdrop-blur-md"
+              className="h-10 rounded-xl text-xs font-bold gap-1.5 bg-white/65 dark:bg-white/5 border-slate-200 dark:border-white/15 backdrop-blur-md"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -335,7 +370,7 @@ Mot clé : "${record.scrabbleWord}"`;
               type="button"
               onClick={handleShareSouvenirImage}
               disabled={isExportingImage}
-              className="rounded-xl text-xs font-bold gap-1.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-md active:scale-95 transition-all"
+              className="h-10 rounded-xl text-xs font-bold gap-1.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-md active:scale-95 transition-all"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{isExportingImage ? '...' : 'Carte PNG'}</span>

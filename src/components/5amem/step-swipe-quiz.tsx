@@ -6,16 +6,23 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Check, X, Sparkles, CheckCircle2, XCircle, Zap } from 'lucide-react';
-import type { DailyFlashQuiz, SwipeCardItem } from '@/lib/5amem/capsule-types';
+import type { DailyFlashQuiz, SwipeCardItem, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
 interface StepSwipeQuizProps {
   flashQuiz: DailyFlashQuiz;
+  language?: ExpressionLanguage;
   onAllSwiped: (scoreCount: number, totalCount: number) => void;
 }
 
-export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizProps) {
+export default function StepSwipeQuiz({
+  flashQuiz,
+  language = 'fr',
+  onAllSwiped,
+}: StepSwipeQuizProps) {
+  const isEn = language === 'en';
+
   const cards: SwipeCardItem[] = useMemo(() => {
     if (flashQuiz.swipeCards && flashQuiz.swipeCards.length > 0) {
       return flashQuiz.swipeCards;
@@ -77,7 +84,7 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
       <div className="flex items-center justify-between gap-2">
         <Badge className="bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
           <Zap className="h-3 w-3" />
-          <span>Réflexe • Glissez Vrai ou Piège</span>
+          <span>{isEn ? 'Reflex • Swipe True or Trap' : 'Réflexe • Glissez Vrai ou Piège'}</span>
         </Badge>
 
         <div className="flex items-center gap-1.5">
@@ -139,41 +146,41 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
                       : 'border-white/80 dark:border-white/15 bg-white/75 dark:bg-slate-900/65'
                   )}
                 >
-                  {/* Image compacte en tête de carte */}
                   <div className="relative h-16 w-full overflow-hidden shrink-0">
                     <img
                       src="/images/5amem/step4-swipe.jpg"
-                      alt="Test réflexe"
+                      alt={isEn ? 'Reflex swipe test' : 'Test réflexe'}
                       className="w-full h-full object-cover object-center opacity-85"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/25 to-transparent dark:from-slate-900/95 dark:via-slate-900/25" />
                   </div>
 
-                  {/* Tampons visuels au glissement */}
                   <motion.div
                     style={{ opacity: trueOpacity }}
                     className="absolute top-14 left-4 px-3 py-1 rounded-xl border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-slate-900/80 font-black text-xs uppercase -rotate-12 pointer-events-none z-10"
                   >
-                    VRAI
+                    {isEn ? 'TRUE' : 'VRAI'}
                   </motion.div>
                   <motion.div
                     style={{ opacity: falseOpacity }}
                     className="absolute top-14 right-4 px-3 py-1 rounded-xl border-2 border-rose-500 text-rose-700 dark:text-rose-300 bg-white/80 dark:bg-slate-900/80 font-black text-xs uppercase rotate-12 pointer-events-none z-10"
                   >
-                    PIÈGE
+                    {isEn ? 'TRAP' : 'PIÈGE'}
                   </motion.div>
 
                   <div className="flex-1 px-5 pb-4 flex flex-col items-center justify-center text-center">
                     {!lastFeedback ? (
                       <div className="space-y-2.5">
                         <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 dark:text-slate-400">
-                          Affirmation {currentIndex + 1} / {cards.length}
+                          {isEn ? 'Statement' : 'Affirmation'} {currentIndex + 1} / {cards.length}
                         </span>
                         <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
                           {activeCard.statement}
                         </p>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 block pt-1">
-                          Glissez à gauche (Piège) ou à droite (Vrai)
+                          {isEn
+                            ? 'Swipe left (Trap) or right (True)'
+                            : 'Glissez à gauche (Piège) ou à droite (Vrai)'}
                         </span>
                       </div>
                     ) : (
@@ -207,7 +214,7 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
               className="h-11 rounded-2xl border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-xs gap-1.5 backdrop-blur-md"
             >
               <X className="h-4 w-4" />
-              <span>Piège</span>
+              <span>{isEn ? 'Trap' : 'Piège'}</span>
             </Button>
             <Button
               type="button"
@@ -217,7 +224,7 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
               className="h-11 rounded-2xl border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-xs gap-1.5 backdrop-blur-md"
             >
               <Check className="h-4 w-4" />
-              <span>Vrai</span>
+              <span>{isEn ? 'True' : 'Vrai'}</span>
             </Button>
           </div>
         </div>
@@ -226,14 +233,14 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
           <Card className="p-5 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-emerald-500/35 text-center space-y-2 shadow-xl">
             <Sparkles className="h-7 w-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
             <h3 className="text-lg font-headline font-black text-slate-900 dark:text-slate-100">
-              Test Réflexe Terminé
+              {isEn ? 'Reflex Round Complete' : 'Test Réflexe Terminé'}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               Score :{' '}
               <strong className="text-emerald-700 dark:text-emerald-300">
                 {results.filter((r) => r.isCorrect).length} / {cards.length}
               </strong>{' '}
-              bonnes réponses. Place au dénouement final.
+              {isEn ? 'correct. Time for the final story.' : 'bonnes réponses. Place au dénouement final.'}
             </p>
           </Card>
         </motion.div>

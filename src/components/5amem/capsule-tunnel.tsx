@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import confetti from 'canvas-confetti';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -22,7 +23,7 @@ import {
   ExternalLink,
   BookOpen,
 } from 'lucide-react';
-import type { DailyCapsule, CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
+import type { DailyCapsule, CompletedCapsuleRecord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import ScrabbleBoard from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
 import StepRareWordCard from './step-rareword-card';
@@ -41,15 +42,24 @@ interface CapsuleTunnelProps {
 }
 
 const STEPS_META = [
-  { id: 1, label: 'Expression', icon: MessageCircle, orb: 'bg-sky-400/20' },
-  { id: 2, label: 'Mot rare', icon: Gem, orb: 'bg-blue-500/20' },
-  { id: 3, label: 'Cerveau', icon: Brain, orb: 'bg-indigo-500/20' },
-  { id: 4, label: 'Réflexe', icon: Zap, orb: 'bg-violet-500/20' },
-  { id: 5, label: 'Climax', icon: Puzzle, orb: 'bg-emerald-400/20' },
+  { id: 1, labelFr: 'Expression', labelEn: 'Idiom', icon: MessageCircle, orb: 'bg-sky-400/20' },
+  { id: 2, labelFr: 'Mot rare', labelEn: 'Rare word', icon: Gem, orb: 'bg-blue-500/20' },
+  { id: 3, labelFr: 'Cerveau', labelEn: 'Brain Gym', icon: Brain, orb: 'bg-indigo-500/20' },
+  { id: 4, labelFr: 'Réflexe', labelEn: 'Reflex', icon: Zap, orb: 'bg-violet-500/20' },
+  { id: 5, labelFr: 'Climax', labelEn: 'Climax', icon: Puzzle, orb: 'bg-emerald-400/20' },
 ];
 
-export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, onClose }: CapsuleTunnelProps) {
+export default function CapsuleTunnel({
+  capsule,
+  isBonus = false,
+  onComplete,
+  onClose,
+}: CapsuleTunnelProps) {
+  const lang: ExpressionLanguage = capsule.language || capsule.expression.language || 'fr';
+  const isEn = lang === 'en';
+
   const [currentStep, setCurrentStep] = useState(1);
+  const [maxStepReached, setMaxStepReached] = useState(1);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [combo, setCombo] = useState(1);
 
@@ -69,7 +79,7 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
 
   const wikipediaUrl =
     capsule.climax.storyUrl ||
-    `https://fr.wikipedia.org/w/index.php?search=${encodeURIComponent(
+    `https://${lang}.wikipedia.org/w/index.php?search=${encodeURIComponent(
       capsule.climax.wikiSearchTerm || capsule.climax.storyTitle
     )}`;
 
@@ -78,7 +88,7 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(capsule.expression.expression);
-      utterance.lang = capsule.expression.language === 'fr' ? 'fr-FR' : 'en-US';
+      utterance.lang = isEn ? 'en-US' : 'fr-FR';
       utterance.rate = 0.9;
       utterance.onstart = () => setIsSpeaking(true);
       utterance.onend = () => setIsSpeaking(false);
@@ -87,7 +97,7 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
     } catch {
       setIsSpeaking(false);
     }
-  }, [capsule.expression]);
+  }, [capsule.expression.expression, isEn]);
 
   const registerStepSolved = (firstTry: boolean, setter: (v: boolean) => void) => {
     setter(true);
@@ -96,10 +106,24 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
     }
   };
 
+  const handleScrabbleSolved = useCallback(() => {
+    setIsScrabbleSolved(true);
+    try {
+      confetti({
+        particleCount: 55,
+        spread: 65,
+        origin: { y: 0.65 },
+        colors: ['#2563eb', '#4f46e5', '#06b6d4', '#10b981', '#e2e8f0'],
+      });
+    } catch {}
+  }, []);
+
   const handleNextStep = () => {
     soundFX.playTileClick();
     if (currentStep < STEPS_META.length) {
-      setCurrentStep((s) => s + 1);
+      const next = currentStep + 1;
+      setCurrentStep(next);
+      setMaxStepReached((m) => Math.max(m, next));
     }
   };
 
@@ -110,10 +134,18 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
     }
   };
 
+  const handleJumpToStep = (stepId: number) => {
+    if (stepId <= maxStepReached && stepId !== currentStep) {
+      soundFX.playTileClick();
+      setCurrentStep(stepId);
+    }
+  };
+
   const handleFinalFinish = () => {
     const record = saveCompletedCapsule({
       date: capsule.date,
       completedAt: Date.now(),
+      language: lang,
       theme: capsule.theme,
       rareWord: {
         word: capsule.rareWord.word,
@@ -121,8 +153,10 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
       },
       expression: {
         phrase: capsule.expression.expression,
-        meaning: capsule.expression.meaningFR,
-        lang: capsule.expression.language,
+        meaning: isEn
+          ? capsule.expression.meaningEN || capsule.expression.meaningFR
+          : capsule.expression.meaningFR,
+        lang,
       },
       scrabbleWord: capsule.climax.targetWord,
       quizSuccess,
@@ -145,7 +179,7 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/80 dark:bg-slate-950/85 backdrop-blur-2xl flex flex-col justify-between overflow-hidden">
-      {/* Orbes lumineuses diffuses en arrière-plan pour renforcer le glassmorphisme */}
+      {/* Orbes lumineuses diffuses en arrière-plan */}
       <div
         className={cn(
           'pointer-events-none fixed -top-24 -left-24 w-96 h-96 rounded-full blur-3xl transition-colors duration-700',
@@ -155,19 +189,19 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
       <div className="pointer-events-none fixed -bottom-24 -right-24 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
 
       {/* ── HEADER GLASSMORPHISME ── */}
-      <header className="relative z-10 px-3 sm:px-4 py-2.5 border-b border-slate-900/10 dark:border-white/10 bg-white/50 dark:bg-slate-900/40 backdrop-blur-xl max-w-2xl mx-auto w-full flex items-center justify-between gap-2 shrink-0 sm:rounded-b-2xl">
+      <header className="relative z-10 px-3 sm:px-4 py-2.5 border-b border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-slate-900/45 backdrop-blur-xl max-w-2xl mx-auto w-full flex items-center justify-between gap-2 shrink-0 sm:rounded-b-2xl">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={onClose}
-          className="rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-900/10 dark:hover:bg-white/10 h-8 w-8 shrink-0"
-          title="Fermer le tunnel"
+          className="rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-900/10 dark:hover:bg-white/10 h-9 w-9 shrink-0"
+          title={isEn ? 'Close tunnel' : 'Fermer le tunnel'}
         >
           <X className="h-4 w-4" />
         </Button>
 
-        {/* Parcours 5 nœuds connectés */}
+        {/* Parcours 5 nœuds interactifs */}
         <div className="flex-1 max-w-xs flex items-center justify-between relative px-2">
           <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 h-0.5 bg-slate-300/70 dark:bg-white/15 rounded-full" />
           <div
@@ -178,42 +212,53 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
             const Icon = step.icon;
             const isCompleted = step.id < currentStep;
             const isCurrent = step.id === currentStep;
+            const isUnlocked = step.id <= maxStepReached;
             return (
-              <div
+              <button
                 key={step.id}
+                type="button"
+                disabled={!isUnlocked}
+                onClick={() => handleJumpToStep(step.id)}
                 className={cn(
                   'relative z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300 border backdrop-blur-md',
                   isCompleted
-                    ? 'bg-blue-600 text-white border-blue-400 shadow-sm'
+                    ? 'bg-blue-600 text-white border-blue-400 shadow-sm cursor-pointer hover:scale-105'
                     : isCurrent
-                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
-                      : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15'
+                    ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
+                    : isUnlocked
+                    ? 'bg-white/90 dark:bg-slate-800 text-blue-600 border-blue-400/50 cursor-pointer'
+                    : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15 cursor-default'
                 )}
-                title={step.label}
+                title={isEn ? step.labelEn : step.labelFr}
               >
                 <Icon className="h-3.5 w-3.5" />
-              </div>
+              </button>
             );
           })}
         </div>
 
-        {/* Badge Combo */}
-        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 text-[10px] font-black shrink-0 backdrop-blur-md">
-          <Flame className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-          <span>x{combo}</span>
+        {/* Badge Langue + Combo */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-white/70 dark:bg-white/10 border border-slate-200/80 dark:border-white/15 text-[10px] font-black text-slate-700 dark:text-slate-200 uppercase">
+            {lang}
+          </span>
+          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 text-[10px] font-black backdrop-blur-md">
+            <Flame className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+            <span>x{combo}</span>
+          </div>
         </div>
       </header>
 
-      {/* ── BANDEAU THÈME SUBTIL ── */}
+      {/* ── BANDEAU THÈME ── */}
       <div className="relative z-10 py-1 text-center shrink-0">
         <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 tracking-wider uppercase flex items-center justify-center gap-1.5">
           <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-          <span>{isBonus ? `Capsule Bonus • ${capsule.theme}` : capsule.theme}</span>
+          <span>{isBonus ? `${isEn ? 'Bonus Capsule' : 'Capsule Bonus'} • ${capsule.theme}` : capsule.theme}</span>
         </p>
       </div>
 
       {/* ── CONTENU CENTRAL ── */}
-      <main className="relative z-10 flex-1 overflow-y-auto px-4 py-3 max-w-xl mx-auto w-full flex flex-col justify-center">
+      <main className="relative z-10 flex-1 overflow-y-auto px-4 py-2.5 max-w-xl mx-auto w-full flex flex-col justify-center">
         <AnimatePresence mode="wait">
           {currentStep === 1 && (
             <motion.div
@@ -221,7 +266,7 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.24 }}
             >
               <StepExpressionChat
                 expression={capsule.expression}
@@ -238,10 +283,11 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.24 }}
             >
               <StepRareWordCard
                 rareWord={capsule.rareWord}
+                language={lang}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
               />
             </motion.div>
@@ -253,10 +299,11 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.24 }}
             >
               <StepBrainGymPuzzle
                 brainGym={capsule.brainGym}
+                language={lang}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
               />
             </motion.div>
@@ -268,10 +315,11 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.24 }}
             >
               <StepSwipeQuiz
                 flashQuiz={capsule.flashQuiz}
+                language={lang}
                 onAllSwiped={(correctCount, totalCount) => {
                   const isGood = correctCount >= Math.ceil(totalCount / 2);
                   setQuizSuccess(isGood);
@@ -281,20 +329,19 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
             </motion.div>
           )}
 
-          {/* ── ÉTAPE 5 : ANECDOTE ILLUSTRÉE + SCRABBLE + LIEN WIKIPÉDIA ── */}
           {currentStep === 5 && (
             <motion.div
               key="step_5"
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.25 }}
+              transition={{ duration: 0.24 }}
               className="space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
                   <Puzzle className="h-3 w-3" />
-                  <span>Mot-Clé de l&apos;Histoire</span>
+                  <span>{isEn ? 'Story Key Word' : 'Mot-Clé de l’Histoire'}</span>
                 </Badge>
                 <span className="text-[11px] font-headline font-bold text-slate-700 dark:text-slate-200 truncate">
                   {capsule.climax.storyTitle}
@@ -302,7 +349,6 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
               </div>
 
               <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(16,185,129,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
-                {/* Image d'archive compacte */}
                 <div className="relative h-24 sm:h-28 w-full bg-slate-900 overflow-hidden">
                   <img
                     src={imgSrc}
@@ -320,9 +366,8 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
                 </div>
 
                 <div className="p-4 pt-2 space-y-3.5">
-                  {/* Récit écrit mot à mot + serrure visuelle */}
                   <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
-                    <WordRevealText text={capsule.climax.storyText} wordDelayMs={36} />{' '}
+                    <WordRevealText text={capsule.climax.storyText} wordDelayMs={34} />{' '}
                     {isScrabbleSolved ? (
                       <motion.span
                         initial={{ scale: 0.85, opacity: 0 }}
@@ -334,20 +379,21 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-blue-500/50 bg-blue-500/10 text-blue-700 dark:text-blue-300 font-mono font-bold text-[10px] not-italic animate-pulse align-baseline">
                         <Lock className="h-2.5 w-2.5" />
-                        <span>{capsule.climax.targetWord.length} LETTRES</span>
+                        <span>
+                          {capsule.climax.targetWord.length} {isEn ? 'LETTERS' : 'LETTRES'}
+                        </span>
                       </span>
                     )}
                   </div>
 
-                  {/* Plateau Scrabble */}
                   <ScrabbleBoard
                     targetWord={capsule.climax.targetWord}
                     extraLetters={capsule.climax.extraLetters}
                     mysteryClue={capsule.climax.mysteryClue}
-                    onSuccess={() => setIsScrabbleSolved(true)}
+                    language={lang}
+                    onSuccess={handleScrabbleSolved}
                   />
 
-                  {/* Dénouement mot à mot + Lien Wikipédia */}
                   {isScrabbleSolved && (
                     <motion.div
                       initial={{ opacity: 0, y: 8 }}
@@ -357,16 +403,16 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
                       <div className="space-y-1">
                         <span className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 text-[10px] uppercase tracking-wider">
                           <Sparkles className="h-3 w-3" />
-                          <span>Dénouement</span>
+                          <span>{isEn ? 'Resolution' : 'Dénouement'}</span>
                         </span>
                         <p>
-                          <WordRevealText text={capsule.climax.storyResolution} wordDelayMs={35} />
+                          <WordRevealText text={capsule.climax.storyResolution} wordDelayMs={34} />
                         </p>
                       </div>
 
-                      <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2">
+                      <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2 flex-wrap">
                         <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                          Envie d&apos;aller plus loin ?
+                          {isEn ? 'Want the full story?' : 'Envie d’aller plus loin ?'}
                         </span>
                         <a
                           href={wikipediaUrl}
@@ -375,7 +421,7 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold transition-all shadow-xs"
                         >
                           <BookOpen className="h-3 w-3" />
-                          <span>Continuer sur Wikipédia</span>
+                          <span>{isEn ? 'Continue on Wikipedia' : 'Continuer sur Wikipédia'}</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       </div>
@@ -388,18 +434,18 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
         </AnimatePresence>
       </main>
 
-      {/* ── BARRE INFÉRIEURE GLASSMORPHISME ── */}
-      <footer className="relative z-10 px-4 py-3 border-t border-slate-900/10 dark:border-white/10 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0 bg-white/55 dark:bg-slate-900/55 backdrop-blur-xl sm:rounded-t-2xl">
+      {/* ── BARRE INFÉRIEURE TACTILE (THUMB-ZONE) ── */}
+      <footer className="relative z-10 px-4 py-3 border-t border-slate-900/10 dark:border-white/10 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl sm:rounded-t-2xl">
         <Button
           type="button"
           variant="outline"
           size="sm"
           onClick={handlePrevStep}
           disabled={currentStep === 1}
-          className="rounded-xl text-xs gap-1 bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15"
+          className="h-11 rounded-2xl text-xs gap-1 bg-white/70 dark:bg-white/5 border-slate-200 dark:border-white/15 px-3.5"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Précédent</span>
+          <span className="hidden sm:inline">{isEn ? 'Back' : 'Précédent'}</span>
         </Button>
 
         {currentStep < STEPS_META.length ? (
@@ -408,22 +454,32 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
             onClick={handleNextStep}
             disabled={!canContinue}
             className={cn(
-              'rounded-xl px-5 text-xs font-bold gap-2 shadow-md transition-all',
+              'h-11 flex-1 sm:flex-initial rounded-2xl px-6 text-xs font-bold gap-2 shadow-md transition-all',
               canContinue
-                ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white active:scale-95'
+                ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white active:scale-[0.98]'
                 : 'bg-slate-200/80 dark:bg-white/10 text-slate-400 dark:text-slate-500'
             )}
           >
             <span>
               {!canContinue
-                ? 'Complétez le défi ci-dessus'
+                ? isEn
+                  ? 'Complete the challenge above'
+                  : 'Complétez le défi ci-dessus'
                 : currentStep === 1
-                  ? 'Découvrir le mot rare'
-                  : currentStep === 2
-                    ? 'Passer au puzzle'
-                    : currentStep === 3
-                      ? 'Lancer le réflexe'
-                      : 'Ouvrir l’histoire finale'}
+                ? isEn
+                  ? 'Discover the rare word'
+                  : 'Découvrir le mot rare'
+                : currentStep === 2
+                ? isEn
+                  ? 'Go to puzzle'
+                  : 'Passer au puzzle'
+                : currentStep === 3
+                ? isEn
+                  ? 'Start reflex round'
+                  : 'Lancer le réflexe'
+                : isEn
+                ? 'Open final story'
+                : 'Ouvrir l’histoire finale'}
             </span>
             <ArrowRight className="h-4 w-4" />
           </Button>
@@ -432,10 +488,10 @@ export default function CapsuleTunnel({ capsule, isBonus = false, onComplete, on
             type="button"
             onClick={handleFinalFinish}
             disabled={!isScrabbleSolved}
-            className="rounded-xl px-5 text-xs font-bold gap-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:brightness-110 text-white shadow-lg active:scale-95 transition-all"
+            className="h-11 flex-1 sm:flex-initial rounded-2xl px-6 text-xs font-bold gap-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:brightness-110 text-white shadow-lg active:scale-[0.98] transition-all"
           >
             <Trophy className="h-4 w-4" />
-            <span>Valider ma Capsule</span>
+            <span>{isEn ? 'Complete Capsule' : 'Valider ma Capsule'}</span>
           </Button>
         )}
       </footer>

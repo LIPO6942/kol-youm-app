@@ -36,6 +36,7 @@ export default function StepExpressionChat({
   const [wrongAttempts, setWrongAttempts] = useState<string[]>([]);
   const [showDetails, setShowDetails] = useState(false);
 
+  const isEn = expression.language === 'en';
   const targetInDialogue = expression.dialogueTarget || expression.expression;
   const isSolved = selectedChoice === targetInDialogue;
 
@@ -43,8 +44,8 @@ export default function StepExpressionChat({
     const distractors =
       expression.distractorExpressions && expression.distractorExpressions.length > 0
         ? expression.distractorExpressions.slice(0, 2)
-        : expression.language === 'en'
-        ? ['missed the point', 'made a storm in a teacup']
+        : isEn
+        ? ['missed the point', 'took the easy way out']
         : ['prends la poudre d’escampette', 'fais la sourde oreille'];
 
     const pool = [targetInDialogue, ...distractors];
@@ -57,7 +58,7 @@ export default function StepExpressionChat({
       const hb = (b.charCodeAt(0) + Math.abs(hash)) % 17;
       return ha - hb;
     });
-  }, [expression, targetInDialogue]);
+  }, [expression, targetInDialogue, isEn]);
 
   const { beforeBlank, afterBlank } = useMemo(() => {
     const b = expression.howToUse.dialogue.speakerB;
@@ -91,13 +92,14 @@ export default function StepExpressionChat({
     }
   };
 
+  const revealedMeaning = isEn ? expression.meaningEN || expression.meaningFR : expression.meaningFR;
+
   return (
     <div className="space-y-3">
-      {/* Header compact avec code langue & écoute */}
       <div className="flex items-center justify-between gap-2">
         <Badge className="bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
           <Globe className="h-3 w-3" />
-          <span>{expression.language === 'en' ? 'EN • Idiom' : 'FR • Expression'}</span>
+          <span>{isEn ? 'EN • Idiom' : 'FR • Expression'}</span>
           <span className="opacity-70">• {expression.categoryLabel}</span>
         </Badge>
 
@@ -122,27 +124,25 @@ export default function StepExpressionChat({
           ) : (
             <Volume2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
           )}
-          <span>Écouter</span>
+          <span>{isEn ? 'Listen' : 'Écouter'}</span>
         </Button>
       </div>
 
-      {/* Carte Glassmorphisme + Image compacte */}
       <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] overflow-hidden">
         <div className="relative h-20 sm:h-24 w-full overflow-hidden">
           <img
             src="/images/5amem/step1-expression.jpg"
-            alt="Dialogue et expression"
+            alt={isEn ? 'Dialogue and idiom' : 'Dialogue et expression'}
             className="w-full h-full object-cover object-center opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
           <div className="absolute bottom-2 left-4 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-700 dark:text-slate-200">
             <MessageCircle className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-            <span>Complétez la réplique en contexte</span>
+            <span>{isEn ? 'Complete the line in context' : 'Complétez la réplique en contexte'}</span>
           </div>
         </div>
 
         <div className="p-4 sm:p-5 pt-2 space-y-3.5">
-          {/* Bulles de conversation glass */}
           <div className="space-y-2.5">
             <div className="flex items-end gap-2 max-w-[88%]">
               <div className="w-7 h-7 rounded-full bg-slate-200/80 dark:bg-slate-800/80 border border-white/70 dark:border-white/10 flex items-center justify-center text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0">
@@ -183,11 +183,12 @@ export default function StepExpressionChat({
             </div>
           </div>
 
-          {/* Choix interactifs ou révélation */}
           {!isSolved ? (
             <div className="pt-2 space-y-2 border-t border-slate-900/10 dark:border-white/10">
               <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center">
-                Quelle expression complète naturellement cette phrase ?
+                {isEn
+                  ? 'Which expression naturally fits this reply?'
+                  : 'Quelle expression complète naturellement cette phrase ?'}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {choices.map((choice) => {
@@ -232,10 +233,10 @@ export default function StepExpressionChat({
                 </div>
 
                 <div className="p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/10 text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
-                  <WordRevealText text={expression.meaningFR} wordDelayMs={38} />
+                  <WordRevealText text={revealedMeaning} wordDelayMs={38} />
                 </div>
 
-                {(expression.howToUse.tip || expression.equivalentFR) && (
+                {(expression.howToUse.tip || expression.equivalentFR || (isEn && expression.meaningFR)) && (
                   <div>
                     <button
                       type="button"
@@ -243,7 +244,15 @@ export default function StepExpressionChat({
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
                     >
                       <Sparkles className="h-3 w-3" />
-                      <span>{showDetails ? 'Masquer les détails' : 'Origine & équivalent'}</span>
+                      <span>
+                        {showDetails
+                          ? isEn
+                            ? 'Hide notes'
+                            : 'Masquer les détails'
+                          : isEn
+                          ? 'Origin & FR meaning'
+                          : 'Origine & équivalent'}
+                      </span>
                       <ChevronDown
                         className={cn('h-3 w-3 transition-transform', showDetails && 'rotate-180')}
                       />
@@ -255,10 +264,16 @@ export default function StepExpressionChat({
                         animate={{ opacity: 1, height: 'auto' }}
                         className="mt-2 p-2.5 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.06] dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-300 space-y-1"
                       >
-                        {expression.equivalentFR && (
+                        {isEn && expression.meaningFR && (
                           <p>
-                            <strong className="text-slate-900 dark:text-white">Équivalent :</strong>{' '}
-                            {expression.equivalentFR}
+                            <strong className="text-slate-900 dark:text-white">FR :</strong>{' '}
+                            {expression.meaningFR}
+                          </p>
+                        )}
+                        {!isEn && expression.equivalentEN && (
+                          <p>
+                            <strong className="text-slate-900 dark:text-white">EN :</strong>{' '}
+                            {expression.equivalentEN}
                           </p>
                         )}
                         {expression.howToUse.tip && (

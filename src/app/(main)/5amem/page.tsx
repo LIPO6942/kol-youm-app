@@ -15,11 +15,16 @@ import {
   Zap,
   Puzzle,
   Sparkles,
+  CheckCircle2,
+  Globe,
 } from 'lucide-react';
-import type { DailyCapsule, CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
+import type {
+  DailyCapsule,
+  CompletedCapsuleRecord,
+  ExpressionLanguage,
+} from '@/lib/5amem/capsule-types';
 import {
   getTodayDateString,
-  isCapsuleCompletedToday,
   getTodayCompletedRecord,
   isBonusCapsuleCompletedToday,
   getTodayBonusRecord,
@@ -33,36 +38,55 @@ import CapsuleTunnel from '@/components/5amem/capsule-tunnel';
 import CapsuleCompletedView from '@/components/5amem/capsule-completed-view';
 import CarnetSavoirsModal from '@/components/5amem/carnet-savoirs-modal';
 import { motion } from 'framer-motion';
+import { cn } from '@/lib/utils';
 
 export default function AmemPage() {
   const [todayDate] = useState(() => getTodayDateString());
-  const [completedRecord, setCompletedRecord] = useState<CompletedCapsuleRecord | null>(null);
+  const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
+
+  const [completedByLang, setCompletedByLang] = useState<{
+    fr: CompletedCapsuleRecord | null;
+    en: CompletedCapsuleRecord | null;
+  }>({ fr: null, en: null });
+
   const [bonusRecord, setBonusRecord] = useState<CompletedCapsuleRecord | null>(null);
   const [streak, setStreak] = useState(0);
 
-  const [capsule, setCapsule] = useState<DailyCapsule | null>(null);
+  const [capsulesByLang, setCapsulesByLang] = useState<{
+    fr: DailyCapsule | null;
+    en: DailyCapsule | null;
+  }>({ fr: null, en: null });
+
+  const [loadingLang, setLoadingLang] = useState<ExpressionLanguage | null>('fr');
   const [bonusCapsule, setBonusCapsule] = useState<DailyCapsule | null>(null);
-  const [isLoadingCapsule, setIsLoadingCapsule] = useState(true);
   const [isLoadingBonus, setIsLoadingBonus] = useState(false);
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
   const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
 
+  // État local initial (complétions FR/EN + bonus + streak)
   useEffect(() => {
-    if (isCapsuleCompletedToday()) {
-      setCompletedRecord(getTodayCompletedRecord());
-    }
+    setCompletedByLang({
+      fr: getTodayCompletedRecord('fr'),
+      en: getTodayCompletedRecord('en'),
+    });
     if (isBonusCapsuleCompletedToday()) {
       setBonusRecord(getTodayBonusRecord());
     }
     setStreak(calculateCurrentStreak());
   }, []);
 
+  // Charger la capsule de la langue sélectionnée (mise en cache en mémoire)
   useEffect(() => {
+    if (capsulesByLang[selectedLang]) {
+      setLoadingLang(null);
+      return;
+    }
+
     let isMounted = true;
 
-    async function loadCapsule() {
-      setIsLoadingCapsule(true);
+    async function loadCapsuleForLang(lang: ExpressionLanguage) {
+      setLoadingLang(lang);
       const learned = getAllLearnedWords().map((w) => w.word);
 
       try {
@@ -71,32 +95,35 @@ export default function AmemPage() {
             ? localStorage.getItem('kolyoum_groq_api_key') || undefined
             : undefined;
 
-        const res = await generateDailyCapsuleAction(todayDate, learned, clientGroqKey);
+        const res = await generateDailyCapsuleAction(todayDate, learned, clientGroqKey, lang);
         if (isMounted) {
-          if (res.success && res.capsule) {
-            setCapsule(res.capsule);
-          } else {
-            setCapsule(getFallbackCapsuleForDate(todayDate));
-          }
+          const loaded = res.success && res.capsule
+            ? res.capsule
+            : getFallbackCapsuleForDate(todayDate, lang);
+          setCapsulesByLang((prev) => ({ ...prev, [lang]: loaded }));
         }
       } catch {
         if (isMounted) {
-          setCapsule(getFallbackCapsuleForDate(todayDate));
+          setCapsulesByLang((prev) => ({
+            ...prev,
+            [lang]: getFallbackCapsuleForDate(todayDate, lang),
+          }));
         }
       } finally {
-        if (isMounted) setIsLoadingCapsule(false);
+        if (isMounted) setLoadingLang(null);
       }
     }
 
-    loadCapsule();
+    loadCapsuleForLang(selectedLang);
 
     return () => {
       isMounted = false;
     };
-  }, [todayDate]);
+  }, [todayDate, selectedLang, capsulesByLang]);
 
   const handleCapsuleCompleted = useCallback((record: CompletedCapsuleRecord) => {
-    setCompletedRecord(record);
+    const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
+    setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
     setStreak(record.streak);
     setIsTunnelOpen(false);
   }, []);
@@ -117,27 +144,42 @@ export default function AmemPage() {
           ? localStorage.getItem('kolyoum_groq_api_key') || undefined
           : undefined;
 
-      const res = await generateDailyCapsuleAction(bonusKey, learned, clientGroqKey);
+      const res = await generateDailyCapsuleAction(
+        bonusKey,
+        learned,
+        clientGroqKey,
+        selectedLang
+      );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
       } else {
-        setBonusCapsule(getFallbackCapsuleForDate(bonusKey));
+        setBonusCapsule(getFallbackCapsuleForDate(bonusKey, selectedLang));
       }
     } catch {
-      setBonusCapsule(getFallbackCapsuleForDate(bonusKey));
+      setBonusCapsule(getFallbackCapsuleForDate(bonusKey, selectedLang));
     } finally {
       setIsLoadingBonus(false);
       setIsBonusTunnelOpen(true);
     }
-  }, [todayDate]);
+  }, [todayDate, selectedLang]);
+
+  const currentCompleted = completedByLang[selectedLang];
+  const otherLang: ExpressionLanguage = selectedLang === 'fr' ? 'en' : 'fr';
+  const otherTrackCompleted = Boolean(completedByLang[otherLang]);
+  const currentCapsule = capsulesByLang[selectedLang];
+  const isLoadingCurrent = loadingLang === selectedLang && !currentCapsule;
+  const completedTodayCount =
+    (completedByLang.fr ? 1 : 0) + (completedByLang.en ? 1 : 0);
 
   const bonusUnlocked = Boolean(
-    completedRecord && isBonusUnlockedForStreak(completedRecord.streak)
+    (completedByLang.fr || completedByLang.en) && isBonusUnlockedForStreak(streak)
   );
 
+  const isEn = selectedLang === 'en';
+
   return (
-    <div className="space-y-5 pb-8 relative">
-      {/* Orbes glassmorphiques subtiles en arrière-plan */}
+    <div className="space-y-4 pb-8 relative">
+      {/* Orbes glassmorphiques diffuses */}
       <div className="pointer-events-none fixed top-20 left-1/4 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl -z-10" />
       <div className="pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 bg-violet-500/10 rounded-full blur-3xl -z-10" />
 
@@ -152,16 +194,16 @@ export default function AmemPage() {
             </span>
           </h2>
           <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-0.5">
-            5 mini-jeux visuels en 4 minutes pour affûter votre esprit.
+            2 capsules par jour : Français &amp; English, 5 mini-jeux visuels.
           </p>
         </div>
 
-        {/* Badge Streak + Carnet en verre dépoli */}
+        {/* Pilules Streak + Carnet en verre dépoli */}
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/70 dark:bg-white/10 backdrop-blur-xl border border-blue-500/25 text-blue-700 dark:text-blue-300 font-bold text-xs shadow-sm">
             <Flame className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
             <span>
-              {streak} jour{streak > 1 ? 's' : ''}
+              {streak} j
             </span>
           </div>
 
@@ -178,10 +220,53 @@ export default function AmemPage() {
         </div>
       </div>
 
-      {/* ── CAS 1 : CAPSULE DU JOUR DÉJÀ COMPLÉTÉE ── */}
-      {completedRecord ? (
+      {/* ── SÉLECTEUR GLASSMORPHISME FR / EN (DROIT AUX DEUX PAR JOUR) ── */}
+      <div className="max-w-xl mx-auto flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-xl border border-white/80 dark:border-white/10 shadow-sm">
+        {(
+          [
+            { code: 'fr' as const, label: 'Français' },
+            { code: 'en' as const, label: 'English' },
+          ]
+        ).map((item) => {
+          const isActive = selectedLang === item.code;
+          const isDone = Boolean(completedByLang[item.code]);
+          return (
+            <button
+              key={item.code}
+              type="button"
+              onClick={() => setSelectedLang(item.code)}
+              className={cn(
+                'flex-1 h-10 rounded-xl px-3 flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer relative',
+                isActive
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06]'
+              )}
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>{item.label}</span>
+              {isDone && (
+                <CheckCircle2
+                  className={cn(
+                    'h-3.5 w-3.5',
+                    isActive ? 'text-emerald-200' : 'text-emerald-600 dark:text-emerald-400'
+                  )}
+                />
+              )}
+            </button>
+          );
+        })}
+
+        <div className="px-2.5 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+          {completedTodayCount}/2
+        </div>
+      </div>
+
+      {/* ── CAS 1 : CAPSULE SÉLECTIONNÉE DÉJÀ COMPLÉTÉE ── */}
+      {currentCompleted ? (
         <CapsuleCompletedView
-          record={completedRecord}
+          record={currentCompleted}
+          otherTrackCompleted={otherTrackCompleted}
+          onSwitchLanguage={(lang) => setSelectedLang(lang)}
           bonusUnlocked={bonusUnlocked}
           bonusRecord={bonusRecord}
           isLoadingBonus={isLoadingBonus}
@@ -189,23 +274,25 @@ export default function AmemPage() {
           onOpenCarnet={() => setIsCarnetOpen(true)}
         />
       ) : (
-        /* ── CAS 2 : CAPSULE À FAIRE AUJOURD'HUI ── */
+        /* ── CAS 2 : CAPSULE SÉLECTIONNÉE À FAIRE AUJOURD'HUI ── */
         <div className="max-w-xl mx-auto">
-          {isLoadingCapsule ? (
+          {isLoadingCurrent ? (
             <Card className="p-10 rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-xl text-center flex flex-col items-center justify-center space-y-3 min-h-[280px]">
               <Loader2 className="h-8 w-8 animate-spin text-blue-600 dark:text-blue-400" />
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium animate-pulse">
-                Préparation de votre capsule du jour...
+                {isEn
+                  ? 'Preparing your English capsule...'
+                  : 'Préparation de votre capsule Français...'}
               </p>
             </Card>
-          ) : capsule ? (
+          ) : currentCapsule ? (
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              key={selectedLang}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.25 }}
             >
               <Card className="rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_40px_rgba(37,99,235,0.1)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
-                {/* Bannière visuelle compacte (h-28) */}
                 <div className="relative h-28 sm:h-32 w-full bg-slate-950 overflow-hidden">
                   <img
                     src="/images/5amem/capsule-hero.jpg"
@@ -218,34 +305,53 @@ export default function AmemPage() {
                       <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
                       <span>{todayDate}</span>
                     </Badge>
-                    <span className="text-[10px] font-mono bg-white/75 dark:bg-slate-900/75 backdrop-blur-md text-slate-700 dark:text-slate-200 px-2.5 py-0.5 rounded-full border border-white/60 dark:border-white/15">
-                      1 rituel / jour
+                    <span className="text-[10px] font-bold uppercase bg-white/75 dark:bg-slate-900/75 backdrop-blur-md text-blue-700 dark:text-blue-300 px-2.5 py-0.5 rounded-full border border-white/60 dark:border-white/15">
+                      {isEn ? '100% English' : '100% Français'}
                     </span>
                   </div>
                 </div>
 
                 <div className="p-5 sm:p-6 pt-1 space-y-4">
-                  {/* Titre Thème */}
                   <div className="space-y-1 text-center">
                     <p className="text-[10px] uppercase tracking-widest text-blue-600 dark:text-blue-400 font-bold">
-                      Le Fil Rouge du Jour
+                      {isEn ? 'Daily Thread' : 'Le Fil Rouge du Jour'}
                     </p>
                     <h3 className="text-2xl sm:text-3xl font-headline font-black text-slate-900 dark:text-white tracking-tight">
-                      {capsule.theme}
+                      {currentCapsule.theme}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-300 italic font-serif">
-                      « {capsule.tagline} »
+                      « {currentCapsule.tagline} »
                     </p>
                   </div>
 
-                  {/* Parcours visuel compact des 5 mini-jeux en verre dépoli */}
+                  {/* Parcours visuel compact des 5 mini-jeux */}
                   <div className="grid grid-cols-5 gap-1.5 pt-1">
                     {[
-                      { icon: MessageCircle, label: 'Chat', color: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20' },
-                      { icon: Gem, label: 'Carte 3D', color: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20' },
-                      { icon: Brain, label: 'Puzzle', color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20' },
-                      { icon: Zap, label: 'Swipe', color: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20' },
-                      { icon: Puzzle, label: 'Scrabble', color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20' },
+                      {
+                        icon: MessageCircle,
+                        label: isEn ? 'Dialogue' : 'Chat',
+                        color: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
+                      },
+                      {
+                        icon: Gem,
+                        label: isEn ? '3D Card' : 'Carte 3D',
+                        color: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
+                      },
+                      {
+                        icon: Brain,
+                        label: 'Puzzle',
+                        color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
+                      },
+                      {
+                        icon: Zap,
+                        label: 'Swipe',
+                        color: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
+                      },
+                      {
+                        icon: Puzzle,
+                        label: 'Scrabble',
+                        color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                      },
                     ].map((step) => {
                       const Icon = step.icon;
                       return (
@@ -262,14 +368,17 @@ export default function AmemPage() {
                     })}
                   </div>
 
-                  {/* Bouton d'entrée dans le tunnel */}
                   <Button
                     type="button"
                     onClick={() => setIsTunnelOpen(true)}
                     className="w-full h-12 rounded-2xl font-bold text-sm gap-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-lg shadow-blue-500/25 active:scale-[0.98] transition-all cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-white" />
-                    <span>Lancer le tunnel du jour</span>
+                    <span>
+                      {isEn
+                        ? 'Start English Capsule'
+                        : 'Lancer la capsule Français'}
+                    </span>
                   </Button>
                 </div>
               </Card>
@@ -278,10 +387,10 @@ export default function AmemPage() {
         </div>
       )}
 
-      {/* ── MODALE TUNNEL PRINCIPAL ── */}
-      {isTunnelOpen && capsule && (
+      {/* ── MODALE TUNNEL PRINCIPAL (FR ou EN) ── */}
+      {isTunnelOpen && currentCapsule && (
         <CapsuleTunnel
-          capsule={capsule}
+          capsule={currentCapsule}
           onComplete={handleCapsuleCompleted}
           onClose={() => setIsTunnelOpen(false)}
         />

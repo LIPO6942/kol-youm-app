@@ -1,4 +1,4 @@
-import type { CompletedCapsuleRecord } from './capsule-types';
+import type { CompletedCapsuleRecord, ExpressionLanguage } from './capsule-types';
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
@@ -9,6 +9,10 @@ export function getTodayDateString(): string {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+export function getRecordLanguage(c: CompletedCapsuleRecord): ExpressionLanguage {
+  return c.language || c.expression?.lang || 'fr';
 }
 
 export function getCompletedCapsules(): CompletedCapsuleRecord[] {
@@ -23,28 +27,39 @@ export function getCompletedCapsules(): CompletedCapsuleRecord[] {
   }
 }
 
-export function isCapsuleCompletedToday(): boolean {
+export function isCapsuleCompletedToday(language?: ExpressionLanguage): boolean {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
-  return all.some(c => c.date === today && !c.isBonus);
+  return all.some(c => {
+    if (c.date !== today || c.isBonus) return false;
+    return language ? getRecordLanguage(c) === language : true;
+  });
 }
 
-export function getTodayCompletedRecord(): CompletedCapsuleRecord | null {
+export function getTodayCompletedRecord(language: ExpressionLanguage = 'fr'): CompletedCapsuleRecord | null {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
-  return all.find(c => c.date === today && !c.isBonus) || null;
+  return all.find(c => c.date === today && !c.isBonus && getRecordLanguage(c) === language) || null;
 }
 
-export function isBonusCapsuleCompletedToday(): boolean {
+export function isBonusCapsuleCompletedToday(language?: ExpressionLanguage): boolean {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
-  return all.some(c => c.date === today && Boolean(c.isBonus));
+  return all.some(c => {
+    if (c.date !== today || !c.isBonus) return false;
+    return language ? getRecordLanguage(c) === language : true;
+  });
 }
 
-export function getTodayBonusRecord(): CompletedCapsuleRecord | null {
+export function getTodayBonusRecord(language?: ExpressionLanguage): CompletedCapsuleRecord | null {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
-  return all.find(c => c.date === today && Boolean(c.isBonus)) || null;
+  return (
+    all.find(c => {
+      if (c.date !== today || !c.isBonus) return false;
+      return language ? getRecordLanguage(c) === language : true;
+    }) || null
+  );
 }
 
 export function isBonusUnlockedForStreak(streak: number): boolean {
@@ -92,16 +107,19 @@ export function calculateCurrentStreak(): number {
 
 export function saveCompletedCapsule(record: Omit<CompletedCapsuleRecord, 'streak'>): CompletedCapsuleRecord {
   const isBonus = Boolean(record.isBonus);
+  const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
   const currentAll = getCompletedCapsules().filter(
-    c => !(c.date === record.date && Boolean(c.isBonus) === isBonus)
+    c => !(c.date === record.date && Boolean(c.isBonus) === isBonus && getRecordLanguage(c) === lang)
   );
   const currentStreak = calculateCurrentStreak();
+  const anyMainCompletedToday = isCapsuleCompletedToday();
   const newStreak = isBonus
     ? currentStreak
-    : currentStreak + (isCapsuleCompletedToday() ? 0 : 1);
+    : currentStreak + (anyMainCompletedToday ? 0 : 1);
 
   const fullRecord: CompletedCapsuleRecord = {
     ...record,
+    language: lang,
     isBonus,
     streak: Math.max(1, newStreak),
   };

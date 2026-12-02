@@ -1,21 +1,36 @@
 'use server';
 
-import type { DailyCapsule } from '@/lib/5amem/capsule-types';
+import type { DailyCapsule, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
 
-const CAPSULE_THEMES = [
+const CAPSULE_THEMES_FR = [
   "L'Art de l'Inattendu et des Découvertes",
-  "La Pensée Latérale et les Solutions Hors-Cadre",
+  'La Pensée Latérale et les Solutions Hors-Cadre',
   "L'Éloquence et le Pouvoir des Mots Justes",
-  "Le Courage Stratégique et les Choix Décisifs",
-  "La Psychologie Humaine et les Biais Subtils",
+  'Le Courage Stratégique et les Choix Décisifs',
+  'La Psychologie Humaine et les Biais Subtils',
   "Les Secrets de l'Histoire et les Ruses Célèbres",
-  "La Lucidité Face aux Illusions",
+  'La Lucidité Face aux Illusions',
   "L'Audace et la Prise de Risque Calculée",
   "La Résilience et l'Art du Rebond",
-  "Les Paradoxes du Temps et de la Mémoire",
-  "La Maîtrise des Émotions et la Sagesse Pratique",
+  'Les Paradoxes du Temps et de la Mémoire',
+  'La Maîtrise des Émotions et la Sagesse Pratique',
   "L'Intuition Scientifique et les Coups de Génie",
+];
+
+const CAPSULE_THEMES_EN = [
+  'The Art of Happy Accidents and Breakthroughs',
+  'Lateral Thinking and Unconventional Solutions',
+  'Eloquence and the Precision of Language',
+  'Strategic Courage and Decisive Pivots',
+  'Human Psychology and Subtle Cognitive Biases',
+  'Hidden History and Brilliant Ruses',
+  'Clear Sight Against Illusions',
+  'Calculated Boldness and Asymmetric Bets',
+  'Resilience and the Art of Comebacks',
+  'Paradoxes of Time and Memory',
+  'Emotional Mastery and Practical Wisdom',
+  'Scientific Intuition and Eureka Moments',
 ];
 
 function cleanAndParseJson(rawText: string) {
@@ -37,11 +52,11 @@ function cleanAndParseJson(rawText: string) {
 }
 
 /**
- * Récupère une vraie vignette Wikipédia compacte et le lien vers l'article complet pour approfondir l'anecdote du jour.
- * Retourne null en cas d'échec ou hors-ligne pour basculer sur l'illustration locale.
+ * Récupère une vignette Wikipédia compacte et le lien article dans la langue choisie.
  */
 async function fetchWikipediaMeta(
-  searchTerm?: string
+  searchTerm?: string,
+  preferredLang: ExpressionLanguage = 'fr'
 ): Promise<{ imageUrl?: string; caption?: string; articleUrl?: string } | null> {
   if (!searchTerm || !searchTerm.trim()) return null;
 
@@ -73,18 +88,18 @@ async function fetchWikipediaMeta(
     }
   };
 
-  // Essai direct FR puis EN, sinon recherche OpenSearch FR
-  const directFr = await tryLang('fr', searchTerm);
-  if (directFr) return directFr;
+  const secondaryLang: 'fr' | 'en' = preferredLang === 'en' ? 'fr' : 'en';
+  const primaryMatch = await tryLang(preferredLang, searchTerm);
+  if (primaryMatch) return primaryMatch;
 
-  const directEn = await tryLang('en', searchTerm);
-  if (directEn) return directEn;
+  const secondaryMatch = await tryLang(secondaryLang, searchTerm);
+  if (secondaryMatch) return secondaryMatch;
 
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
     const searchRes = await fetch(
-      `https://fr.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(searchTerm)}&limit=1&namespace=0&format=json`,
+      `https://${preferredLang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(searchTerm)}&limit=1&namespace=0&format=json`,
       { signal: controller.signal }
     );
     clearTimeout(timeout);
@@ -92,7 +107,7 @@ async function fetchWikipediaMeta(
       const json = await searchRes.json();
       const topTitle = json?.[1]?.[0];
       if (topTitle) {
-        return await tryLang('fr', topTitle);
+        return await tryLang(preferredLang, topTitle);
       }
     }
   } catch {
@@ -102,32 +117,40 @@ async function fetchWikipediaMeta(
   return null;
 }
 
-function buildWikipediaSearchUrl(term?: string): string | undefined {
+function buildWikipediaSearchUrl(term?: string, lang: ExpressionLanguage = 'fr'): string | undefined {
   if (!term || !term.trim()) return undefined;
-  return `https://fr.wikipedia.org/w/index.php?search=${encodeURIComponent(term.trim())}`;
+  return `https://${lang}.wikipedia.org/w/index.php?search=${encodeURIComponent(term.trim())}`;
 }
 
 export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
-  clientGroqKey?: string
+  clientGroqKey?: string,
+  language: ExpressionLanguage = 'fr'
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
+  const baseDate = dateStr.replace(/-bonus$/, '');
 
-  // Si pas de clé, enrichir quand même la capsule locale avec la vignette Wikipédia si possible
+  const enrichWithWiki = async (capsule: DailyCapsule): Promise<DailyCapsule> => {
+    const wikiTerm = capsule.climax.wikiSearchTerm || capsule.climax.storyTitle;
+    const wikiMeta = await fetchWikipediaMeta(wikiTerm, language);
+    return {
+      ...capsule,
+      language,
+      climax: {
+        ...capsule.climax,
+        imageUrl: wikiMeta?.imageUrl || capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg',
+        imageCaption: capsule.climax.imageCaption || wikiMeta?.caption,
+        storyUrl:
+          wikiMeta?.articleUrl ||
+          capsule.climax.storyUrl ||
+          buildWikipediaSearchUrl(wikiTerm, language),
+      },
+    };
+  };
+
   if (!apiKey) {
-    const fallback = getFallbackCapsuleForDate(dateStr);
-    const wikiMeta = await fetchWikipediaMeta(fallback.climax.wikiSearchTerm);
-    if (wikiMeta) {
-      fallback.climax = {
-        ...fallback.climax,
-        imageUrl: wikiMeta.imageUrl || fallback.climax.imageUrl,
-        imageCaption: fallback.climax.imageCaption || wikiMeta.caption,
-        storyUrl: wikiMeta.articleUrl || fallback.climax.storyUrl || buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle),
-      };
-    } else if (!fallback.climax.storyUrl) {
-      fallback.climax.storyUrl = buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle);
-    }
+    const fallback = await enrichWithWiki(getFallbackCapsuleForDate(dateStr, language));
     return {
       success: true,
       capsule: fallback,
@@ -135,60 +158,157 @@ export async function generateDailyCapsuleAction(
     };
   }
 
-  const chosenTheme = CAPSULE_THEMES[Math.floor(Math.random() * CAPSULE_THEMES.length)];
-  const isEnglishExpression = Math.random() < 0.5;
+  const themePool = language === 'en' ? CAPSULE_THEMES_EN : CAPSULE_THEMES_FR;
+  const chosenTheme = themePool[Math.floor(Math.random() * themePool.length)];
   const preferOrderMechanic = Math.random() < 0.4;
   const recentExclusions = excludeWords.slice(-50).join(', ');
 
-  const systemPrompt = `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Ta mission : concevoir une "Capsule 5amem" du jour ULTRA-VISUELLE, CONCISE, INTERACTIVE et HYPER-COHÉRENTE autour du thème : "${chosenTheme}".
+  const systemPrompt =
+    language === 'en'
+      ? `You are the lead game designer and cultural curator for Kol Youm.
+Design an ultra-cohesive, concise, visual 5-step English Capsule around the theme: "${chosenTheme}".
 
-RÈGLES DE QUALITÉ & GAMEPLAY :
-1. Zéro mur de texte ! Chaque phrase doit être courte, vivante et percutante.
-2. Expression (${isEnglishExpression ? 'en anglais' : 'en français'}) :
-   - "expression" : la forme canonique/dictionnaire de l'expression à retenir (ex: "Tourner autour du pot", "To turn the tables").
-   - "dialogueTarget" : la forme EXACTE conjuguée et accordée qui s'insère dans la phrase de speakerB (ex: "tourne autour du pot", "turned the tables").
-   - "distractorExpressions" : 2 fausses expressions plausibles DÉJÀ CONJUGUÉES ET ACCORDÉES À LA MÊME PERSONNE, AU MÊME TEMPS ET À LA MÊME CASSE que "dialogueTarget", pour qu'aucune proposition n'ait de faute de grammaire ou d'élision entre "beforeBlank" et "afterBlank" !
-     ATTENTION CRITIQUE : si "beforeBlank" est "Je " (sans apostrophe), aucune proposition ne doit commencer par une voyelle/h muet ("ai le cafard" -> INTERDIT après "Je "). Vérifie en lisant mentalement : beforeBlank + chaque option + afterBlank DOIT être 100% grammaticalement correct !
-   - Dans "speakerB", écris "text" contenant "dialogueTarget" exactement, ET découpe proprement "beforeBlank" et "afterBlank" autour de "dialogueTarget".
-3. Mot Rare :
-   - Un mot français élégant lié au thème.
-   - Ajoute "nuanceQuestion" (1 mini-question rapide d'intuition à 3 choix très courts).
-4. Gym Cérébrale :
-   - ${preferOrderMechanic ? 'Utilise le format "order" (mechanic: "order"): 4 étapes courtes à remettre dans le bon ordre logique, avec "correctOrder" (ex: [2, 0, 3, 1]).' : 'Utilise le format "grid" (mechanic: "grid"): un intrus ou paradoxe visuel à 4 options très courtes avec "correctIndex".'}
-   - Fournis exactement 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark"] dans "optionBadges" (1 par option).
-5. Flash Quiz (Swipe Vrai / Piège) :
-   - Génère 3 micro-affirmations courtes et piégeuses dans "swipeCards" ({ statement, isTrue, feedback }) testant l'expression et le mot rare.
-   - Remplis aussi question/options/correctIndex/explanation pour compatibilité.
-6. Anecdote Climax & Scrabble :
-   - "wikiSearchTerm" : nom exact d'un personnage historique, lieu ou invention célèbre sur Wikipédia (ex: "Archimède", "Cléopâtre", "Alan Turing", "Tour Eiffel") pour illustrer l'anecdote.
-   - "storyText" : 2 à 3 phrases courtes et haletantes qui s'arrêtent juste avant le mot manquant ("...").
-   - "targetWord" : mot en MAJUSCULES sans accents (5 à 10 lettres) qui débloque la fin de l'histoire.
+CRITICAL LANGUAGE & GRAMMAR RULES:
+1. STRICTLY MONOLINGUAL ENGLISH: Every single prompt, dialogue line, choice, rare word, puzzle, swipe card, anecdote, Scrabble word, and explanation MUST BE 100% IN NATURAL IDIOMATIC ENGLISH. Never mix French and English inside any question or dialogue! (Only put a short French translation inside "meaningFR" and "equivalentFR" for optional post-solve reference.)
+2. Step 1 (Expression):
+   - "expression": canonical idiom (e.g. "To turn the tables", "A blessing in disguise").
+   - "dialogueTarget": exact inflected/conjugated phrase that fits inside speakerB's sentence (e.g. "turned the tables", "a blessing in disguise").
+   - "distractorExpressions": 2 plausible wrong English idioms ALREADY conjugated in the EXACT same tense, person, article form, and capitalization as "dialogueTarget" so ALL 3 choices fit seamlessly between "beforeBlank" and "afterBlank" without grammatical giveaways.
+   - Split speakerB cleanly into "text", "beforeBlank", and "afterBlank" around "dialogueTarget".
+3. Step 2 (Rare English Word):
+   - An elegant, uncommon English word connected to the theme, with a fast 3-choice "nuanceQuestion".
+4. Step 3 (Brain Gym):
+   - ${preferOrderMechanic ? 'Use "order" mechanic ("mechanic": "order"): 4 short English steps to arrange in order via "correctOrder" (e.g. [2, 0, 3, 1]).' : 'Use "grid" mechanic ("mechanic": "grid"): a crisp visual odd-one-out or paradox in English with 4 short options and "correctIndex".'}
+   - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
+5. Step 4 (Swipe Reflex):
+   - 3 short tricky English true/false cards in "swipeCards" ({ statement, isTrue, feedback }).
+6. Step 5 (Historical/True Anecdote & Scrabble):
+   - "wikiSearchTerm": exact English Wikipedia page title (e.g. "Alexander Fleming", "Alan Turing", "Rosetta Stone").
+   - "storyText": 2-3 vivid short sentences ending right before the missing word ("...").
+   - "targetWord": UPPERCASE English word (5 to 11 letters, A-Z only, NO spaces/hyphens) unlocking the ending.
+   - "extraLetters": 3 uppercase decoy letters.
+7. Never reuse these already-learned words: [${recentExclusions}].
+
+Return strict JSON matching this exact schema:
+{
+  "theme": "${chosenTheme}",
+  "tagline": "Punchy English tagline (max 10 words)",
+  "expression": {
+    "expression": "Canonical English idiom",
+    "dialogueTarget": "exact conjugated form fitting the blank",
+    "language": "en",
+    "pronunciation": "/IPA/",
+    "meaningFR": "Courte traduction en français",
+    "meaningEN": "Clear 1-sentence English definition",
+    "equivalentFR": "Équivalent français court",
+    "categoryLabel": "Short label (e.g. Strategy & Edge)",
+    "distractorExpressions": ["Conjugated wrong idiom 1", "Conjugated wrong idiom 2"],
+    "howToUse": {
+      "context": "When to use it in one short English sentence",
+      "dialogue": {
+        "speakerA": { "name": "Name A", "text": "Short English line A" },
+        "speakerB": {
+          "name": "Name B",
+          "text": "Full English reply containing dialogueTarget",
+          "beforeBlank": "Start of English reply before blank ",
+          "afterBlank": " end of English reply"
+        }
+      },
+      "tip": "Short 1-sentence origin note in English"
+    }
+  },
+  "rareWord": {
+    "word": "Rare English word",
+    "phonetic": "/IPA/",
+    "grammaticalType": "noun | adjective | verb",
+    "definition": "Concise 1-sentence English definition",
+    "etymology": "Short etymology note in English",
+    "usageExample": "Modern, crisp English example sentence",
+    "whyItsCool": "Why this word stands out in English",
+    "nuanceQuestion": {
+      "prompt": "Quick English intuition check?",
+      "choices": ["Short English choice 1", "Short English choice 2", "Short English choice 3"],
+      "correctIndex": 1
+    }
+  },
+  "brainGym": {
+    "title": "Short puzzle title in English",
+    "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
+    "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
+    "optionBadges": ["target", "zap", "compass", "gem"],
+    "prompt": "Short clear puzzle prompt in English",
+    "options": ["Short option 1", "Short option 2", "Short option 3", "Short option 4"],
+    "correctIndex": 0,
+    "correctOrder": [0, 1, 2, 3],
+    "explanation": "Concise 1-2 sentence explanation in English"
+  },
+  "flashQuiz": {
+    "swipeCards": [
+      { "statement": "Short English statement 1", "isTrue": true, "feedback": "Concise English feedback" },
+      { "statement": "Short tricky English statement 2", "isTrue": false, "feedback": "Concise English feedback" },
+      { "statement": "Short English statement 3", "isTrue": true, "feedback": "Concise English feedback" }
+    ],
+    "question": "Fallback English question",
+    "options": ["A", "B", "C", "D"],
+    "correctIndex": 0,
+    "explanation": "English explanation"
+  },
+  "climax": {
+    "storyTitle": "Short English story title",
+    "wikiSearchTerm": "Exact English Wikipedia title",
+    "imageCaption": "City, year",
+    "storyText": "Short 2-3 sentence true story in English ending right before the target word...",
+    "mysteryClue": "Clear English clue (X letters)",
+    "targetWord": "TARGETWORD",
+    "extraLetters": ["X", "Y", "Z"],
+    "storyResolution": "Memorable 1-2 sentence resolution in English"
+  }
+}`
+      : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, concise, visuelle et cohérente autour du thème : "${chosenTheme}".
+
+RÈGLES STRICTES DE LANGUE ET DE GRAMMAIRE :
+1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix d'expression, le mot rare, le puzzle, les cartes réflexe, l'anecdote, le mot Scrabble et toutes les explications) DOIT ÊTRE 100 % EN FRANÇAIS. Ne mets jamais d'anglais dans les questions ou choix !
+2. Étape 1 (Expression française) :
+   - "expression" : forme canonique de l'expression (ex: "Tourner autour du pot").
+   - "dialogueTarget" : forme EXACTE conjuguée et accordée qui s'insère dans la phrase de speakerB (ex: "tourne autour du pot" ou "tourner autour du pot").
+   - "distractorExpressions" : 2 fausses expressions françaises plausibles DÉJÀ CONJUGUÉES ET ACCORDÉES À LA MÊME PERSONNE, AU MÊME TEMPS ET À LA MÊME CASSE que "dialogueTarget", pour qu'aucune option n'ait de faute de grammaire ou d'élision entre "beforeBlank" et "afterBlank".
+   - Vérifie mentalement que beforeBlank + chaque option + afterBlank est 100 % grammaticalement correct (ex: pas de "Je ai..." après "Je " sans apostrophe !).
+   - Découpe proprement speakerB en "text", "beforeBlank" et "afterBlank" autour de "dialogueTarget".
+3. Étape 2 (Mot rare français) :
+   - Un mot français élégant et précis lié au thème, avec "nuanceQuestion" rapide à 3 choix.
+4. Étape 3 (Gym cérébrale) :
+   - ${preferOrderMechanic ? 'Utilise "order" ("mechanic": "order") : 4 étapes courtes à classer dans le bon ordre via "correctOrder" (ex: [2, 0, 3, 1]).' : 'Utilise "grid" ("mechanic": "grid") : intrus ou paradoxe visuel à 4 options très courtes avec "correctIndex".'}
+   - Fournis 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] dans "optionBadges".
+5. Étape 4 (Swipe Réflexe) :
+   - 3 affirmations courtes et piégeuses en français dans "swipeCards" ({ statement, isTrue, feedback }).
+6. Étape 5 (Anecdote & Scrabble) :
+   - "wikiSearchTerm" : titre précis d'article Wikipédia en français (ex: "Passage du Rubicon", "Blaise Pascal", "La Joconde").
+   - "storyText" : 2-3 phrases courtes s'arrêtant pile avant le mot manquant ("...").
+   - "targetWord" : mot français en MAJUSCULES sans accents (5 à 11 lettres, A-Z uniquement).
    - "extraLetters" : 3 lettres pièges en majuscules.
 7. Ne jamais réutiliser ces mots : [${recentExclusions}].
 
 Format JSON obligatoire :
 {
   "theme": "${chosenTheme}",
-  "tagline": "Accroche courte et poétique (max 10 mots)",
+  "tagline": "Accroche courte en français (max 10 mots)",
   "expression": {
-    "expression": "Forme dictionnaire (${isEnglishExpression ? 'en anglais' : 'en français'})",
+    "expression": "Forme dictionnaire en français",
     "dialogueTarget": "Forme exacte conjuguée qui complète beforeBlank + ... + afterBlank",
-    "language": "${isEnglishExpression ? 'en' : 'fr'}",
+    "language": "fr",
     "pronunciation": "/phonétique/",
     "meaningFR": "Définition courte en français (1 phrase)",
-    "meaningEN": "Short English definition",
-    "equivalentFR": "Équivalent en français",
-    "equivalentEN": "Equivalent in English",
+    "equivalentEN": "Short English equivalent",
     "categoryLabel": "Label court",
     "distractorExpressions": ["Fausse expression déjà conjuguée 1", "Fausse expression déjà conjuguée 2"],
     "howToUse": {
       "context": "Quand la placer (1 phrase courte)",
       "dialogue": {
-        "speakerA": { "name": "Prénom A", "text": "Réplique A courte" },
+        "speakerA": { "name": "Prénom A", "text": "Réplique A courte en français" },
         "speakerB": {
           "name": "Prénom B",
-          "text": "Réplique B complète incluant dialogueTarget",
+          "text": "Réplique B complète en français incluant dialogueTarget",
           "beforeBlank": "Début de réplique B avant le trou ",
           "afterBlank": " fin de réplique B"
         }
@@ -199,10 +319,10 @@ Format JSON obligatoire :
   "rareWord": {
     "word": "Mot rare en français",
     "phonetic": "/phonétique/",
-    "grammaticalType": "nom masculin | nom féminin | adjectif",
+    "grammaticalType": "nom masculin | nom féminin | adjectif | verbe",
     "definition": "Définition percutante en 1 phrase",
     "etymology": "Origine courte (1 phrase)",
-    "usageExample": "Exemple moderne et élégant",
+    "usageExample": "Exemple moderne et élégant en français",
     "whyItsCool": "Pourquoi ce mot fait mouche (1 phrase)",
     "nuanceQuestion": {
       "prompt": "Mini-devinette d'intuition sur le mot ?",
@@ -215,11 +335,11 @@ Format JSON obligatoire :
     "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
     "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
     "optionBadges": ["target", "zap", "compass", "gem"],
-    "prompt": "Consigne courte et claire (1-2 phrases)",
+    "prompt": "Consigne courte et claire en français",
     "options": ["Option courte 1", "Option courte 2", "Option courte 3", "Option courte 4"],
     "correctIndex": 0,
     "correctOrder": [0, 1, 2, 3],
-    "explanation": "Explication concise (1-2 phrases)"
+    "explanation": "Explication concise en français (1-2 phrases)"
   },
   "flashQuiz": {
     "swipeCards": [
@@ -234,13 +354,13 @@ Format JSON obligatoire :
   },
   "climax": {
     "storyTitle": "Titre court de l'anecdote",
-    "wikiSearchTerm": "Nom Wikipédia précis du sujet",
+    "wikiSearchTerm": "Titre précis sur Wikipédia FR",
     "imageCaption": "Lieu, année",
-    "storyText": "Récit court (2-3 phrases max) s'arrêtant pile avant le mot à trouver...",
-    "mysteryClue": "Indice clair (X lettres)",
+    "storyText": "Récit court (2-3 phrases max) en français s'arrêtant pile avant le mot à trouver...",
+    "mysteryClue": "Indice clair en français (X lettres)",
     "targetWord": "MOTCIBLE",
     "extraLetters": ["X", "Y", "Z"],
-    "storyResolution": "Chute mémorable en 1 à 2 phrases."
+    "storyResolution": "Chute mémorable en 1 à 2 phrases en français."
   }
 }`;
 
@@ -260,10 +380,13 @@ Format JSON obligatoire :
           { role: 'system', content: systemPrompt },
           {
             role: 'user',
-            content: `Génère la Capsule 5amem du jour (${dateStr}) autour du thème : "${chosenTheme}".`,
+            content:
+              language === 'en'
+                ? `Generate today's 100% English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}".`
+                : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}".`,
           },
         ],
-        temperature: 0.88,
+        temperature: 0.85,
         response_format: { type: 'json_object' },
       }),
       cache: 'no-store',
@@ -295,15 +418,20 @@ Format JSON obligatoire :
             .replace(/[^A-Z]/g, '');
 
           if (cleanTarget.length >= 4 && cleanTarget.length <= 13) {
-            const wikiTerm = parsed.climax.wikiSearchTerm || parsed.climax.storyTitle;
-            const wikiMeta = await fetchWikipediaMeta(wikiTerm);
-
-            const capsule: DailyCapsule = {
-              id: `capsule-${dateStr}`,
-              date: dateStr.replace(/-bonus$/, ''),
+            const rawCapsule: DailyCapsule = {
+              id: `capsule-${dateStr}-${language}`,
+              date: baseDate,
+              language,
               theme: parsed.theme || chosenTheme,
-              tagline: parsed.tagline || '4 minutes pour affûter votre esprit.',
-              expression: parsed.expression,
+              tagline:
+                parsed.tagline ||
+                (language === 'en'
+                  ? '4 minutes to sharpen your mind.'
+                  : '4 minutes pour affûter votre esprit.'),
+              expression: {
+                ...parsed.expression,
+                language,
+              },
               rareWord: parsed.rareWord,
               brainGym: parsed.brainGym,
               flashQuiz: parsed.flashQuiz,
@@ -313,12 +441,10 @@ Format JSON obligatoire :
                 extraLetters: Array.isArray(parsed.climax.extraLetters)
                   ? parsed.climax.extraLetters.slice(0, 3).map((l: string) => l.toUpperCase().charAt(0))
                   : ['X', 'K', 'Z'],
-                imageUrl: wikiMeta?.imageUrl || '/images/5amem/anecdote-fallback.jpg',
-                imageCaption: parsed.climax.imageCaption || wikiMeta?.caption,
-                storyUrl: wikiMeta?.articleUrl || buildWikipediaSearchUrl(wikiTerm),
               },
             };
 
+            const capsule = await enrichWithWiki(rawCapsule);
             return {
               success: true,
               capsule,
@@ -332,18 +458,7 @@ Format JSON obligatoire :
     console.error('[generateDailyCapsuleAction] Erreur Groq, utilisation du fallback local:', err);
   }
 
-  const fallback = getFallbackCapsuleForDate(dateStr);
-  const wikiMeta = await fetchWikipediaMeta(fallback.climax.wikiSearchTerm);
-  if (wikiMeta) {
-    fallback.climax = {
-      ...fallback.climax,
-      imageUrl: wikiMeta.imageUrl || fallback.climax.imageUrl,
-      imageCaption: fallback.climax.imageCaption || wikiMeta.caption,
-      storyUrl: wikiMeta.articleUrl || fallback.climax.storyUrl || buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle),
-    };
-  } else if (!fallback.climax.storyUrl) {
-    fallback.climax.storyUrl = buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle);
-  }
+  const fallback = await enrichWithWiki(getFallbackCapsuleForDate(dateStr, language));
   return {
     success: true,
     capsule: fallback,

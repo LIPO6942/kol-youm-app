@@ -7,10 +7,13 @@ import { Lightbulb, RotateCcw, CheckCircle2, HelpCircle, Eye } from 'lucide-reac
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
+import type { ExpressionLanguage } from '@/lib/5amem/capsule-types';
+
 interface ScrabbleBoardProps {
   targetWord: string;
   extraLetters: string[];
   mysteryClue: string;
+  language?: ExpressionLanguage;
   onSuccess: () => void;
 }
 
@@ -30,8 +33,10 @@ export default function ScrabbleBoard({
   targetWord,
   extraLetters,
   mysteryClue,
+  language = 'fr',
   onSuccess,
 }: ScrabbleBoardProps) {
+  const isEn = language === 'en';
   const cleanTarget = useMemo(() => {
     return targetWord
       .normalize('NFD')
@@ -170,7 +175,9 @@ export default function ScrabbleBoard({
       <div className="rounded-xl px-3 py-2 bg-blue-500/[0.07] dark:bg-blue-500/10 border border-blue-500/20 flex items-center gap-2.5 backdrop-blur-md">
         <Lightbulb className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
         <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug">
-          <span className="font-bold text-blue-700 dark:text-blue-300">{cleanTarget.length} lettres : </span>
+          <span className="font-bold text-blue-700 dark:text-blue-300">
+            {cleanTarget.length} {isEn ? 'letters:' : 'lettres :'}{' '}
+          </span>
           {mysteryClue}
         </p>
       </div>
@@ -218,7 +225,7 @@ export default function ScrabbleBoard({
       {/* Rack des tuiles en verre porcelaine */}
       <div className="p-3 rounded-2xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/10 backdrop-blur-xl shadow-sm">
         <p className="text-[10px] uppercase font-bold tracking-widest text-slate-500 dark:text-slate-400 text-center mb-2">
-          Tuiles disponibles ({availableTiles.length})
+          {isEn ? `Available tiles (${availableTiles.length})` : `Tuiles disponibles (${availableTiles.length})`}
         </p>
         <div className="flex flex-wrap justify-center gap-1.5 min-h-[52px] items-center">
           <AnimatePresence>
@@ -245,13 +252,13 @@ export default function ScrabbleBoard({
 
           {availableTiles.length === 0 && !isSolved && (
             <p className="text-xs text-slate-500 dark:text-slate-400 italic">
-              Toutes les tuiles ont été placées
+              {isEn ? 'All tiles placed' : 'Toutes les tuiles ont été placées'}
             </p>
           )}
           {isSolved && (
             <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-xs py-2">
               <CheckCircle2 className="h-4 w-4" />
-              <span>Mot reconstitué</span>
+              <span>{isEn ? 'Word solved' : 'Mot reconstitué'}</span>
             </div>
           )}
         </div>
@@ -268,7 +275,7 @@ export default function ScrabbleBoard({
             className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white gap-1.5 h-8"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Réinitialiser</span>
+            <span>{isEn ? 'Reset' : 'Réinitialiser'}</span>
           </Button>
 
           <div className="flex items-center gap-2">
@@ -280,7 +287,7 @@ export default function ScrabbleBoard({
               className="text-xs rounded-xl bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10 gap-1.5 h-8 backdrop-blur-md"
             >
               <HelpCircle className="h-3.5 w-3.5" />
-              <span>Indice</span>
+              <span>{isEn ? 'Hint' : 'Indice'}</span>
             </Button>
 
             <Button
