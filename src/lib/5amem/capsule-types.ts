@@ -83,6 +83,8 @@ export interface DailyFlashQuiz {
 
 export interface DailyScrabbleClimax {
   storyTitle: string;
+  /** Mise en contexte (époque, lieu, enjeu et lien avec le thème du jour) */
+  storyContext?: string;
   /** Terme Wikipédia pour récupérer une vraie vignette d'archive compacte */
   wikiSearchTerm?: string;
   /** URL image dynamique (Wikipédia ou fallback local) */

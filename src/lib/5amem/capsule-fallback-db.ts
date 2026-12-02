@@ -89,6 +89,8 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
     },
     climax: {
       storyTitle: 'Le Voleur de la Joconde',
+      storyContext:
+        'Contexte : Dans l’Italie d’avant-guerre en 1913, le plus grand vol d’art du siècle met à l’épreuve la perspicacité d’un simple marchand face à un escroc.',
       wikiSearchTerm: 'La Joconde',
       imageUrl: '/images/5amem/anecdote-fallback.jpg',
       imageCaption: 'Florence, décembre 1913',
@@ -184,6 +186,8 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
     },
     climax: {
       storyTitle: 'La Réponse de César au Rubicon',
+      storyContext:
+        'Contexte : En pleine crise politique romaine en 49 av. J.-C., César doit choisir entre reculer ou assumer une décision nette et sans retour.',
       wikiSearchTerm: 'Passage du Rubicon',
       imageUrl: '/images/5amem/anecdote-fallback.jpg',
       imageCaption: 'Italie, janvier 49 av. J.-C.',
@@ -282,6 +286,8 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
     },
     climax: {
       storyTitle: 'Fleming’s Messy Lab Bench',
+      storyContext:
+        'Context: In post-WWI London (1928), before modern antibiotics existed, one careless lab accident met the sharpest scientific curiosity—serendipity in action.',
       wikiSearchTerm: 'Alexander Fleming',
       imageUrl: '/images/5amem/anecdote-fallback.jpg',
       imageCaption: 'London, September 1928',
@@ -378,6 +384,8 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
     },
     climax: {
       storyTitle: 'Breaking Enigma at Bletchley Park',
+      storyContext:
+        'Context: At the outbreak of WWII in 1939, Allied intelligence faced an unbreakable code—until lateral thinking turned the tables.',
       wikiSearchTerm: 'Alan Turing',
       imageUrl: '/images/5amem/anecdote-fallback.jpg',
       imageCaption: 'Bletchley Park, 1940',

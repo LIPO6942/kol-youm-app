@@ -1,6 +1,11 @@
 'use server';
 
-import type { DailyCapsule, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type {
+  DailyCapsule,
+  DailyBrainGym,
+  DailyRareWord,
+  ExpressionLanguage,
+} from '@/lib/5amem/capsule-types';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
 
 const CAPSULE_THEMES_FR = [
@@ -33,6 +38,8 @@ const CAPSULE_THEMES_EN = [
   'Scientific Intuition and Eureka Moments',
 ];
 
+const DEFAULT_BADGES = ['search', 'zap', 'compass', 'gem'];
+
 function cleanAndParseJson(rawText: string) {
   try {
     return JSON.parse(rawText);
@@ -49,6 +56,145 @@ function cleanAndParseJson(rawText: string) {
     }
     return JSON.parse(cleaned);
   }
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** Nettoie toute fuite d'index technique (0), (1), (2), (3) dans les textes affichés */
+function sanitizeExplanationText(text?: string): string {
+  if (!text) return '';
+  return String(text)
+    .replace(/\s*\(\s*[0-3]\s*\)/g, '')
+    .replace(/\s*\[\s*[0-3]\s*\]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function normalizeNuanceQuestion(raw: any): DailyRareWord['nuanceQuestion'] | undefined {
+  if (!raw || !raw.prompt) return undefined;
+
+  if (raw.correctChoice && Array.isArray(raw.wrongChoices) && raw.wrongChoices.length >= 1) {
+    const pool = [
+      { text: String(raw.correctChoice), isCorrect: true },
+      ...raw.wrongChoices.slice(0, 2).map((c: any) => ({ text: String(c), isCorrect: false })),
+    ];
+    const shuffled = shuffleArray(pool);
+    return {
+      prompt: String(raw.prompt),
+      choices: shuffled.map((x) => x.text),
+      correctIndex: Math.max(0, shuffled.findIndex((x) => x.isCorrect)),
+    };
+  }
+
+  if (Array.isArray(raw.choices) && raw.choices.length >= 2) {
+    const idx = Number(raw.correctIndex);
+    return {
+      prompt: String(raw.prompt),
+      choices: raw.choices.map((c: any) => String(c)),
+      correctIndex: Number.isInteger(idx) && idx >= 0 && idx < raw.choices.length ? idx : 0,
+    };
+  }
+
+  return undefined;
+}
+
+/**
+ * Construit le BrainGym de façon 100 % déterministe côté serveur :
+ * l'IA fournit les étapes dans l'ordre (orderedSteps) ou la bonne réponse exacte (correctOption),
+ * et le serveur effectue le mélange et calcule correctOrder / correctIndex mathématiquement.
+ */
+function normalizeBrainGym(raw: any): DailyBrainGym | null {
+  if (!raw || !raw.prompt) return null;
+
+  const badges: string[] = Array.isArray(raw.optionBadges)
+    ? raw.optionBadges.map((b: any) => String(b))
+    : DEFAULT_BADGES;
+
+  // Cas 1 : Séquence logique "orderedSteps" (ordre 1 -> 4 garanti)
+  if (Array.isArray(raw.orderedSteps) && raw.orderedSteps.length >= 3) {
+    const steps = raw.orderedSteps.slice(0, 4).map((s: any) => String(s));
+    const items = steps.map((text: string, rank: number) => ({
+      text,
+      badge: badges[rank] || DEFAULT_BADGES[rank % DEFAULT_BADGES.length],
+      rank,
+    }));
+
+    let shuffled = shuffleArray(items);
+    if (shuffled.every((x, i) => x.rank === i) && shuffled.length > 1) {
+      shuffled = [...shuffled.slice(1), shuffled[0]];
+    }
+
+    const correctOrder = items.map((_, rank) => shuffled.findIndex((x) => x.rank === rank));
+
+    return {
+      title: String(raw.title || 'Séquence Logique'),
+      challengeType: 'order',
+      mechanic: 'order',
+      optionBadges: shuffled.map((x) => x.badge),
+      prompt: String(raw.prompt),
+      options: shuffled.map((x) => x.text),
+      correctIndex: 0,
+      correctOrder,
+      explanation: sanitizeExplanationText(raw.explanation),
+    };
+  }
+
+  // Cas 2 : Grille visuelle "correctOption" + "wrongOptions"
+  if (raw.correctOption && Array.isArray(raw.wrongOptions) && raw.wrongOptions.length >= 2) {
+    const items = [
+      {
+        text: String(raw.correctOption),
+        badge: badges[0] || DEFAULT_BADGES[0],
+        isCorrect: true,
+      },
+      ...raw.wrongOptions.slice(0, 3).map((w: any, i: number) => ({
+        text: String(w),
+        badge: badges[i + 1] || DEFAULT_BADGES[(i + 1) % DEFAULT_BADGES.length],
+        isCorrect: false,
+      })),
+    ];
+
+    const shuffled = shuffleArray(items);
+    const correctIndex = Math.max(0, shuffled.findIndex((x) => x.isCorrect));
+
+    return {
+      title: String(raw.title || 'Défi Visuel'),
+      challengeType: raw.challengeType === 'paradoxe' || raw.challengeType === 'deduction' ? raw.challengeType : 'intrus',
+      mechanic: 'grid',
+      optionBadges: shuffled.map((x) => x.badge),
+      prompt: String(raw.prompt),
+      options: shuffled.map((x) => x.text),
+      correctIndex,
+      explanation: sanitizeExplanationText(raw.explanation),
+    };
+  }
+
+  // Cas 3 : Repli sécurisé si format classique options
+  if (Array.isArray(raw.options) && raw.options.length >= 3) {
+    const options = raw.options.slice(0, 4).map((o: any) => String(o));
+    const idx = Number(raw.correctIndex);
+    const validIndex = Number.isInteger(idx) && idx >= 0 && idx < options.length ? idx : 0;
+
+    return {
+      title: String(raw.title || 'Défi Visuel'),
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      optionBadges: badges.slice(0, options.length),
+      prompt: String(raw.prompt),
+      options,
+      correctIndex: validIndex,
+      explanation: sanitizeExplanationText(raw.explanation),
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -160,36 +306,38 @@ export async function generateDailyCapsuleAction(
 
   const themePool = language === 'en' ? CAPSULE_THEMES_EN : CAPSULE_THEMES_FR;
   const chosenTheme = themePool[Math.floor(Math.random() * themePool.length)];
-  const preferOrderMechanic = Math.random() < 0.4;
+  const preferOrderMechanic = Math.random() < 0.45;
   const recentExclusions = excludeWords.slice(-50).join(', ');
 
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design an ultra-cohesive, concise, visual 5-step English Capsule around the theme: "${chosenTheme}".
+Design an ultra-cohesive, factual, visual 5-step English Capsule around the theme: "${chosenTheme}".
 
-CRITICAL LANGUAGE & GRAMMAR RULES:
-1. STRICTLY MONOLINGUAL ENGLISH: Every single prompt, dialogue line, choice, rare word, puzzle, swipe card, anecdote, Scrabble word, and explanation MUST BE 100% IN NATURAL IDIOMATIC ENGLISH. Never mix French and English inside any question or dialogue! (Only put a short French translation inside "meaningFR" and "equivalentFR" for optional post-solve reference.)
+CRITICAL LANGUAGE, LOGIC & GRAMMAR RULES:
+1. STRICTLY MONOLINGUAL ENGLISH: Every prompt, dialogue, option, rare word, puzzle, swipe card, story, Scrabble word, and explanation MUST BE 100% NATURAL ENGLISH. Never mix French and English inside questions or options! (Only fill "meaningFR" and "equivalentFR" in French for optional post-solve reference.)
 2. Step 1 (Expression):
    - "expression": canonical idiom (e.g. "To turn the tables", "A blessing in disguise").
-   - "dialogueTarget": exact inflected/conjugated phrase that fits inside speakerB's sentence (e.g. "turned the tables", "a blessing in disguise").
-   - "distractorExpressions": 2 plausible wrong English idioms ALREADY conjugated in the EXACT same tense, person, article form, and capitalization as "dialogueTarget" so ALL 3 choices fit seamlessly between "beforeBlank" and "afterBlank" without grammatical giveaways.
+   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's sentence.
+   - "distractorExpressions": 2 wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget" so all 3 choices fit seamlessly between "beforeBlank" and "afterBlank".
    - Split speakerB cleanly into "text", "beforeBlank", and "afterBlank" around "dialogueTarget".
 3. Step 2 (Rare English Word):
-   - An elegant, uncommon English word connected to the theme, with a fast 3-choice "nuanceQuestion".
-4. Step 3 (Brain Gym):
-   - ${preferOrderMechanic ? 'Use "order" mechanic ("mechanic": "order"): 4 short English steps to arrange in order via "correctOrder" (e.g. [2, 0, 3, 1]).' : 'Use "grid" mechanic ("mechanic": "grid"): a crisp visual odd-one-out or paradox in English with 4 short options and "correctIndex".'}
+   - Uncommon, accurate English word connected to the theme.
+   - In "nuanceQuestion", provide "correctChoice" (1 accurate choice) and "wrongChoices" (2 clearly distinct wrong choices). The server will shuffle them.
+4. Step 3 (Brain Gym - ZERO INDEX CALCULATION):
+   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as an array of 4 short English steps ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 (first) to step 4 (last). NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single true/odd-one-out answer text) and "wrongOptions" (3 clear distractors). Make sure the facts are 100% historically/scientifically true and unambiguous. NEVER cite array indices like (0), (1) in the explanation!'}
    - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
 5. Step 4 (Swipe Reflex):
-   - 3 short tricky English true/false cards in "swipeCards" ({ statement, isTrue, feedback }).
-6. Step 5 (Historical/True Anecdote & Scrabble):
-   - "wikiSearchTerm": exact English Wikipedia page title (e.g. "Alexander Fleming", "Alan Turing", "Rosetta Stone").
-   - "storyText": 2-3 vivid short sentences ending right before the missing word ("...").
-   - "targetWord": UPPERCASE English word (5 to 11 letters, A-Z only, NO spaces/hyphens) unlocking the ending.
+   - 3 short factual English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
+6. Step 5 (Contextualized Story & Scrabble):
+   - NEVER drop an anecdote out of nowhere! Provide "storyContext" (1 clear framing sentence setting the historical/scientific era, place, stakes, AND explicit bridge to "${chosenTheme}").
+   - "wikiSearchTerm": exact English Wikipedia page title.
+   - "storyText": 2-3 vivid sentences continuing naturally from "storyContext" and stopping cleanly on the missing target word ("...").
+   - "targetWord": UPPERCASE English word (5 to 11 letters, A-Z only) unlocking the ending.
    - "extraLetters": 3 uppercase decoy letters.
 7. Never reuse these already-learned words: [${recentExclusions}].
 
-Return strict JSON matching this exact schema:
+Return strict JSON matching this schema:
 {
   "theme": "${chosenTheme}",
   "tagline": "Punchy English tagline (max 10 words)",
@@ -201,17 +349,17 @@ Return strict JSON matching this exact schema:
     "meaningFR": "Courte traduction en français",
     "meaningEN": "Clear 1-sentence English definition",
     "equivalentFR": "Équivalent français court",
-    "categoryLabel": "Short label (e.g. Strategy & Edge)",
+    "categoryLabel": "Short label",
     "distractorExpressions": ["Conjugated wrong idiom 1", "Conjugated wrong idiom 2"],
     "howToUse": {
-      "context": "When to use it in one short English sentence",
+      "context": "When to use it in 1 short sentence",
       "dialogue": {
         "speakerA": { "name": "Name A", "text": "Short English line A" },
         "speakerB": {
           "name": "Name B",
           "text": "Full English reply containing dialogueTarget",
-          "beforeBlank": "Start of English reply before blank ",
-          "afterBlank": " end of English reply"
+          "beforeBlank": "Start of reply before blank ",
+          "afterBlank": " end of reply"
         }
       },
       "tip": "Short 1-sentence origin note in English"
@@ -227,20 +375,18 @@ Return strict JSON matching this exact schema:
     "whyItsCool": "Why this word stands out in English",
     "nuanceQuestion": {
       "prompt": "Quick English intuition check?",
-      "choices": ["Short English choice 1", "Short English choice 2", "Short English choice 3"],
-      "correctIndex": 1
+      "correctChoice": "The single accurate nuance",
+      "wrongChoices": ["Wrong nuance 1", "Wrong nuance 2"]
     }
   },
   "brainGym": {
     "title": "Short puzzle title in English",
     "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
     "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
-    "optionBadges": ["target", "zap", "compass", "gem"],
+    "optionBadges": ["search", "compass", "zap", "award"],
     "prompt": "Short clear puzzle prompt in English",
-    "options": ["Short option 1", "Short option 2", "Short option 3", "Short option 4"],
-    "correctIndex": 0,
-    "correctOrder": [0, 1, 2, 3],
-    "explanation": "Concise 1-2 sentence explanation in English"
+    ${preferOrderMechanic ? '"orderedSteps": ["First logical step", "Second logical step", "Third logical step", "Fourth logical step"],' : '"correctOption": "Exact text of the right option",\n    "wrongOptions": ["Wrong option 1", "Wrong option 2", "Wrong option 3"],'}
+    "explanation": "Concise explanation in natural English WITHOUT any index numbers like (0) or (1)"
   },
   "flashQuiz": {
     "swipeCards": [
@@ -255,6 +401,7 @@ Return strict JSON matching this exact schema:
   },
   "climax": {
     "storyTitle": "Short English story title",
+    "storyContext": "1 framing sentence setting era, place, stakes, and link to today's theme",
     "wikiSearchTerm": "Exact English Wikipedia title",
     "imageCaption": "City, year",
     "storyText": "Short 2-3 sentence true story in English ending right before the target word...",
@@ -265,26 +412,27 @@ Return strict JSON matching this exact schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, concise, visuelle et cohérente autour du thème : "${chosenTheme}".
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".
 
-RÈGLES STRICTES DE LANGUE ET DE GRAMMAIRE :
-1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix d'expression, le mot rare, le puzzle, les cartes réflexe, l'anecdote, le mot Scrabble et toutes les explications) DOIT ÊTRE 100 % EN FRANÇAIS. Ne mets jamais d'anglais dans les questions ou choix !
+RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
+1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
 2. Étape 1 (Expression française) :
-   - "expression" : forme canonique de l'expression (ex: "Tourner autour du pot").
-   - "dialogueTarget" : forme EXACTE conjuguée et accordée qui s'insère dans la phrase de speakerB (ex: "tourne autour du pot" ou "tourner autour du pot").
-   - "distractorExpressions" : 2 fausses expressions françaises plausibles DÉJÀ CONJUGUÉES ET ACCORDÉES À LA MÊME PERSONNE, AU MÊME TEMPS ET À LA MÊME CASSE que "dialogueTarget", pour qu'aucune option n'ait de faute de grammaire ou d'élision entre "beforeBlank" et "afterBlank".
-   - Vérifie mentalement que beforeBlank + chaque option + afterBlank est 100 % grammaticalement correct (ex: pas de "Je ai..." après "Je " sans apostrophe !).
+   - "expression" : forme dictionnaire (ex: "Tourner autour du pot").
+   - "dialogueTarget" : forme EXACTE conjuguée/accordée qui complète speakerB.
+   - "distractorExpressions" : 2 fausses expressions DÉJÀ CONJUGUÉES à la même personne, au même temps et à la même casse que "dialogueTarget" pour qu'elles s'insèrent toutes sans faute de grammaire ni d'élision entre "beforeBlank" et "afterBlank".
    - Découpe proprement speakerB en "text", "beforeBlank" et "afterBlank" autour de "dialogueTarget".
 3. Étape 2 (Mot rare français) :
-   - Un mot français élégant et précis lié au thème, avec "nuanceQuestion" rapide à 3 choix.
-4. Étape 3 (Gym cérébrale) :
-   - ${preferOrderMechanic ? 'Utilise "order" ("mechanic": "order") : 4 étapes courtes à classer dans le bon ordre via "correctOrder" (ex: [2, 0, 3, 1]).' : 'Utilise "grid" ("mechanic": "grid") : intrus ou paradoxe visuel à 4 options très courtes avec "correctIndex".'}
+   - Un mot français élégant, précis et exact lié au thème.
+   - Dans "nuanceQuestion", fournis "correctChoice" (la bonne nuance) et "wrongChoices" (2 mauvaises nuances). Le serveur mélangera automatiquement.
+4. Étape 3 (Gym cérébrale — ZÉRO CALCUL D'INDEX) :
+   - ${preferOrderMechanic ? 'Utilise le mode "order" : fournis "orderedSteps" contenant les 4 étapes DÉJÀ CLASSÉES DANS LE VRAI ORDRE LOGIQUE ET CHRONOLOGIQUE, de la 1re à la 4e ! N’écris JAMAIS de numéros d’index techniques comme (0), (1), (2), (3) dans "explanation" !' : 'Utilise le mode "grid" : fournis "correctOption" (le texte exact de la seule bonne réponse) et "wrongOptions" (3 distracteurs clairement faux). Vérifie que tes faits sont 100 % exacts. N’écris JAMAIS d’index techniques comme (0), (1) dans "explanation" !'}
    - Fournis 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] dans "optionBadges".
 5. Étape 4 (Swipe Réflexe) :
-   - 3 affirmations courtes et piégeuses en français dans "swipeCards" ({ statement, isTrue, feedback }).
-6. Étape 5 (Anecdote & Scrabble) :
-   - "wikiSearchTerm" : titre précis d'article Wikipédia en français (ex: "Passage du Rubicon", "Blaise Pascal", "La Joconde").
-   - "storyText" : 2-3 phrases courtes s'arrêtant pile avant le mot manquant ("...").
+   - 3 affirmations factuelles courtes en français dans "swipeCards" ({ statement, isTrue, feedback }).
+6. Étape 5 (Anecdote contextualisée & Scrabble) :
+   - Ne parachute JAMAIS une histoire sans préambule ! Fournis "storyContext" (1 phrase claire qui situe l'époque, le lieu, les enjeux ET le lien direct avec le thème "${chosenTheme}").
+   - "wikiSearchTerm" : titre précis d'article Wikipédia en français.
+   - "storyText" : 2-3 phrases courtes dans la continuité fluide de "storyContext", s'arrêtant pile avant le mot manquant ("...").
    - "targetWord" : mot français en MAJUSCULES sans accents (5 à 11 lettres, A-Z uniquement).
    - "extraLetters" : 3 lettres pièges en majuscules.
 7. Ne jamais réutiliser ces mots : [${recentExclusions}].
@@ -326,20 +474,18 @@ Format JSON obligatoire :
     "whyItsCool": "Pourquoi ce mot fait mouche (1 phrase)",
     "nuanceQuestion": {
       "prompt": "Mini-devinette d'intuition sur le mot ?",
-      "choices": ["Choix court 1", "Choix court 2", "Choix court 3"],
-      "correctIndex": 1
+      "correctChoice": "La bonne nuance exacte",
+      "wrongChoices": ["Fausse nuance 1", "Fausse nuance 2"]
     }
   },
   "brainGym": {
     "title": "Titre court du défi",
     "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
     "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
-    "optionBadges": ["target", "zap", "compass", "gem"],
+    "optionBadges": ["search", "compass", "zap", "award"],
     "prompt": "Consigne courte et claire en français",
-    "options": ["Option courte 1", "Option courte 2", "Option courte 3", "Option courte 4"],
-    "correctIndex": 0,
-    "correctOrder": [0, 1, 2, 3],
-    "explanation": "Explication concise en français (1-2 phrases)"
+    ${preferOrderMechanic ? '"orderedSteps": ["1re étape logique", "2e étape logique", "3e étape logique", "4e étape logique"],' : '"correctOption": "Texte exact de la bonne réponse",\n    "wrongOptions": ["Mauvaise réponse 1", "Mauvaise réponse 2", "Mauvaise réponse 3"],'}
+    "explanation": "Explication fluide en français SANS aucun numéro d'index entre parenthèses comme (0) ou (1)"
   },
   "flashQuiz": {
     "swipeCards": [
@@ -354,6 +500,7 @@ Format JSON obligatoire :
   },
   "climax": {
     "storyTitle": "Titre court de l'anecdote",
+    "storyContext": "1 phrase situant l'époque, le lieu, l'enjeu et le lien avec le thème du jour",
     "wikiSearchTerm": "Titre précis sur Wikipédia FR",
     "imageCaption": "Lieu, année",
     "storyText": "Récit court (2-3 phrases max) en français s'arrêtant pile avant le mot à trouver...",
@@ -386,7 +533,7 @@ Format JSON obligatoire :
                 : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}".`,
           },
         ],
-        temperature: 0.85,
+        temperature: 0.82,
         response_format: { type: 'json_object' },
       }),
       cache: 'no-store',
@@ -404,11 +551,12 @@ Format JSON obligatoire :
       const rawText = data.choices?.[0]?.message?.content;
       if (rawText) {
         const parsed = cleanAndParseJson(rawText);
+        const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
 
         if (
           parsed?.expression?.expression &&
           parsed?.rareWord?.word &&
-          parsed?.brainGym?.options?.length >= 3 &&
+          normalizedBrainGym &&
           parsed?.climax?.targetWord
         ) {
           const cleanTarget = String(parsed.climax.targetWord)
@@ -432,8 +580,11 @@ Format JSON obligatoire :
                 ...parsed.expression,
                 language,
               },
-              rareWord: parsed.rareWord,
-              brainGym: parsed.brainGym,
+              rareWord: {
+                ...parsed.rareWord,
+                nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
+              },
+              brainGym: normalizedBrainGym,
               flashQuiz: parsed.flashQuiz,
               climax: {
                 ...parsed.climax,

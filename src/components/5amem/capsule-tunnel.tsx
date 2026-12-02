@@ -22,6 +22,7 @@ import {
   Lock,
   ExternalLink,
   BookOpen,
+  Compass,
 } from 'lucide-react';
 import type { DailyCapsule, CompletedCapsuleRecord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
 import ScrabbleBoard from './scrabble-board';
@@ -366,6 +367,14 @@ export default function CapsuleTunnel({
                 </div>
 
                 <div className="p-4 pt-2 space-y-3.5">
+                  {/* Cadre contextuel pour ne jamais parachuter le récit */}
+                  {capsule.climax.storyContext && (
+                    <div className="p-2.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 flex items-start gap-2 text-[11px] leading-snug text-slate-700 dark:text-slate-200 backdrop-blur-md">
+                      <Compass className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{capsule.climax.storyContext}</span>
+                    </div>
+                  )}
+
                   <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
                     <WordRevealText text={capsule.climax.storyText} wordDelayMs={34} />{' '}
                     {isScrabbleSolved ? (
