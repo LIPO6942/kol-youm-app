@@ -8,8 +8,8 @@ import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
 interface ScrabbleBoardProps {
-  targetWord: string; // Mot en majuscules (ex: "SERENDIPITE")
-  extraLetters: string[]; // 2 à 3 lettres supplémentaires
+  targetWord: string;
+  extraLetters: string[];
   mysteryClue: string;
   onSuccess: () => void;
 }
@@ -40,10 +40,8 @@ export default function ScrabbleBoard({
       .replace(/[^A-Z]/g, '');
   }, [targetWord]);
 
-  // Initialisation du rack de tuiles mélangées
   const initialRackTiles = useMemo(() => {
     const letters = [...cleanTarget.split(''), ...extraLetters];
-    // Mélange Fisher-Yates
     for (let i = letters.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [letters[i], letters[j]] = [letters[j], letters[i]];
@@ -61,10 +59,8 @@ export default function ScrabbleBoard({
     () => new Array(cleanTarget.length).fill(null)
   );
   const [isSolved, setIsSolved] = useState(false);
-  const [showClue, setShowClue] = useState(false);
   const [shakeError, setShakeError] = useState(false);
 
-  // Placer une tuile dans le premier slot vide
   const handleSelectTile = useCallback(
     (tile: TileItem) => {
       if (isSolved) return;
@@ -81,7 +77,6 @@ export default function ScrabbleBoard({
     [placedSlots, isSolved]
   );
 
-  // Retirer une tuile placée pour la remettre sur le rack
   const handleRemoveTile = useCallback(
     (index: number) => {
       if (isSolved) return;
@@ -98,7 +93,6 @@ export default function ScrabbleBoard({
     [placedSlots, isSolved]
   );
 
-  // Vérification automatique quand tous les slots sont remplis
   useEffect(() => {
     const isFull = placedSlots.every((s) => s !== null);
     if (!isFull) return;
@@ -110,7 +104,7 @@ export default function ScrabbleBoard({
         soundFX.playSuccess();
         setTimeout(() => {
           onSuccess();
-        }, 600);
+        }, 550);
       }
     } else {
       soundFX.playError();
@@ -119,19 +113,15 @@ export default function ScrabbleBoard({
     }
   }, [placedSlots, cleanTarget, isSolved, onSuccess]);
 
-  // Tout réinitialiser
   const handleReset = () => {
     if (isSolved) return;
     setPlacedSlots(new Array(cleanTarget.length).fill(null));
     setAvailableTiles(initialRackTiles);
   };
 
-  // Indice : placer automatiquement la prochaine lettre correcte
   const handleGiveClue = () => {
     if (isSolved) return;
-    setShowClue(true);
 
-    // Trouver le premier slot incorrect ou vide
     const targetLetters = cleanTarget.split('');
     let targetIndex = -1;
     for (let i = 0; i < targetLetters.length; i++) {
@@ -144,14 +134,12 @@ export default function ScrabbleBoard({
     if (targetIndex === -1) return;
 
     const neededLetter = targetLetters[targetIndex];
-    // Chercher la tuile disponible
     const matchingTile =
       availableTiles.find((t) => t.letter === neededLetter) ||
       placedSlots.find((s, idx) => idx > targetIndex && s?.letter === neededLetter);
 
     if (matchingTile) {
       soundFX.playTileClick();
-      // Si la tuile était déjà placée ailleurs, la libérer
       const nextSlots = placedSlots.map((s) => (s?.id === matchingTile.id ? null : s));
       nextSlots[targetIndex] = matchingTile;
       setPlacedSlots(nextSlots);
@@ -159,7 +147,6 @@ export default function ScrabbleBoard({
     }
   };
 
-  // Révéler la solution (zéro blocage)
   const handleRevealSolution = () => {
     if (isSolved) return;
     const targetLetters = cleanTarget.split('');
@@ -174,25 +161,25 @@ export default function ScrabbleBoard({
     soundFX.playSuccess();
     setTimeout(() => {
       onSuccess();
-    }, 700);
+    }, 650);
   };
 
   return (
-    <div className="space-y-3.5 w-full max-w-lg mx-auto">
-      {/* Indice compact */}
-      <div className="rounded-xl px-3 py-2 bg-amber-500/10 border border-amber-500/25 flex items-center gap-2.5">
-        <Lightbulb className="h-4 w-4 text-amber-400 shrink-0" />
-        <p className="text-[11px] text-amber-200/90 leading-snug">
-          <span className="font-bold text-amber-400">{cleanTarget.length} lettres : </span>
+    <div className="space-y-3 w-full max-w-lg mx-auto">
+      {/* Indice en verre dépoli bleu/indigo (jamais jaune sur fond blanc) */}
+      <div className="rounded-xl px-3 py-2 bg-blue-500/[0.07] dark:bg-blue-500/10 border border-blue-500/20 flex items-center gap-2.5 backdrop-blur-md">
+        <Lightbulb className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+        <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug">
+          <span className="font-bold text-blue-700 dark:text-blue-300">{cleanTarget.length} lettres : </span>
           {mysteryClue}
         </p>
       </div>
 
-      {/* Slots du mot cible (Feutrine sombre de plateau) */}
+      {/* Slots cibles (Plateau verre dépoli) */}
       <motion.div
         animate={shakeError ? { x: [-8, 8, -6, 6, -3, 3, 0] } : {}}
         transition={{ duration: 0.4 }}
-        className="flex flex-wrap justify-center gap-1.5 p-3 rounded-2xl bg-emerald-950/35 border border-emerald-500/25 backdrop-blur-md shadow-inner"
+        className="flex flex-wrap justify-center gap-1.5 p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/10 dark:border-white/10 backdrop-blur-md shadow-inner"
       >
         {placedSlots.map((slot, index) => (
           <button
@@ -201,34 +188,39 @@ export default function ScrabbleBoard({
             onClick={() => slot && handleRemoveTile(index)}
             disabled={isSolved || !slot}
             className={cn(
-              'relative w-10 h-13 sm:w-11 sm:h-14 rounded-xl font-headline font-black text-lg sm:text-xl transition-all duration-200 flex flex-col items-center justify-center select-none shadow-sm cursor-pointer',
+              'relative w-9 h-12 sm:w-10 sm:h-13 rounded-xl font-headline font-black text-base sm:text-lg transition-all duration-200 flex flex-col items-center justify-center select-none cursor-pointer',
               slot
                 ? isSolved
-                  ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-white border-2 border-emerald-300 shadow-emerald-500/30'
-                  : 'bg-gradient-to-b from-amber-100 to-amber-200 text-amber-950 border-2 border-amber-300 active:scale-95 shadow-md hover:brightness-105'
-                : 'border-2 border-dashed border-muted-foreground/30 bg-muted/20 text-transparent cursor-default'
+                  ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border border-emerald-300 shadow-md shadow-emerald-500/25'
+                  : 'bg-white/95 dark:bg-slate-800/95 text-slate-900 dark:text-slate-100 border border-slate-300/90 dark:border-slate-600 active:scale-95 shadow-sm hover:border-blue-400'
+                : 'border border-dashed border-slate-300 dark:border-white/20 bg-white/40 dark:bg-white/[0.03] text-transparent cursor-default'
             )}
           >
             {slot ? (
               <>
                 <span>{slot.letter}</span>
-                <span className="absolute bottom-1 right-1.5 text-[8px] font-bold text-amber-900/70">
+                <span
+                  className={cn(
+                    'absolute bottom-0.5 right-1 text-[8px] font-bold',
+                    isSolved ? 'text-white/80' : 'text-slate-400 dark:text-slate-400'
+                  )}
+                >
                   {slot.points}
                 </span>
               </>
             ) : (
-              <span className="text-xs text-muted-foreground/40 font-mono">_</span>
+              <span className="text-xs text-slate-400/50 font-mono">_</span>
             )}
           </button>
         ))}
       </motion.div>
 
-      {/* Présentoir des tuiles disponibles (Le Rack en bois moderne) */}
-      <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-b from-amber-950/40 via-amber-900/30 to-amber-950/50 border border-amber-800/40 shadow-lg">
-        <p className="text-[10px] uppercase font-bold tracking-widest text-amber-300/70 text-center mb-2.5">
-          Vos tuiles de lettres ({availableTiles.length} disponibles)
+      {/* Rack des tuiles en verre porcelaine */}
+      <div className="p-3 rounded-2xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/10 backdrop-blur-xl shadow-sm">
+        <p className="text-[10px] uppercase font-bold tracking-widest text-slate-500 dark:text-slate-400 text-center mb-2">
+          Tuiles disponibles ({availableTiles.length})
         </p>
-        <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2 min-h-[58px] items-center">
+        <div className="flex flex-wrap justify-center gap-1.5 min-h-[52px] items-center">
           <AnimatePresence>
             {availableTiles.map((tile) => (
               <motion.button
@@ -237,39 +229,46 @@ export default function ScrabbleBoard({
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.7, opacity: 0 }}
-                whileHover={{ scale: 1.08, y: -2 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.06, y: -2 }}
+                whileTap={{ scale: 0.94 }}
                 type="button"
                 onClick={() => handleSelectTile(tile)}
-                className="relative w-10 h-13 sm:w-11 sm:h-14 rounded-xl bg-gradient-to-b from-amber-50 to-amber-100 hover:from-white hover:to-amber-50 text-amber-950 border-2 border-amber-200 shadow-md font-headline font-black text-lg sm:text-xl flex flex-col items-center justify-center select-none cursor-pointer transition-colors active:scale-90"
+                className="relative w-9 h-12 sm:w-10 sm:h-13 rounded-xl bg-white/95 dark:bg-slate-800/95 hover:bg-white text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-600 shadow-sm hover:border-blue-400 font-headline font-black text-base sm:text-lg flex flex-col items-center justify-center select-none cursor-pointer transition-colors"
               >
                 <span>{tile.letter}</span>
-                <span className="absolute bottom-1 right-1.5 text-[8px] font-bold text-amber-900/70">
+                <span className="absolute bottom-0.5 right-1 text-[8px] font-bold text-slate-400">
                   {tile.points}
                 </span>
               </motion.button>
             ))}
           </AnimatePresence>
+
           {availableTiles.length === 0 && !isSolved && (
-            <p className="text-xs text-muted-foreground italic text-center py-2">
-              Toutes les tuiles sont posées ! Touchez une tuile ci-dessus pour la modifier.
+            <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+              Toutes les tuiles ont été placées
             </p>
+          )}
+          {isSolved && (
+            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-xs py-2">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Mot reconstitué</span>
+            </div>
           )}
         </div>
       </div>
 
-      {/* Barre d'actions d'aide (Effacer, Indice, Révéler) */}
+      {/* Actions */}
       {!isSolved && (
-        <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="flex items-center justify-between gap-2 pt-0.5">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={handleReset}
-            className="text-xs text-muted-foreground hover:text-foreground gap-1.5"
+            className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white gap-1.5 h-8"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Effacer tout</span>
+            <span>Réinitialiser</span>
           </Button>
 
           <div className="flex items-center gap-2">
@@ -278,9 +277,9 @@ export default function ScrabbleBoard({
               variant="outline"
               size="sm"
               onClick={handleGiveClue}
-              className="text-xs gap-1.5 border-amber-500/30 text-amber-400 hover:bg-amber-500/10"
+              className="text-xs rounded-xl bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10 gap-1.5 h-8 backdrop-blur-md"
             >
-              <Lightbulb className="h-3.5 w-3.5" />
+              <HelpCircle className="h-3.5 w-3.5" />
               <span>Indice</span>
             </Button>
 
@@ -289,25 +288,13 @@ export default function ScrabbleBoard({
               variant="ghost"
               size="sm"
               onClick={handleRevealSolution}
-              className="text-xs text-muted-foreground hover:text-foreground gap-1"
+              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white gap-1.5 h-8"
             >
               <Eye className="h-3.5 w-3.5" />
               <span>Solution</span>
             </Button>
           </div>
         </div>
-      )}
-
-      {/* Message de victoire immédiat */}
-      {isSolved && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-center flex items-center justify-center gap-2 text-emerald-300 font-bold text-sm shadow-md"
-        >
-          <CheckCircle2 className="h-5 w-5 text-emerald-400 animate-bounce" />
-          <span>Bravo ! Vous avez reconstitué le mot clé : « {cleanTarget} »</span>
-        </motion.div>
       )}
     </div>
   );

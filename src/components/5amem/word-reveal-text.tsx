@@ -76,7 +76,7 @@ export default function WordRevealText({
         </motion.span>
       ))}
       {!isDone && (
-        <span className="inline-block w-1.5 h-3.5 bg-amber-400/80 rounded-full align-middle animate-pulse ml-0.5" />
+        <span className="inline-block w-1.5 h-3.5 bg-primary/80 rounded-full align-middle animate-pulse ml-0.5" />
       )}
     </span>
   );

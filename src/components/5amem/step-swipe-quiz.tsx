@@ -5,7 +5,7 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-mo
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Check, X, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+import { Check, X, Sparkles, CheckCircle2, XCircle, Zap } from 'lucide-react';
 import type { DailyFlashQuiz, SwipeCardItem } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,6 @@ interface StepSwipeQuizProps {
 }
 
 export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizProps) {
-  // Construit les cartes à swiper (ou fallback automatique depuis question/options si ancienne structure)
   const cards: SwipeCardItem[] = useMemo(() => {
     if (flashQuiz.swipeCards && flashQuiz.swipeCards.length > 0) {
       return flashQuiz.swipeCards;
@@ -74,11 +73,11 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
   };
 
   return (
-    <div className="space-y-4">
-      {/* Header avec dots de progression des cartes */}
+    <div className="space-y-3.5">
       <div className="flex items-center justify-between gap-2">
-        <Badge className="bg-rose-500/15 text-rose-300 border-rose-500/30 text-[10px] uppercase font-bold">
-          ⚡ Réflexe • Glissez Vrai ou Piège
+        <Badge className="bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
+          <Zap className="h-3 w-3" />
+          <span>Réflexe • Glissez Vrai ou Piège</span>
         </Badge>
 
         <div className="flex items-center gap-1.5">
@@ -91,11 +90,11 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
                   'w-2.5 h-2.5 rounded-full transition-all',
                   res
                     ? res.isCorrect
-                      ? 'bg-emerald-400 scale-110'
-                      : 'bg-rose-400 scale-110'
+                      ? 'bg-emerald-500 scale-110'
+                      : 'bg-rose-500 scale-110'
                     : idx === currentIndex
-                    ? 'bg-amber-400 animate-pulse w-5'
-                    : 'bg-muted-foreground/30'
+                    ? 'bg-violet-600 dark:bg-violet-400 animate-pulse w-5'
+                    : 'bg-slate-300 dark:bg-white/20'
                 )}
               />
             );
@@ -104,12 +103,10 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
       </div>
 
       {!isFinished && activeCard ? (
-        <div className="space-y-4">
-          {/* Pile de cartes draggable */}
-          <div className="relative h-[225px] flex items-center justify-center">
-            {/* Carte suivante en arrière-plan (profondeur) */}
+        <div className="space-y-3.5">
+          <div className="relative h-[230px] flex items-center justify-center">
             {currentIndex + 1 < cards.length && (
-              <div className="absolute inset-x-3 top-3 bottom-0 rounded-3xl bg-muted/40 border border-border/50 scale-[0.94] opacity-60 pointer-events-none" />
+              <div className="absolute inset-x-3 top-3 bottom-0 rounded-3xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/10 backdrop-blur-md scale-[0.94] opacity-70 pointer-events-none" />
             )}
 
             <AnimatePresence mode="wait">
@@ -134,69 +131,80 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
               >
                 <Card
                   className={cn(
-                    'w-full h-full p-5 rounded-3xl border-2 shadow-2xl flex flex-col items-center justify-center text-center relative overflow-hidden select-none transition-colors',
+                    'w-full h-full rounded-3xl border shadow-[0_8px_32px_rgba(109,40,217,0.1)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] flex flex-col justify-between relative overflow-hidden select-none transition-colors backdrop-blur-2xl',
                     lastFeedback
                       ? lastFeedback.isCorrect
-                        ? 'border-emerald-400 bg-emerald-950/30'
-                        : 'border-rose-400 bg-rose-950/30'
-                      : 'border-rose-500/30 bg-gradient-to-br from-card via-card to-rose-950/20'
+                        ? 'border-emerald-500/60 bg-emerald-500/10 dark:bg-emerald-950/50'
+                        : 'border-rose-500/60 bg-rose-500/10 dark:bg-rose-950/50'
+                      : 'border-white/80 dark:border-white/15 bg-white/75 dark:bg-slate-900/65'
                   )}
                 >
+                  {/* Image compacte en tête de carte */}
+                  <div className="relative h-16 w-full overflow-hidden shrink-0">
+                    <img
+                      src="/images/5amem/step4-swipe.jpg"
+                      alt="Test réflexe"
+                      className="w-full h-full object-cover object-center opacity-85"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/25 to-transparent dark:from-slate-900/95 dark:via-slate-900/25" />
+                  </div>
+
                   {/* Tampons visuels au glissement */}
                   <motion.div
                     style={{ opacity: trueOpacity }}
-                    className="absolute top-4 left-4 px-3 py-1 rounded-xl border-2 border-emerald-400 text-emerald-300 font-black text-xs uppercase -rotate-12 pointer-events-none"
+                    className="absolute top-14 left-4 px-3 py-1 rounded-xl border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300 bg-white/80 dark:bg-slate-900/80 font-black text-xs uppercase -rotate-12 pointer-events-none z-10"
                   >
-                    ✓ VRAI
+                    VRAI
                   </motion.div>
                   <motion.div
                     style={{ opacity: falseOpacity }}
-                    className="absolute top-4 right-4 px-3 py-1 rounded-xl border-2 border-rose-400 text-rose-300 font-black text-xs uppercase rotate-12 pointer-events-none"
+                    className="absolute top-14 right-4 px-3 py-1 rounded-xl border-2 border-rose-500 text-rose-700 dark:text-rose-300 bg-white/80 dark:bg-slate-900/80 font-black text-xs uppercase rotate-12 pointer-events-none z-10"
                   >
-                    ✗ PIÈGE
+                    PIÈGE
                   </motion.div>
 
-                  {!lastFeedback ? (
-                    <div className="space-y-3">
-                      <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                        Affirmation {currentIndex + 1} / {cards.length}
-                      </span>
-                      <p className="text-sm sm:text-base font-semibold text-foreground leading-relaxed px-2">
-                        {activeCard.statement}
-                      </p>
-                      <span className="text-[10px] text-muted-foreground/70 block pt-1">
-                        ← Glissez à gauche (Piège) ou à droite (Vrai) →
-                      </span>
-                    </div>
-                  ) : (
-                    <motion.div
-                      initial={{ scale: 0.9, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      className="space-y-2 px-2"
-                    >
-                      {lastFeedback.isCorrect ? (
-                        <CheckCircle2 className="h-9 w-9 text-emerald-400 mx-auto" />
-                      ) : (
-                        <XCircle className="h-9 w-9 text-rose-400 mx-auto" />
-                      )}
-                      <p className="text-xs sm:text-sm font-bold text-foreground">
-                        {lastFeedback.text}
-                      </p>
-                    </motion.div>
-                  )}
+                  <div className="flex-1 px-5 pb-4 flex flex-col items-center justify-center text-center">
+                    {!lastFeedback ? (
+                      <div className="space-y-2.5">
+                        <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 dark:text-slate-400">
+                          Affirmation {currentIndex + 1} / {cards.length}
+                        </span>
+                        <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+                          {activeCard.statement}
+                        </p>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block pt-1">
+                          Glissez à gauche (Piège) ou à droite (Vrai)
+                        </span>
+                      </div>
+                    ) : (
+                      <motion.div
+                        initial={{ scale: 0.9, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="space-y-2"
+                      >
+                        {lastFeedback.isCorrect ? (
+                          <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                        ) : (
+                          <XCircle className="h-8 w-8 text-rose-600 dark:text-rose-400 mx-auto" />
+                        )}
+                        <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {lastFeedback.text}
+                        </p>
+                      </motion.div>
+                    )}
+                  </div>
                 </Card>
               </motion.div>
             </AnimatePresence>
           </div>
 
-          {/* Boutons rapides accessibles d'un tap */}
           <div className="grid grid-cols-2 gap-3 max-w-xs mx-auto">
             <Button
               type="button"
               variant="outline"
               disabled={!!lastFeedback}
               onClick={() => handleVote(false)}
-              className="h-11 rounded-2xl border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-bold text-xs gap-1.5"
+              className="h-11 rounded-2xl border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-xs gap-1.5 backdrop-blur-md"
             >
               <X className="h-4 w-4" />
               <span>Piège</span>
@@ -206,7 +214,7 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
               variant="outline"
               disabled={!!lastFeedback}
               onClick={() => handleVote(true)}
-              className="h-11 rounded-2xl border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold text-xs gap-1.5"
+              className="h-11 rounded-2xl border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-xs gap-1.5 backdrop-blur-md"
             >
               <Check className="h-4 w-4" />
               <span>Vrai</span>
@@ -214,22 +222,18 @@ export default function StepSwipeQuiz({ flashQuiz, onAllSwiped }: StepSwipeQuizP
           </div>
         </div>
       ) : (
-        /* Bilan rapide du round Swipe */
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-        >
-          <Card className="p-5 rounded-3xl border-emerald-500/35 bg-gradient-to-br from-card to-emerald-950/20 text-center space-y-2.5">
-            <Sparkles className="h-7 w-7 text-amber-400 mx-auto" />
-            <h3 className="text-lg font-headline font-black text-foreground">
-              Test Réflexe Terminé !
+        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
+          <Card className="p-5 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-emerald-500/35 text-center space-y-2 shadow-xl">
+            <Sparkles className="h-7 w-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
+            <h3 className="text-lg font-headline font-black text-slate-900 dark:text-slate-100">
+              Test Réflexe Terminé
             </h3>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Score :{' '}
-              <strong className="text-emerald-400">
+              <strong className="text-emerald-700 dark:text-emerald-300">
                 {results.filter((r) => r.isCorrect).length} / {cards.length}
               </strong>{' '}
-              bonnes réponses. Place au dénouement final !
+              bonnes réponses. Place au dénouement final.
             </p>
           </Card>
         </motion.div>

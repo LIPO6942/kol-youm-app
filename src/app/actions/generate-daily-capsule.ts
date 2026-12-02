@@ -37,10 +37,12 @@ function cleanAndParseJson(rawText: string) {
 }
 
 /**
- * Récupère une vraie vignette Wikipédia compacte et propre pour illustrer l'anecdote du jour.
+ * Récupère une vraie vignette Wikipédia compacte et le lien vers l'article complet pour approfondir l'anecdote du jour.
  * Retourne null en cas d'échec ou hors-ligne pour basculer sur l'illustration locale.
  */
-async function fetchWikipediaImage(searchTerm?: string): Promise<{ url: string; caption?: string } | null> {
+async function fetchWikipediaMeta(
+  searchTerm?: string
+): Promise<{ imageUrl?: string; caption?: string; articleUrl?: string } | null> {
   if (!searchTerm || !searchTerm.trim()) return null;
 
   const tryLang = async (lang: 'fr' | 'en', query: string) => {
@@ -57,10 +59,12 @@ async function fetchWikipediaImage(searchTerm?: string): Promise<{ url: string; 
       if (!res.ok) return null;
       const data = await res.json();
       const thumb = data?.thumbnail?.source || data?.originalimage?.source;
-      if (thumb && typeof thumb === 'string' && thumb.startsWith('https://')) {
+      const articleUrl = data?.content_urls?.desktop?.page || data?.content_urls?.mobile?.page;
+      if ((thumb && typeof thumb === 'string' && thumb.startsWith('https://')) || articleUrl) {
         return {
-          url: thumb,
+          imageUrl: thumb && typeof thumb === 'string' && thumb.startsWith('https://') ? thumb : undefined,
           caption: data?.title ? `${data.title} • Archive` : undefined,
+          articleUrl: typeof articleUrl === 'string' && articleUrl.startsWith('https://') ? articleUrl : undefined,
         };
       }
       return null;
@@ -98,6 +102,11 @@ async function fetchWikipediaImage(searchTerm?: string): Promise<{ url: string; 
   return null;
 }
 
+function buildWikipediaSearchUrl(term?: string): string | undefined {
+  if (!term || !term.trim()) return undefined;
+  return `https://fr.wikipedia.org/w/index.php?search=${encodeURIComponent(term.trim())}`;
+}
+
 export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
@@ -108,13 +117,16 @@ export async function generateDailyCapsuleAction(
   // Si pas de clé, enrichir quand même la capsule locale avec la vignette Wikipédia si possible
   if (!apiKey) {
     const fallback = getFallbackCapsuleForDate(dateStr);
-    const wikiImg = await fetchWikipediaImage(fallback.climax.wikiSearchTerm);
-    if (wikiImg) {
+    const wikiMeta = await fetchWikipediaMeta(fallback.climax.wikiSearchTerm);
+    if (wikiMeta) {
       fallback.climax = {
         ...fallback.climax,
-        imageUrl: wikiImg.url,
-        imageCaption: fallback.climax.imageCaption || wikiImg.caption,
+        imageUrl: wikiMeta.imageUrl || fallback.climax.imageUrl,
+        imageCaption: fallback.climax.imageCaption || wikiMeta.caption,
+        storyUrl: wikiMeta.articleUrl || fallback.climax.storyUrl || buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle),
       };
+    } else if (!fallback.climax.storyUrl) {
+      fallback.climax.storyUrl = buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle);
     }
     return {
       success: true,
@@ -141,7 +153,7 @@ RÈGLES DE QUALITÉ & GAMEPLAY :
    - Ajoute "nuanceQuestion" (1 mini-question rapide d'intuition à 3 choix très courts).
 4. Gym Cérébrale :
    - ${preferOrderMechanic ? 'Utilise le format "order" (mechanic: "order"): 4 étapes courtes à remettre dans le bon ordre logique, avec "correctOrder" (ex: [2, 0, 3, 1]).' : 'Utilise le format "grid" (mechanic: "grid"): un intrus ou paradoxe visuel à 4 options très courtes avec "correctIndex".'}
-   - Fournis exactement 4 émojis expressifs dans "optionBadges" (1 par option).
+   - Fournis exactement 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark"] dans "optionBadges" (1 par option).
 5. Flash Quiz (Swipe Vrai / Piège) :
    - Génère 3 micro-affirmations courtes et piégeuses dans "swipeCards" ({ statement, isTrue, feedback }) testant l'expression et le mot rare.
    - Remplis aussi question/options/correctIndex/explanation pour compatibilité.
@@ -198,7 +210,7 @@ Format JSON obligatoire :
     "title": "Titre court du défi",
     "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
     "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
-    "optionBadges": ["🎯", "⚡", "🧭", "💎"],
+    "optionBadges": ["target", "zap", "compass", "gem"],
     "prompt": "Consigne courte et claire (1-2 phrases)",
     "options": ["Option courte 1", "Option courte 2", "Option courte 3", "Option courte 4"],
     "correctIndex": 0,
@@ -279,7 +291,8 @@ Format JSON obligatoire :
             .replace(/[^A-Z]/g, '');
 
           if (cleanTarget.length >= 4 && cleanTarget.length <= 13) {
-            const wikiImg = await fetchWikipediaImage(parsed.climax.wikiSearchTerm || parsed.climax.storyTitle);
+            const wikiTerm = parsed.climax.wikiSearchTerm || parsed.climax.storyTitle;
+            const wikiMeta = await fetchWikipediaMeta(wikiTerm);
 
             const capsule: DailyCapsule = {
               id: `capsule-${dateStr}`,
@@ -296,8 +309,9 @@ Format JSON obligatoire :
                 extraLetters: Array.isArray(parsed.climax.extraLetters)
                   ? parsed.climax.extraLetters.slice(0, 3).map((l: string) => l.toUpperCase().charAt(0))
                   : ['X', 'K', 'Z'],
-                imageUrl: wikiImg?.url || '/images/5amem/anecdote-fallback.jpg',
-                imageCaption: parsed.climax.imageCaption || wikiImg?.caption,
+                imageUrl: wikiMeta?.imageUrl || '/images/5amem/anecdote-fallback.jpg',
+                imageCaption: parsed.climax.imageCaption || wikiMeta?.caption,
+                storyUrl: wikiMeta?.articleUrl || buildWikipediaSearchUrl(wikiTerm),
               },
             };
 
@@ -315,13 +329,16 @@ Format JSON obligatoire :
   }
 
   const fallback = getFallbackCapsuleForDate(dateStr);
-  const wikiImg = await fetchWikipediaImage(fallback.climax.wikiSearchTerm);
-  if (wikiImg) {
+  const wikiMeta = await fetchWikipediaMeta(fallback.climax.wikiSearchTerm);
+  if (wikiMeta) {
     fallback.climax = {
       ...fallback.climax,
-      imageUrl: wikiImg.url,
-      imageCaption: fallback.climax.imageCaption || wikiImg.caption,
+      imageUrl: wikiMeta.imageUrl || fallback.climax.imageUrl,
+      imageCaption: fallback.climax.imageCaption || wikiMeta.caption,
+      storyUrl: wikiMeta.articleUrl || fallback.climax.storyUrl || buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle),
     };
+  } else if (!fallback.climax.storyUrl) {
+    fallback.climax.storyUrl = buildWikipediaSearchUrl(fallback.climax.wikiSearchTerm || fallback.climax.storyTitle);
   }
   return {
     success: true,

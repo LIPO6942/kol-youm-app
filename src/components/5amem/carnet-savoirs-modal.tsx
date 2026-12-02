@@ -11,7 +11,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Search, BookOpen, Sparkles, Calendar, Quote, Trophy } from 'lucide-react';
+import { Search, BookOpen, ExternalLink } from 'lucide-react';
 import { getCompletedCapsules } from '@/lib/5amem/capsule-storage';
 
 interface CarnetSavoirsModalProps {
@@ -30,7 +30,6 @@ export default function CarnetSavoirsModal({
     return getCompletedCapsules();
   }, [isOpen]);
 
-  // Filtrage par recherche
   const filteredRecords = useMemo(() => {
     if (!searchQuery.trim()) return records;
     const q = searchQuery.toLowerCase().trim();
@@ -46,35 +45,34 @@ export default function CarnetSavoirsModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-4 sm:p-6 rounded-3xl">
+      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-4 sm:p-6 rounded-3xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-2xl border border-white/80 dark:border-white/15 shadow-2xl">
         <DialogHeader className="text-left space-y-1">
-          <DialogTitle className="text-xl font-headline font-black flex items-center gap-2">
-            <BookOpen className="h-5 w-5 text-primary" />
+          <DialogTitle className="text-xl font-headline font-black flex items-center gap-2 text-slate-900 dark:text-white">
+            <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             <span>Mon Carnet de Savoirs</span>
           </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
-            L'ensemble de vos acquis et pépites culturelles accumulés sur 5amem.
+          <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+            Vos acquis et pépites culturelles accumulés sur 5amem.
           </DialogDescription>
         </DialogHeader>
 
         {/* Barre de recherche */}
         <div className="relative mt-2">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Rechercher un mot, une expression, un thème..."
-            className="pl-9 h-9 text-xs rounded-xl"
+            className="pl-9 h-9 text-xs rounded-xl bg-white/70 dark:bg-white/5 border-slate-200 dark:border-white/10"
           />
         </div>
 
-        {/* Onglets : Mots Rares / Expressions / Historique */}
         <Tabs
           value={activeTab}
           onValueChange={(v) => setActiveTab(v as any)}
           className="flex-1 flex flex-col overflow-hidden mt-2"
         >
-          <TabsList className="grid grid-cols-3 w-full bg-muted/60 p-1 rounded-xl">
+          <TabsList className="grid grid-cols-3 w-full bg-slate-900/[0.05] dark:bg-white/[0.06] p-1 rounded-xl">
             <TabsTrigger value="words" className="text-xs py-1.5">
               Mots ({records.length})
             </TabsTrigger>
@@ -88,86 +86,104 @@ export default function CarnetSavoirsModal({
 
           <div className="flex-1 overflow-y-auto pr-1 mt-3 space-y-2.5 max-h-[50vh]">
             {filteredRecords.length === 0 ? (
-              <div className="text-center py-10 space-y-2 text-muted-foreground">
+              <div className="text-center py-10 space-y-2 text-slate-500 dark:text-slate-400">
                 <BookOpen className="h-8 w-8 mx-auto opacity-30" />
                 <p className="text-xs">
-                  {searchQuery ? 'Aucun résultat trouvé.' : 'Votre carnet est vide pour le moment. Validez vos capsules quotidiennes pour le remplir !'}
+                  {searchQuery
+                    ? 'Aucun résultat trouvé.'
+                    : 'Votre carnet est vide pour le moment. Validez vos capsules quotidiennes pour le remplir.'}
                 </p>
               </div>
             ) : (
               <>
-                {/* ── LISTE DES MOTS RARES ── */}
                 <TabsContent value="words" className="mt-0 space-y-2.5">
                   {filteredRecords.map((r) => (
                     <div
                       key={`word_${r.date}`}
-                      className="p-3.5 rounded-2xl bg-card/60 border border-border/70 hover:border-amber-500/40 transition-all space-y-1"
+                      className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-blue-500/40 transition-all space-y-1 backdrop-blur-md"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-headline font-black text-amber-400 text-sm">
+                        <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
                           {r.rareWord?.word}
                         </span>
-                        <span className="text-[10px] text-muted-foreground font-mono">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                           {r.date}
                         </span>
                       </div>
-                      <p className="text-xs text-foreground/90 leading-relaxed">
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
                         {r.rareWord?.definition}
                       </p>
-                      <span className="text-[10px] text-primary/80 font-medium block pt-0.5">
+                      <span className="text-[10px] text-indigo-600 dark:text-indigo-300 font-medium block pt-0.5">
                         Thème : {r.theme}
                       </span>
                     </div>
                   ))}
                 </TabsContent>
 
-                {/* ── LISTE DES EXPRESSIONS ── */}
                 <TabsContent value="expressions" className="mt-0 space-y-2.5">
                   {filteredRecords.map((r) => (
                     <div
                       key={`exp_${r.date}`}
-                      className="p-3.5 rounded-2xl bg-card/60 border border-border/70 hover:border-primary/40 transition-all space-y-1"
+                      className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-sky-500/40 transition-all space-y-1 backdrop-blur-md"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-foreground text-xs">
+                        <span className="font-bold text-slate-900 dark:text-white text-xs">
                           « {r.expression?.phrase} »
                         </span>
                         <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
                           {r.expression?.lang === 'en' ? 'Anglais' : 'Français'}
                         </Badge>
                       </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                         {r.expression?.meaning}
                       </p>
-                      <span className="text-[10px] text-muted-foreground font-mono block pt-0.5">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono block pt-0.5">
                         {r.date} • {r.theme}
                       </span>
                     </div>
                   ))}
                 </TabsContent>
 
-                {/* ── HISTORIQUE DES CAPSULES ── */}
                 <TabsContent value="history" className="mt-0 space-y-2.5">
                   {filteredRecords.map((r) => (
                     <div
                       key={`hist_${r.date}`}
-                      className="p-3.5 rounded-2xl bg-muted/40 border border-border/60 space-y-1.5"
+                      className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 space-y-1.5 backdrop-blur-md"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-primary">{r.theme}</span>
-                        <span className="text-[10px] font-mono text-muted-foreground">{r.date}</span>
+                        <span className="font-bold text-xs text-blue-700 dark:text-blue-300">
+                          {r.theme}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          {r.date}
+                        </span>
                       </div>
-                      <div className="text-xs space-y-0.5 text-foreground/80">
+                      <div className="text-xs space-y-0.5 text-slate-700 dark:text-slate-200">
                         <p>
-                          <strong className="text-amber-400">Mot :</strong> {r.rareWord?.word}
+                          <strong className="text-blue-700 dark:text-blue-300">Mot :</strong>{' '}
+                          {r.rareWord?.word}
                         </p>
                         <p>
-                          <strong className="text-primary">Expression :</strong> « {r.expression?.phrase} »
+                          <strong className="text-sky-700 dark:text-sky-300">Expression :</strong>{' '}
+                          « {r.expression?.phrase} »
                         </p>
                         <p>
-                          <strong className="text-emerald-400">Scrabble résolu :</strong> {r.scrabbleWord}
+                          <strong className="text-emerald-700 dark:text-emerald-300">Mot-clé :</strong>{' '}
+                          {r.scrabbleWord}
                         </p>
                       </div>
+                      {r.storyUrl && (
+                        <a
+                          href={r.storyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline pt-1"
+                        >
+                          <BookOpen className="h-3 w-3" />
+                          <span>Lire la suite sur Wikipédia</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
                     </div>
                   ))}
                 </TabsContent>

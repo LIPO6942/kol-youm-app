@@ -13,6 +13,10 @@ import {
   Check,
   Download,
   Zap,
+  Gem,
+  MessageCircle,
+  Puzzle,
+  ExternalLink,
 } from 'lucide-react';
 import type { CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
 import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
@@ -42,12 +46,12 @@ export default function CapsuleCompletedView({
   }, []);
 
   const handleShareText = async () => {
-    const shareText = `🧠 Capsule 5amem validée sur Kol Youm !
-🔥 Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
-✨ Thème : ${record.theme}
-💎 Mot rare : "${record.rareWord.word}"
-🗣️ Expression : "${record.expression.phrase}"
-🧩 Mot clé : "${record.scrabbleWord}"`;
+    const shareText = `Capsule 5amem validée sur Kol Youm
+Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
+Thème : ${record.theme}
+Mot rare : "${record.rareWord.word}"
+Expression : "${record.expression.phrase}"
+Mot clé : "${record.scrabbleWord}"`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -63,7 +67,7 @@ export default function CapsuleCompletedView({
       await navigator.clipboard.writeText(shareText);
       setCopied(true);
       toast({
-        title: 'Copié dans le presse-papier !',
+        title: 'Copié dans le presse-papier',
         description: 'Votre résumé est prêt à être partagé.',
       });
       setTimeout(() => setCopied(false), 2500);
@@ -96,7 +100,7 @@ export default function CapsuleCompletedView({
         link.href = dataUrl;
         link.click();
         toast({
-          title: 'Carte souvenir téléchargée !',
+          title: 'Carte souvenir téléchargée',
           description: 'Image prête à être partagée.',
         });
       }
@@ -108,78 +112,83 @@ export default function CapsuleCompletedView({
   };
 
   return (
-    <div className="space-y-5 max-w-xl mx-auto py-1">
+    <div className="space-y-4 max-w-xl mx-auto py-1">
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.35 }}
       >
-        {/* Carte Souvenir Capture-Ready */}
+        {/* Carte Souvenir Glassmorphisme Capture-Ready */}
         <div ref={souvenirCardRef}>
-          <Card className="p-5 sm:p-6 rounded-3xl border-amber-500/30 bg-gradient-to-br from-slate-950 via-card to-amber-950/25 shadow-xl relative overflow-hidden text-center space-y-4">
-            <div className="absolute top-0 right-0 w-40 h-40 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+          <Card className="p-5 sm:p-6 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_40px_rgba(37,99,235,0.1)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] relative overflow-hidden text-center space-y-4">
+            <div className="absolute -top-12 -right-12 w-44 h-44 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-12 -left-12 w-40 h-40 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 
             {/* Badges Streak & Combo */}
-            <div className="flex items-center justify-center gap-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs">
-                <Flame className="h-3.5 w-3.5 text-orange-400 fill-orange-400" />
-                <span>
-                  Série : {record.streak} j
-                </span>
+            <div className="flex items-center justify-center gap-2 flex-wrap relative z-10">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 font-bold text-xs backdrop-blur-md">
+                <Flame className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Série : {record.streak} j</span>
               </div>
 
               {record.comboScore && record.comboScore > 1 && (
-                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold text-xs">
-                  <Zap className="h-3.5 w-3.5 text-cyan-400" />
+                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold text-xs backdrop-blur-md">
+                  <Zap className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
                   <span>Combo x{record.comboScore}</span>
                 </div>
               )}
             </div>
 
-            <div className="space-y-1">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center mx-auto shadow-lg shadow-amber-500/30">
-                <Trophy className="h-6 w-6 text-white drop-shadow" />
+            <div className="space-y-1 relative z-10">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-600 flex items-center justify-center mx-auto shadow-lg shadow-blue-500/25">
+                <Trophy className="h-6 w-6 text-white" />
               </div>
-              <h2 className="text-xl sm:text-2xl font-headline font-black text-foreground pt-1">
-                Capsule Accomplie !
+              <h2 className="text-xl sm:text-2xl font-headline font-black text-slate-900 dark:text-white pt-1">
+                Capsule Accomplie
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {record.theme} • {record.date}
               </p>
             </div>
 
-            {/* Fiche récapitulative */}
-            <div className="p-4 rounded-2xl bg-muted/40 border border-border/60 text-left space-y-2.5">
+            {/* Fiche récapitulative en verre dépoli */}
+            <div className="p-4 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/10 text-left space-y-2.5 relative z-10 backdrop-blur-md">
               <div className="flex items-start gap-2.5 text-xs">
-                <span className="text-sm">💎</span>
+                <div className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+                  <Gem className="h-3.5 w-3.5" />
+                </div>
                 <div>
-                  <span className="font-headline font-black text-amber-400 text-sm">
+                  <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
                     {record.rareWord.word}
                   </span>
-                  <p className="text-muted-foreground text-[11px] mt-0.5 leading-snug">
+                  <p className="text-slate-600 dark:text-slate-300 text-[11px] mt-0.5 leading-snug">
                     {record.rareWord.definition}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-2.5 pt-2 border-t border-border/40 text-xs">
-                <span className="text-sm">🗣️</span>
+              <div className="flex items-start gap-2.5 pt-2 border-t border-slate-900/10 dark:border-white/10 text-xs">
+                <div className="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
+                  <MessageCircle className="h-3.5 w-3.5" />
+                </div>
                 <div>
-                  <span className="font-semibold text-cyan-300">
+                  <span className="font-semibold text-sky-700 dark:text-sky-300">
                     « {record.expression.phrase} »
                   </span>
-                  <p className="text-muted-foreground text-[11px] mt-0.5 leading-snug">
+                  <p className="text-slate-600 dark:text-slate-300 text-[11px] mt-0.5 leading-snug">
                     {record.expression.meaning}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
-                <span className="text-muted-foreground flex items-center gap-1.5">
-                  <span>🧩</span>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-900/10 dark:border-white/10 text-xs">
+                <span className="text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <Puzzle className="h-3.5 w-3.5" />
+                  </span>
                   <span>Mot-clé débloqué</span>
                 </span>
-                <span className="font-mono font-bold text-emerald-400 tracking-wider">
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider">
                   {record.scrabbleWord}
                 </span>
               </div>
@@ -187,14 +196,35 @@ export default function CapsuleCompletedView({
           </Card>
         </div>
 
-        {/* Barre sous carte (hors capture PNG) */}
-        <div className="mt-3 space-y-3">
-          <div className="py-2 px-4 rounded-2xl bg-card/70 border border-border/50 flex items-center justify-between">
-            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-primary" />
+        {/* Lien Wikipédia pour prolonger l'histoire du jour */}
+        {record.storyUrl && (
+          <a
+            href={record.storyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 px-4 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-xl border border-white/80 dark:border-white/10 hover:border-blue-500/40 flex items-center justify-between gap-2 text-xs transition-all shadow-sm group"
+          >
+            <span className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100 truncate">
+              <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="truncate">
+                Continuer l&apos;histoire{record.storyTitle ? ` : ${record.storyTitle}` : ''}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 dark:text-blue-300 shrink-0 group-hover:translate-x-0.5 transition-transform">
+              <span>Wikipédia</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </span>
+          </a>
+        )}
+
+        {/* Barre compte à rebours + actions (hors capture PNG) */}
+        <div className="mt-3 space-y-2.5">
+          <div className="py-2 px-4 rounded-2xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-xl border border-white/80 dark:border-white/10 flex items-center justify-between">
+            <span className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span>Prochaine capsule :</span>
             </span>
-            <span className="text-xs font-mono font-bold text-foreground tracking-wider bg-muted/60 px-2.5 py-1 rounded-lg">
+            <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100 tracking-wider bg-slate-900/[0.05] dark:bg-white/10 px-2.5 py-1 rounded-lg">
               {countdown}
             </span>
           </div>
@@ -204,9 +234,9 @@ export default function CapsuleCompletedView({
               type="button"
               variant="outline"
               onClick={onOpenCarnet}
-              className="rounded-xl text-xs font-bold gap-1.5 border-border/70 hover:bg-muted"
+              className="rounded-xl text-xs font-bold gap-1.5 bg-white/65 dark:bg-white/5 border-slate-200 dark:border-white/15 backdrop-blur-md"
             >
-              <BookOpen className="h-3.5 w-3.5 text-primary" />
+              <BookOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span>Carnet</span>
             </Button>
 
@@ -214,9 +244,13 @@ export default function CapsuleCompletedView({
               type="button"
               variant="outline"
               onClick={handleShareText}
-              className="rounded-xl text-xs font-bold gap-1.5 border-border/70 hover:bg-muted"
+              className="rounded-xl text-xs font-bold gap-1.5 bg-white/65 dark:bg-white/5 border-slate-200 dark:border-white/15 backdrop-blur-md"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5" />}
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Share2 className="h-3.5 w-3.5" />
+              )}
               <span>{copied ? 'Copié' : 'Texte'}</span>
             </Button>
 
@@ -224,7 +258,7 @@ export default function CapsuleCompletedView({
               type="button"
               onClick={handleShareSouvenirImage}
               disabled={isExportingImage}
-              className="rounded-xl text-xs font-bold gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md active:scale-95 transition-all"
+              className="rounded-xl text-xs font-bold gap-1.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-md active:scale-95 transition-all"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{isExportingImage ? '...' : 'Carte PNG'}</span>

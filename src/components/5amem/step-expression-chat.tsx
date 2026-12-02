@@ -5,7 +5,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Volume2, CheckCircle2, ChevronDown, Sparkles, MessageCircle } from 'lucide-react';
+import {
+  Volume2,
+  CheckCircle2,
+  ChevronDown,
+  Sparkles,
+  MessageCircle,
+  Globe,
+  Lightbulb,
+} from 'lucide-react';
 import type { DailyExpression } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
@@ -30,7 +38,6 @@ export default function StepExpressionChat({
 
   const isSolved = selectedChoice === expression.expression;
 
-  // Prépare les choix (vraie expression + distracteurs) dans un ordre stable
   const choices = useMemo(() => {
     const distractors =
       expression.distractorExpressions && expression.distractorExpressions.length > 0
@@ -40,7 +47,6 @@ export default function StepExpressionChat({
         : ['Prendre la poudre d’escampette', 'Faire la sourde oreille'];
 
     const pool = [expression.expression, ...distractors];
-    // Mélange déterministe basé sur le texte
     let hash = 0;
     for (let i = 0; i < expression.expression.length; i++) {
       hash = (hash << 5) - hash + expression.expression.charCodeAt(i);
@@ -52,7 +58,6 @@ export default function StepExpressionChat({
     });
   }, [expression]);
 
-  // Découpe la réplique B autour de l'expression si non fournie
   const { beforeBlank, afterBlank } = useMemo(() => {
     const b = expression.howToUse.dialogue.speakerB;
     if (b.beforeBlank !== undefined) {
@@ -83,12 +88,13 @@ export default function StepExpressionChat({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Header compact avec drapeau & catégorie */}
+    <div className="space-y-3">
+      {/* Header compact avec code langue & écoute */}
       <div className="flex items-center justify-between gap-2">
-        <Badge className="bg-cyan-500/15 text-cyan-300 border-cyan-500/30 text-[10px] uppercase font-bold gap-1.5">
-          <span>{expression.language === 'en' ? '🇬🇧 English Idiom' : '🇫🇷 Expression'}</span>
-          <span>• {expression.categoryLabel}</span>
+        <Badge className="bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
+          <Globe className="h-3 w-3" />
+          <span>{expression.language === 'en' ? 'EN • Idiom' : 'FR • Expression'}</span>
+          <span className="opacity-70">• {expression.categoryLabel}</span>
         </Badge>
 
         <Button
@@ -96,7 +102,7 @@ export default function StepExpressionChat({
           variant="outline"
           size="sm"
           onClick={onPronounce}
-          className="h-7 px-2.5 gap-1.5 text-[11px] rounded-full border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/15"
+          className="h-7 px-2.5 gap-1.5 text-[11px] rounded-full bg-white/60 dark:bg-white/5 backdrop-blur-md border-slate-200/80 dark:border-white/15 hover:bg-sky-500/10"
         >
           {isSpeaking ? (
             <div className="flex items-end gap-0.5 h-3">
@@ -105,154 +111,166 @@ export default function StepExpressionChat({
                   key={i}
                   animate={{ height: ['25%', `${scale * 100}%`, '30%'] }}
                   transition={{ duration: 0.45, repeat: Infinity, delay: i * 0.1 }}
-                  className="w-0.5 bg-cyan-400 rounded-full"
+                  className="w-0.5 bg-sky-500 rounded-full"
                 />
               ))}
             </div>
           ) : (
-            <Volume2 className="h-3.5 w-3.5 text-cyan-400" />
+            <Volume2 className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
           )}
           <span>Écouter</span>
         </Button>
       </div>
 
-      {/* Scène Chat Interactive */}
-      <Card className="p-4 sm:p-5 rounded-3xl border-cyan-500/25 bg-gradient-to-br from-card via-card to-cyan-950/20 shadow-xl space-y-3.5">
-        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-          <MessageCircle className="h-3.5 w-3.5 text-cyan-400" />
-          <span>Complétez la réplique en contexte</span>
+      {/* Carte Glassmorphisme + Image compacte */}
+      <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] overflow-hidden">
+        <div className="relative h-20 sm:h-24 w-full overflow-hidden">
+          <img
+            src="/images/5amem/step1-expression.jpg"
+            alt="Dialogue et expression"
+            className="w-full h-full object-cover object-center opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
+          <div className="absolute bottom-2 left-4 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-700 dark:text-slate-200">
+            <MessageCircle className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+            <span>Complétez la réplique en contexte</span>
+          </div>
         </div>
 
-        {/* Bulles BD / Messenger */}
-        <div className="space-y-2.5">
-          {/* Speaker A */}
-          <div className="flex items-end gap-2 max-w-[88%]">
-            <div className="w-7 h-7 rounded-full bg-slate-700/80 border border-slate-500/40 flex items-center justify-center text-[11px] font-bold text-slate-200 shrink-0">
-              {expression.howToUse.dialogue.speakerA.name.charAt(0)}
-            </div>
-            <div className="rounded-2xl rounded-bl-sm bg-muted/70 border border-border/60 px-3.5 py-2.5 text-xs leading-relaxed">
-              <span className="text-[10px] font-bold text-muted-foreground block mb-0.5">
-                {expression.howToUse.dialogue.speakerA.name}
-              </span>
-              {expression.howToUse.dialogue.speakerA.text}
-            </div>
-          </div>
-
-          {/* Speaker B avec trou interactif */}
-          <div className="flex items-end justify-end gap-2 ml-auto max-w-[92%]">
-            <div className="rounded-2xl rounded-br-sm bg-cyan-500/10 border border-cyan-500/30 px-3.5 py-2.5 text-xs leading-relaxed text-right">
-              <span className="text-[10px] font-bold text-cyan-400 block mb-0.5">
-                {expression.howToUse.dialogue.speakerB.name}
-              </span>
-              <span>{beforeBlank}</span>
-              {isSolved ? (
-                <motion.span
-                  initial={{ scale: 0.85, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  className="inline-block px-2 py-0.5 mx-0.5 rounded-lg bg-emerald-500/25 border border-emerald-400/50 text-emerald-300 font-bold"
-                >
-                  {expression.expression}
-                </motion.span>
-              ) : (
-                <span className="inline-block px-2.5 py-0.5 mx-0.5 rounded-lg border border-dashed border-cyan-400/70 bg-cyan-500/15 text-cyan-300 font-bold animate-pulse">
-                  [ ??? ]
+        <div className="p-4 sm:p-5 pt-2 space-y-3.5">
+          {/* Bulles de conversation glass */}
+          <div className="space-y-2.5">
+            <div className="flex items-end gap-2 max-w-[88%]">
+              <div className="w-7 h-7 rounded-full bg-slate-200/80 dark:bg-slate-800/80 border border-white/70 dark:border-white/10 flex items-center justify-center text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0">
+                {expression.howToUse.dialogue.speakerA.name.charAt(0)}
+              </div>
+              <div className="rounded-2xl rounded-bl-sm bg-slate-900/[0.04] dark:bg-white/[0.06] backdrop-blur-md border border-slate-900/[0.08] dark:border-white/10 px-3.5 py-2.5 text-xs leading-relaxed text-slate-800 dark:text-slate-100">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-0.5">
+                  {expression.howToUse.dialogue.speakerA.name}
                 </span>
-              )}
-              <span>{afterBlank}</span>
+                {expression.howToUse.dialogue.speakerA.text}
+              </div>
             </div>
-            <div className="w-7 h-7 rounded-full bg-cyan-500/25 border border-cyan-400/40 flex items-center justify-center text-[11px] font-bold text-cyan-300 shrink-0">
-              {expression.howToUse.dialogue.speakerB.name.charAt(0)}
-            </div>
-          </div>
-        </div>
 
-        {/* Zone de sélection avant résolution */}
-        {!isSolved ? (
-          <div className="pt-2 space-y-2 border-t border-border/40">
-            <p className="text-[11px] text-muted-foreground text-center">
-              Quelle expression complète naturellement cette phrase ?
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {choices.map((choice) => {
-                const isWrong = wrongAttempts.includes(choice);
-                return (
-                  <motion.button
-                    key={choice}
-                    type="button"
-                    whileTap={{ scale: 0.95 }}
-                    disabled={isWrong}
-                    onClick={() => handlePickChoice(choice)}
-                    className={cn(
-                      'px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer',
-                      isWrong
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-400/60 line-through cursor-not-allowed'
-                        : 'bg-card hover:bg-cyan-500/15 border-border/80 hover:border-cyan-400/50 text-foreground shadow-sm'
-                    )}
+            <div className="flex items-end justify-end gap-2 ml-auto max-w-[92%]">
+              <div className="rounded-2xl rounded-br-sm bg-sky-500/10 border border-sky-500/25 backdrop-blur-md px-3.5 py-2.5 text-xs leading-relaxed text-right text-slate-900 dark:text-slate-100">
+                <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 block mb-0.5">
+                  {expression.howToUse.dialogue.speakerB.name}
+                </span>
+                <span>{beforeBlank}</span>
+                {isSolved ? (
+                  <motion.span
+                    initial={{ scale: 0.85, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    className="inline-block px-2 py-0.5 mx-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-bold"
                   >
-                    {choice}
-                  </motion.button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          /* Révélation concise après pose dans la bulle */
-          <AnimatePresence>
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="pt-3 border-t border-emerald-500/25 space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>Expression débloquée !</span>
-                </div>
-                {expression.pronunciation && (
-                  <span className="text-[10px] font-mono text-muted-foreground">
-                    {expression.pronunciation}
+                    {expression.expression}
+                  </motion.span>
+                ) : (
+                  <span className="inline-block px-2.5 py-0.5 mx-0.5 rounded-lg border border-dashed border-sky-500/60 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-bold animate-pulse">
+                    [ ? ]
                   </span>
                 )}
+                <span>{afterBlank}</span>
               </div>
-
-              <div className="p-3 rounded-2xl bg-muted/40 border border-border/50 text-xs sm:text-sm text-foreground/95 leading-relaxed">
-                <WordRevealText text={expression.meaningFR} wordDelayMs={38} />
+              <div className="w-7 h-7 rounded-full bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-[11px] font-bold text-sky-700 dark:text-sky-200 shrink-0">
+                {expression.howToUse.dialogue.speakerB.name.charAt(0)}
               </div>
+            </div>
+          </div>
 
-              {/* Tiroir discret "En savoir +" pour garder l'écran ultra-léger */}
-              {(expression.howToUse.tip || expression.equivalentFR) && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setShowDetails((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-400 hover:underline cursor-pointer"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>{showDetails ? 'Masquer les détails' : 'Origine & équivalent'}</span>
-                    <ChevronDown
-                      className={cn('h-3 w-3 transition-transform', showDetails && 'rotate-180')}
-                    />
-                  </button>
-
-                  {showDetails && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      className="mt-2 p-2.5 rounded-xl bg-background/60 border border-border/40 text-[11px] text-muted-foreground space-y-1"
-                    >
-                      {expression.equivalentFR && (
-                        <p>
-                          <strong className="text-foreground">Équivalent :</strong> {expression.equivalentFR}
-                        </p>
+          {/* Choix interactifs ou révélation */}
+          {!isSolved ? (
+            <div className="pt-2 space-y-2 border-t border-slate-900/10 dark:border-white/10">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center">
+                Quelle expression complète naturellement cette phrase ?
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {choices.map((choice) => {
+                  const isWrong = wrongAttempts.includes(choice);
+                  return (
+                    <motion.button
+                      key={choice}
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      disabled={isWrong}
+                      onClick={() => handlePickChoice(choice)}
+                      className={cn(
+                        'px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer backdrop-blur-md',
+                        isWrong
+                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-600/60 dark:text-rose-400/60 line-through cursor-not-allowed'
+                          : 'bg-white/75 dark:bg-white/[0.06] hover:bg-sky-500/15 border-slate-200/80 dark:border-white/15 hover:border-sky-500/45 text-slate-800 dark:text-slate-100 shadow-xs'
                       )}
-                      {expression.howToUse.tip && <p>💡 {expression.howToUse.tip}</p>}
-                    </motion.div>
+                    >
+                      {choice}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <AnimatePresence>
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="pt-3 border-t border-emerald-500/25 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>Expression débloquée</span>
+                  </div>
+                  {expression.pronunciation && (
+                    <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                      {expression.pronunciation}
+                    </span>
                   )}
                 </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
-        )}
+
+                <div className="p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/10 text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
+                  <WordRevealText text={expression.meaningFR} wordDelayMs={38} />
+                </div>
+
+                {(expression.howToUse.tip || expression.equivalentFR) && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowDetails((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>{showDetails ? 'Masquer les détails' : 'Origine & équivalent'}</span>
+                      <ChevronDown
+                        className={cn('h-3 w-3 transition-transform', showDetails && 'rotate-180')}
+                      />
+                    </button>
+
+                    {showDetails && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        className="mt-2 p-2.5 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.06] dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-300 space-y-1"
+                      >
+                        {expression.equivalentFR && (
+                          <p>
+                            <strong className="text-slate-900 dark:text-white">Équivalent :</strong>{' '}
+                            {expression.equivalentFR}
+                          </p>
+                        )}
+                        {expression.howToUse.tip && (
+                          <p className="flex items-start gap-1.5">
+                            <Lightbulb className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                            <span>{expression.howToUse.tip}</span>
+                          </p>
+                        )}
+                      </motion.div>
+                    )}
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </div>
       </Card>
     </div>
   );
