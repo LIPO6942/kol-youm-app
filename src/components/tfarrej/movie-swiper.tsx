@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Loader2, Eye, X, RotateCcw, ChevronRight, Film, Check, HelpCircle, Calendar, Clapperboard } from 'lucide-react';
+import { Loader2, Eye, X, RotateCcw, ChevronRight, Film, Check, HelpCircle, Calendar, Clapperboard, PlayCircle } from 'lucide-react';
+import { TrailerModal } from '@/components/tfarrej/TrailerModal';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
@@ -126,6 +127,7 @@ export default function MovieSwiper({ genre, type = 'movie' }: { genre: string; 
   const [chosenCategory, setChosenCategory] = useState<MovieCategory>('Drame');
   const [isCinema, setIsCinema] = useState(false);
   const [isSubmittingSeen, setIsSubmittingSeen] = useState(false);
+  const [trailerMovie, setTrailerMovie] = useState<MovieSuggestion | null>(null);
 
   // Ouvrir le dialogue pour marquer comme vu
   const openMarkAsSeen = useCallback((movie: MovieSuggestion) => {
@@ -495,16 +497,29 @@ export default function MovieSwiper({ genre, type = 'movie' }: { genre: string; 
                 </p>
               </div>
 
-              {currentMovie.wikipediaUrl && (
-                <a
-                  href={currentMovie.wikipediaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-blue-600 hover:text-blue-800 underline inline-block"
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setTrailerMovie(currentMovie)}
+                  className="h-8 px-3 rounded-full text-xs font-semibold gap-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/20"
                 >
-                  En savoir plus →
-                </a>
-              )}
+                  <PlayCircle className="h-3.5 w-3.5" />
+                  <span>Bande-annonce</span>
+                </Button>
+
+                {currentMovie.wikipediaUrl && (
+                  <a
+                    href={currentMovie.wikipediaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs sm:text-sm text-blue-600 hover:text-blue-800 underline inline-block"
+                  >
+                    En savoir plus →
+                  </a>
+                )}
+              </div>
             </div>
           </CardContent>
 
@@ -750,6 +765,16 @@ export default function MovieSwiper({ genre, type = 'movie' }: { genre: string; 
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Modale Bande-annonce instantanée */}
+      <TrailerModal
+        open={Boolean(trailerMovie)}
+        onOpenChange={(open) => {
+          if (!open) setTrailerMovie(null);
+        }}
+        movie={trailerMovie ? { id: trailerMovie.id, title: trailerMovie.title, year: trailerMovie.year } : null}
+        type={type}
+      />
     </div>
   );
 }

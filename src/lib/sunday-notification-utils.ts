@@ -74,7 +74,12 @@ export const SUNDAY_5AMEM_MESSAGES = [
   {
     title: '🎯 Pause culture du dimanche',
     body: "Quelques minutes pour tester ta culture sur 5amem !",
-    link: '/5amem?tab=quiz',
+    link: '/5amem',
+  },
+  {
+    title: '💬 Nouvelle Capsule 5amem',
+    body: "Une expression, un mot rare et un défi t'attendent !",
+    link: '/5amem',
   },
 ];
 
@@ -325,16 +330,73 @@ export function generateSundayMovieMessage(
 export interface SundayNotificationUserData {
   moviesToWatch?: any[];
   seriesToWatch?: any[];
+  seenMovieTitles?: string[];
+  seenMoviesData?: any[];
+  customSagas?: Record<string, { id?: string; name?: string; movieTitles?: string[]; posterUrl?: string }>;
+  completedSagas?: Record<string, boolean>;
   lastSuggestedMovie?: string;
   lastNotificationType?: 'movie' | '5amem';
   forceMovie?: boolean;
 }
 
+interface NearCompleteSaga {
+  sagaName: string;
+  remainingTitle: string;
+  totalCount: number;
+  posterUrl?: string;
+}
+
+function findNearCompleteSaga(userData: SundayNotificationUserData): NearCompleteSaga | null {
+  const customSagas = userData.customSagas;
+  if (!customSagas || typeof customSagas !== 'object') return null;
+
+  const seenSet = new Set<string>();
+  if (Array.isArray(userData.seenMovieTitles)) {
+    userData.seenMovieTitles.forEach((t) => {
+      if (typeof t === 'string' && t.trim()) seenSet.add(t.toLowerCase().trim());
+    });
+  }
+  if (Array.isArray(userData.seenMoviesData)) {
+    userData.seenMoviesData.forEach((m) => {
+      if (m?.title && typeof m.title === 'string') seenSet.add(m.title.toLowerCase().trim());
+    });
+  }
+
+  const candidates: NearCompleteSaga[] = [];
+  for (const [sagaId, saga] of Object.entries(customSagas)) {
+    if (!saga || userData.completedSagas?.[sagaId]) continue;
+    const titles = Array.isArray(saga.movieTitles) ? saga.movieTitles.filter((t) => typeof t === 'string' && t.trim()) : [];
+    if (titles.length < 2) continue;
+
+    const remaining = titles.filter((t) => !seenSet.has(t.toLowerCase().trim()));
+    const seenCount = titles.length - remaining.length;
+
+    if (seenCount >= 1 && remaining.length === 1) {
+      candidates.push({
+        sagaName: saga.name || 'ta saga',
+        remainingTitle: remaining[0].trim(),
+        totalCount: titles.length,
+        posterUrl: saga.posterUrl,
+      });
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  // Éviter de répéter la dernière recommandation si d'autres sagas sont presque finies
+  const filtered = userData.lastSuggestedMovie && candidates.length > 1
+    ? candidates.filter((c) => c.remainingTitle.toLowerCase() !== userData.lastSuggestedMovie?.toLowerCase())
+    : candidates;
+
+  const pool = filtered.length > 0 ? filtered : candidates;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 /**
  * Décide intelligemment de la notification à envoyer à un utilisateur :
- * - PRIORITÉ ABSOLUE aux films et séries de la liste "À voir" : si l'utilisateur en a,
- *   on lui suggère systématiquement une œuvre pour son dimanche soir !
- * - Si et seulement si la liste "À voir" est vide : repli sur les anecdotes / quiz 5amem
+ * - Détecte en priorité si une saga personnalisée est à 1 film d'être terminée ("Fin de saga !")
+ * - Sinon, priorité aux films et séries de la liste "À voir" pour le dimanche soir
+ * - Si la liste "À voir" et les sagas sont vides : repli sur les quiz / capsules 5amem
  * - Évite de répéter le dernier film/série suggéré s'il y en a plusieurs
  * - Récupère l'affiche HD via TMDb et formate un message séduisant
  */
@@ -371,6 +433,32 @@ export async function buildSundayNotificationForUser(
 
   const movies = normalizeList(userData.moviesToWatch).map(m => ({ ...m, mediaType: 'movie' as const }));
   const series = normalizeList(userData.seriesToWatch).map(s => ({ ...s, mediaType: 'tv' as const }));
+
+  // Priorité intelligente : vérifier s'il ne reste qu'1 seul film pour boucler une saga !
+  const nearSaga = findNearCompleteSaga(userData);
+  const canHighlightSaga =
+    nearSaga &&
+    (userData.lastSuggestedMovie?.toLowerCase() !== nearSaga.remainingTitle.toLowerCase() ||
+      (movies.length === 0 && series.length === 0));
+
+  if (canHighlightSaga && nearSaga) {
+    console.log(`[Sunday Notification] Fin de saga détectée : "${nearSaga.remainingTitle}" pour boucler "${nearSaga.sagaName}"`);
+    const tmdbInfo = await fetchTmdbMovieForNotification(nearSaga.remainingTitle, 'movie');
+    const displayTitle = tmdbInfo?.title || nearSaga.remainingTitle;
+    const rawSagaName = nearSaga.sagaName.trim();
+    const shortSaga = rawSagaName.length > 18 ? `${rawSagaName.slice(0, 17).trim()}…` : rawSagaName;
+
+    return {
+      title: formatNotificationMediaTitle(displayTitle, '🏆'),
+      body: `Dernier film pour boucler « ${shortSaga} » !`,
+      link: `/tfarrej?type=movie&highlight=${encodeURIComponent(displayTitle)}&from=sundayNotification`,
+      imageUrl: tmdbInfo?.posterUrl || tmdbInfo?.backdropUrl || nearSaga.posterUrl,
+      posterUrl: tmdbInfo?.posterUrl || nearSaga.posterUrl,
+      backdropUrl: tmdbInfo?.backdropUrl,
+      type: 'movie',
+      suggestedMovieTitle: nearSaga.remainingTitle,
+    };
+  }
 
   // Priorité aux films si présents, sinon séries
   const availableItems: { title: string; mediaType: 'movie' | 'tv'; existingPoster?: string }[] = movies.length > 0 ? movies : series;

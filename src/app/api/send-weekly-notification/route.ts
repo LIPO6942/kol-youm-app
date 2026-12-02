@@ -262,6 +262,10 @@ async function sendTestNotificationToUser(userId: string, delaySeconds: number =
     const notif: SundayNotificationPayload = await buildSundayNotificationForUser({
         moviesToWatch: userData.moviesToWatch,
         seriesToWatch: userData.seriesToWatch,
+        seenMovieTitles: userData.seenMovieTitles,
+        seenMoviesData: userData.seenMoviesData,
+        customSagas: userData.customSagas,
+        completedSagas: userData.completedSagas,
         lastSuggestedMovie: userData.lastSuggestedMovie,
         lastNotificationType: userData.lastNotificationType,
         forceMovie: true,
@@ -438,6 +442,10 @@ async function sendWeeklyNotifications() {
                 const notif: SundayNotificationPayload = await buildSundayNotificationForUser({
                     moviesToWatch: group.userData.moviesToWatch,
                     seriesToWatch: group.userData.seriesToWatch,
+                    seenMovieTitles: group.userData.seenMovieTitles,
+                    seenMoviesData: group.userData.seenMoviesData,
+                    customSagas: group.userData.customSagas,
+                    completedSagas: group.userData.completedSagas,
                     lastSuggestedMovie: group.userData.lastSuggestedMovie,
                     lastNotificationType: group.userData.lastNotificationType,
                 });

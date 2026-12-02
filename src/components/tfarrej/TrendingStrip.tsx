@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Flame, CheckCircle2, BookmarkPlus, Eye, ExternalLink, X, CalendarDays, Loader2, Clapperboard } from 'lucide-react';
+import { Flame, CheckCircle2, BookmarkPlus, Eye, ExternalLink, X, CalendarDays, Loader2, Clapperboard, PlayCircle } from 'lucide-react';
+import { TrailerModal } from '@/components/tfarrej/TrailerModal';
 import { useAuth } from '@/hooks/use-auth';
 import { addMovieToWatchlist, addSeriesToWatchlist, addSeenMovieWithDate, addSeenSeriesWithDate, MovieCategory } from '@/lib/firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -46,6 +47,7 @@ export function TrendingStrip({ type, seenTitles = [], watchlistTitles = [] }: T
   const [chosenCategory, setChosenCategory] = useState<MovieCategory>('Drame');
   const [isCinema, setIsCinema] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [trailerItem, setTrailerItem] = useState<TrendingItem | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const { userProfile } = useAuth();
   const { toast } = useToast();
@@ -504,6 +506,22 @@ export function TrendingStrip({ type, seenTitles = [], watchlistTitles = [] }: T
               </div>
             )}
 
+            {/* Regarder la bande-annonce dans Kol Youm */}
+            <button
+              type="button"
+              onClick={() => {
+                setTrailerItem(activeItem);
+                setActiveItem(null);
+              }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-white/[0.06] active:bg-white/[0.08] transition-colors text-left"
+            >
+              <PlayCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-foreground">Regarder la bande-annonce</p>
+                <p className="text-[10px] text-muted-foreground">Lecture vidéo instantanée</p>
+              </div>
+            </button>
+
             {/* Voir sur TMDB */}
             <a
               href={`https://www.themoviedb.org/${activeItem.mediaType === 'tv' ? 'tv' : 'movie'}/${activeItem.id}`}
@@ -520,6 +538,15 @@ export function TrendingStrip({ type, seenTitles = [], watchlistTitles = [] }: T
           </div>
         </div>
       )}
+
+      <TrailerModal
+        open={Boolean(trailerItem)}
+        onOpenChange={(open) => {
+          if (!open) setTrailerItem(null);
+        }}
+        movie={trailerItem ? { id: trailerItem.id, title: trailerItem.title, year: trailerItem.year || undefined } : null}
+        type={trailerItem?.mediaType === 'tv' ? 'tv' : 'movie'}
+      />
     </div>
   );
 }
