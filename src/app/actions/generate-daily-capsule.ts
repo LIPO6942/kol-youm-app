@@ -5,8 +5,130 @@ import type {
   DailyBrainGym,
   DailyRareWord,
   ExpressionLanguage,
+  CapsuleSpecialBadge,
+  SpecialCapsuleContext,
 } from '@/lib/5amem/capsule-types';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
+
+const MOVIE_DISH_FALLBACKS = [
+  { dish: 'Ramen', movie: 'Tampopo' },
+  { dish: 'Ratatouille', movie: 'Ratatouille' },
+  { dish: 'Bœuf Bourguignon', movie: 'Julie & Julia' },
+  { dish: 'Timpano', movie: 'Big Night' },
+  { dish: 'Mole Poblano', movie: 'Chocolat' },
+  { dish: 'Strudel aux pommes', movie: 'Inglourious Basterds' },
+];
+
+function buildSpecialCapsuleMeta(
+  specialContext: SpecialCapsuleContext | undefined,
+  language: ExpressionLanguage,
+  parsedHighlight?: string,
+  allowStaticHighlightFallback = true
+): { themeOverride?: string; specialBadge?: CapsuleSpecialBadge; promptInstruction: string } {
+  if (!specialContext) {
+    return { promptInstruction: '' };
+  }
+
+  const isEn = language === 'en';
+
+  if (specialContext.kind === 'cine_climax' && specialContext.movieTitle) {
+    const movie = specialContext.movieTitle;
+    const themeOverride = isEn
+      ? `Ciné-Climax: Behind the Craft of ${movie}`
+      : `Ciné-Climax : Dans les coulisses de « ${movie} »`;
+    const specialBadge: CapsuleSpecialBadge = {
+      kind: 'cine_climax',
+      label: isEn ? 'Tfarrej Cameo' : 'Clin d’œil Tfarrej',
+      highlight: movie,
+      sublabel: isEn
+        ? `Special #${specialContext.capsuleNumber}`
+        : `Spécial n°${specialContext.capsuleNumber}`,
+    };
+
+    const promptInstruction = isEn
+      ? `\nSPECIAL EDITION — "CINÉ-CLIMAX" (Capsule #${specialContext.capsuleNumber}):
+- Subtle tribute to a film the user already watched on Tfarrej: "${movie}".
+- NEVER spoil any plot twist or ending of "${movie}"!
+- Connect all 5 steps naturally to true historical, scientific, psychological, linguistic, or behind-the-scenes filmmaking facts inspired by the universe or era of "${movie}".
+- Explicitly mention "${movie}" smoothly in "storyContext" or the idiom's tip where natural.`
+      : `\nÉDITION SPÉCIALE — « CINÉ-CLIMAX » (Capsule n°${specialContext.capsuleNumber}) :
+- Clin d’œil subtil à un film déjà vu par l'utilisateur dans Tfarrej : « ${movie} ».
+- NE DIVULGUE JAMAIS la fin ni aucun rebondissement majeur (zéro spoiler) de « ${movie} » !
+- Tisse les 5 étapes autour d'anecdotes réelles, historiques, scientifiques, psychologiques ou de secrets de tournage et de cinéma liés à l'univers de « ${movie} ».
+- Évoque naturellement « ${movie} » dans "storyContext" ou dans une explication sans jamais inventer de faux faits sur le film.`;
+
+    return { themeOverride, specialBadge, promptInstruction };
+  }
+
+  if (specialContext.kind === 'user_dish' && specialContext.dishName) {
+    const dish = specialContext.dishName;
+    const themeOverride = isEn
+      ? `Unusual Plate: The Curious Origins of ${dish}`
+      : `Spécialité Insolite : Les secrets de « ${dish} »`;
+    const specialBadge: CapsuleSpecialBadge = {
+      kind: 'user_dish',
+      label: isEn ? 'Khrouj Specialty' : 'Spécialité Khrouj',
+      highlight: dish,
+      sublabel:
+        specialContext.placeName ||
+        (isEn
+          ? `Special #${specialContext.capsuleNumber}`
+          : `Spécial n°${specialContext.capsuleNumber}`),
+    };
+
+    const promptInstruction = isEn
+      ? `\nSPECIAL EDITION — "UNUSUAL USER SPECIALTY" (Capsule #${specialContext.capsuleNumber}):
+- Spotlight a distinctive dish from the user's real outings: "${dish}".
+- Build all 5 steps (idiom, rare culinary/sensory word, brain gym logic, swipe myths vs facts, and historical story/Scrabble) around true, surprising culinary history, etymology, spice trade, or food science connected to "${dish}".
+- Never fabricate claims about any specific restaurant; stick 100% to verified gastronomic and cultural trivia.`
+      : `\nÉDITION SPÉCIALE — « SPÉCIALITÉ INSOLITE KHROUJ » (Capsule n°${specialContext.capsuleNumber}) :
+- Mets à l'honneur un plat ou une spécialité marquante goûtée par l'utilisateur : « ${dish} ».
+- Construis les 5 étapes (expression savoureuse, mot rare gastronomique ou sensoriel, défi logique culinaire, vrai/faux sur les mythes alimentaires, anecdote historique + Scrabble) autour des origines étonnantes, de l'étymologie ou de la science culinaire liées à « ${dish} ».
+- N'invente aucun détail sur un restaurant en particulier ; reste 100 % fidèle aux faits historiques, étymologiques et gastronomiques réels sur « ${dish} ».`;
+
+    return { themeOverride, specialBadge, promptInstruction };
+  }
+
+  // Fallback / default: movie_dish
+  const seenList = [...(specialContext.seenMoviesToExclude || []), ...(specialContext.usedItemsToExclude || [])];
+  const seenLower = new Set(seenList.map((s) => s.toLowerCase()));
+  const fallbackPair =
+    MOVIE_DISH_FALLBACKS.find(
+      (p) => !seenLower.has(p.movie.toLowerCase()) && !seenLower.has(p.dish.toLowerCase())
+    ) || MOVIE_DISH_FALLBACKS[0];
+
+  const chosenHighlight =
+    parsedHighlight ||
+    (allowStaticHighlightFallback ? `${fallbackPair.dish} — ${fallbackPair.movie}` : undefined);
+  const themeOverride = isEn
+    ? 'Plate & Cinema: An Iconic Dish & Film to Discover'
+    : 'Assiette & Cinéma : Un plat culte et un film à découvrir';
+  const specialBadge: CapsuleSpecialBadge = {
+    kind: 'movie_dish',
+    label: isEn ? 'Dish & Film Discovery' : 'Plat & Film à découvrir',
+    highlight: chosenHighlight,
+    sublabel: isEn
+      ? `Special #${specialContext.capsuleNumber}`
+      : `Spécial n°${specialContext.capsuleNumber}`,
+  };
+
+  const excludedText = seenList.slice(0, 90).join(', ') || 'None';
+  const promptInstruction = isEn
+    ? `\nSPECIAL EDITION — "DISH & FILM TO DISCOVER" (Capsule #${specialContext.capsuleNumber}):
+- Pick ONE iconic or unusual real dish famous for a pivotal scene in a well-known film that the user HAS NOT WATCHED YET.
+- STRICTLY FORBIDDEN MOVIES & ITEMS (already watched or already featured): [${excludedText}]. Choose a famous classic or acclaimed film NOT on that list!
+- ZERO SPOILERS about the film! Invite the user to watch it and try the dish.
+- Include a top-level JSON string field "specialHighlight": "<Dish Name> — <Movie Title>" (e.g. "Ramen — Tampopo").
+- Weave the dish's origins, culinary craft, and non-spoiler cinema anecdotes across all 5 steps.`
+    : `\nÉDITION SPÉCIALE — « PLAT & FILM À DÉCOUVRIR » (Capsule n°${specialContext.capsuleNumber}) :
+- Choisis UN plat réel, emblématique ou insolite lié à une scène marquante d'un film connu que l'utilisateur N'A PAS ENCORE VU.
+- LISTE NOIRE STRICTE (films déjà vus dans Tfarrej ou déjà proposés — NE JAMAIS LES CHOISIR) : [${excludedText}].
+- ZÉRO SPOILER sur l'intrigue ou la fin du film ! Donne simplement envie de découvrir ce plat et ce film.
+- Ajoute le champ JSON racine "specialHighlight": "<Nom du plat> — <Titre du film>" (ex: "Timpano — Big Night").
+- Relie les 5 étapes à l'histoire vraie de ce plat, son vocabulaire gastronomique et les secrets culturels autour de cette œuvre.`;
+
+  return { themeOverride, specialBadge, promptInstruction };
+}
 
 const CAPSULE_THEMES_FR = [
   "L'Art de l'Inattendu et des Découvertes",
@@ -272,10 +394,12 @@ export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
   clientGroqKey?: string,
-  language: ExpressionLanguage = 'fr'
+  language: ExpressionLanguage = 'fr',
+  specialContext?: SpecialCapsuleContext
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
+  const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
 
   const enrichWithWiki = async (capsule: DailyCapsule): Promise<DailyCapsule> => {
     const wikiTerm = capsule.climax.wikiSearchTerm || capsule.climax.storyTitle;
@@ -296,7 +420,12 @@ export async function generateDailyCapsuleAction(
   };
 
   if (!apiKey) {
-    const fallback = await enrichWithWiki(getFallbackCapsuleForDate(dateStr, language));
+    const baseFallback = getFallbackCapsuleForDate(dateStr, language);
+    const fallback = await enrichWithWiki({
+      ...baseFallback,
+      theme: initialSpecialMeta.themeOverride || baseFallback.theme,
+      specialBadge: initialSpecialMeta.specialBadge,
+    });
     return {
       success: true,
       capsule: fallback,
@@ -305,14 +434,16 @@ export async function generateDailyCapsuleAction(
   }
 
   const themePool = language === 'en' ? CAPSULE_THEMES_EN : CAPSULE_THEMES_FR;
-  const chosenTheme = themePool[Math.floor(Math.random() * themePool.length)];
+  const chosenTheme =
+    initialSpecialMeta.themeOverride ||
+    themePool[Math.floor(Math.random() * themePool.length)];
   const preferOrderMechanic = Math.random() < 0.45;
   const recentExclusions = excludeWords.slice(-50).join(', ');
 
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design an ultra-cohesive, factual, visual 5-step English Capsule around the theme: "${chosenTheme}".
+Design an ultra-cohesive, factual, visual 5-step English Capsule around the theme: "${chosenTheme}".${initialSpecialMeta.promptInstruction}
 
 CRITICAL LANGUAGE, LOGIC & GRAMMAR RULES:
 1. STRICTLY MONOLINGUAL ENGLISH: Every prompt, dialogue, option, rare word, puzzle, swipe card, story, Scrabble word, and explanation MUST BE 100% NATURAL ENGLISH. Never mix French and English inside questions or options! (Only fill "meaningFR" and "equivalentFR" in French for optional post-solve reference.)
@@ -412,7 +543,7 @@ Return strict JSON matching this schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${initialSpecialMeta.promptInstruction}
 
 RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
@@ -566,6 +697,20 @@ Format JSON obligatoire :
             .replace(/[^A-Z]/g, '');
 
           if (cleanTarget.length >= 4 && cleanTarget.length <= 13) {
+            const rawHighlight =
+              typeof parsed.specialHighlight === 'string' && parsed.specialHighlight.trim()
+                ? parsed.specialHighlight.trim()
+                : typeof parsed.climax?.storyTitle === 'string'
+                  ? parsed.climax.storyTitle.trim()
+                  : undefined;
+
+            const resolvedSpecialMeta = buildSpecialCapsuleMeta(
+              specialContext,
+              language,
+              rawHighlight,
+              false
+            );
+
             const rawCapsule: DailyCapsule = {
               id: `capsule-${dateStr}-${language}`,
               date: baseDate,
@@ -576,6 +721,7 @@ Format JSON obligatoire :
                 (language === 'en'
                   ? '4 minutes to sharpen your mind.'
                   : '4 minutes pour affûter votre esprit.'),
+              specialBadge: resolvedSpecialMeta.specialBadge,
               expression: {
                 ...parsed.expression,
                 language,
@@ -609,7 +755,12 @@ Format JSON obligatoire :
     console.error('[generateDailyCapsuleAction] Erreur Groq, utilisation du fallback local:', err);
   }
 
-  const fallback = await enrichWithWiki(getFallbackCapsuleForDate(dateStr, language));
+  const baseFallback = getFallbackCapsuleForDate(dateStr, language);
+  const fallback = await enrichWithWiki({
+    ...baseFallback,
+    theme: initialSpecialMeta.themeOverride || baseFallback.theme,
+    specialBadge: initialSpecialMeta.specialBadge,
+  });
   return {
     success: true,
     capsule: fallback,

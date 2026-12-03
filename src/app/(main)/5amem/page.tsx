@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   Globe,
   Cloud,
+  Film,
+  UtensilsCrossed,
 } from 'lucide-react';
 import type {
   DailyCapsule,
@@ -32,8 +34,11 @@ import {
   isBonusUnlockedForStreak,
   calculateCurrentStreak,
   getAllLearnedWords,
+  getCompletedCapsules,
+  mergeCompletedCapsules,
   mergeAndPersistCapsulesLocally,
 } from '@/lib/5amem/capsule-storage';
+import { selectSpecialCapsuleContext } from '@/lib/5amem/special-capsule-selector';
 import { useAuth } from '@/hooks/use-auth';
 import { sync5amemCapsulesToFirestore } from '@/lib/firebase/firestore';
 import { generateDailyCapsuleAction } from '@/app/actions/generate-daily-capsule';
@@ -45,7 +50,7 @@ import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
 export default function AmemPage() {
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, loading: authLoading } = useAuth();
   const [todayDate] = useState(() => getTodayDateString());
   const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
   const [cloudSynced, setCloudSynced] = useState(false);
@@ -111,6 +116,8 @@ export default function AmemPage() {
 
   // Charger la capsule de la langue sélectionnée (mise en cache en mémoire)
   useEffect(() => {
+    if (authLoading) return;
+
     if (capsulesByLang[selectedLang]) {
       setLoadingLang(null);
       return;
@@ -121,6 +128,14 @@ export default function AmemPage() {
     async function loadCapsuleForLang(lang: ExpressionLanguage) {
       setLoadingLang(lang);
       const learned = getAllLearnedWords().map((w) => w.word);
+      const allCompleted = mergeCompletedCapsules(
+        getCompletedCapsules(),
+        userProfile?.completedCapsules
+      );
+      const specialContext = selectSpecialCapsuleContext({
+        completedCapsules: allCompleted,
+        userProfile,
+      });
 
       try {
         const clientGroqKey =
@@ -128,7 +143,13 @@ export default function AmemPage() {
             ? localStorage.getItem('kolyoum_groq_api_key') || undefined
             : undefined;
 
-        const res = await generateDailyCapsuleAction(todayDate, learned, clientGroqKey, lang);
+        const res = await generateDailyCapsuleAction(
+          todayDate,
+          learned,
+          clientGroqKey,
+          lang,
+          specialContext
+        );
         if (isMounted) {
           const loaded = res.success && res.capsule
             ? res.capsule
@@ -152,24 +173,58 @@ export default function AmemPage() {
     return () => {
       isMounted = false;
     };
-  }, [todayDate, selectedLang, capsulesByLang]);
+  }, [authLoading, todayDate, selectedLang, capsulesByLang, userProfile]);
 
-  const handleCapsuleCompleted = useCallback((record: CompletedCapsuleRecord) => {
-    const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
-    setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
-    setStreak(record.streak);
-    setIsTunnelOpen(false);
-  }, []);
+  const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
+    const allCompleted = mergeCompletedCapsules(
+      getCompletedCapsules(),
+      userProfile?.completedCapsules
+    );
+    const nextSpecial = selectSpecialCapsuleContext({
+      completedCapsules: allCompleted,
+      userProfile,
+    });
+    if (nextSpecial) {
+      setCapsulesByLang((prev) => ({
+        fr: completedByLang.fr ? prev.fr : null,
+        en: completedByLang.en ? prev.en : null,
+      }));
+    }
+  }, [userProfile, completedByLang]);
 
-  const handleBonusCompleted = useCallback((record: CompletedCapsuleRecord) => {
-    setBonusRecord(record);
-    setIsBonusTunnelOpen(false);
-  }, []);
+  const handleCapsuleCompleted = useCallback(
+    (record: CompletedCapsuleRecord) => {
+      const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
+      setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
+      setStreak(record.streak);
+      setIsTunnelOpen(false);
+      invalidateUncompletedIfNextIsSpecial();
+    },
+    [invalidateUncompletedIfNextIsSpecial]
+  );
+
+  const handleBonusCompleted = useCallback(
+    (record: CompletedCapsuleRecord) => {
+      setBonusRecord(record);
+      setStreak(record.streak);
+      setIsBonusTunnelOpen(false);
+      invalidateUncompletedIfNextIsSpecial();
+    },
+    [invalidateUncompletedIfNextIsSpecial]
+  );
 
   const handleStartBonusCapsule = useCallback(async () => {
     setIsLoadingBonus(true);
     const learned = getAllLearnedWords().map((w) => w.word);
     const bonusKey = `${todayDate}-bonus`;
+    const allCompleted = mergeCompletedCapsules(
+      getCompletedCapsules(),
+      userProfile?.completedCapsules
+    );
+    const specialContext = selectSpecialCapsuleContext({
+      completedCapsules: allCompleted,
+      userProfile,
+    });
 
     try {
       const clientGroqKey =
@@ -181,7 +236,8 @@ export default function AmemPage() {
         bonusKey,
         learned,
         clientGroqKey,
-        selectedLang
+        selectedLang,
+        specialContext
       );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
@@ -194,7 +250,7 @@ export default function AmemPage() {
       setIsLoadingBonus(false);
       setIsBonusTunnelOpen(true);
     }
-  }, [todayDate, selectedLang]);
+  }, [todayDate, selectedLang, userProfile]);
 
   const currentCompleted = completedByLang[selectedLang];
   const otherLang: ExpressionLanguage = selectedLang === 'fr' ? 'en' : 'fr';
@@ -351,6 +407,21 @@ export default function AmemPage() {
 
                 <div className="p-5 sm:p-6 pt-1 space-y-4">
                   <div className="space-y-1 text-center">
+                    {currentCapsule.specialBadge && (
+                      <div className="mb-1.5 inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/12 dark:bg-amber-400/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
+                        {currentCapsule.specialBadge.kind === 'user_dish' ? (
+                          <UtensilsCrossed className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <Film className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>{currentCapsule.specialBadge.label}</span>
+                        {currentCapsule.specialBadge.highlight && (
+                          <span className="font-semibold opacity-85">
+                            • {currentCapsule.specialBadge.highlight}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <p className="text-[10px] uppercase tracking-widest text-blue-600 dark:text-blue-400 font-bold">
                       {isEn ? 'Daily Thread' : 'Le Fil Rouge du Jour'}
                     </p>

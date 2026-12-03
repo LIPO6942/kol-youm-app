@@ -100,12 +100,32 @@ export interface DailyScrabbleClimax {
   storyResolution: string; // Conclusion triomphale révélée après victoire
 }
 
+export type CapsuleSpecialKind = 'cine_climax' | 'user_dish' | 'movie_dish';
+
+export interface CapsuleSpecialBadge {
+  kind: CapsuleSpecialKind;
+  label: string;
+  highlight?: string;
+  sublabel?: string;
+}
+
+export interface SpecialCapsuleContext {
+  kind: CapsuleSpecialKind;
+  capsuleNumber: number;
+  movieTitle?: string;
+  dishName?: string;
+  placeName?: string;
+  seenMoviesToExclude?: string[];
+  usedItemsToExclude?: string[];
+}
+
 export interface DailyCapsule {
   id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
   language: ExpressionLanguage;
   theme: string;
   tagline: string;
+  specialBadge?: CapsuleSpecialBadge;
   expression: DailyExpression;
   rareWord: DailyRareWord;
   brainGym: DailyBrainGym;
@@ -134,4 +154,6 @@ export interface CompletedCapsuleRecord {
   storyTitle?: string;
   storyUrl?: string;
   isBonus?: boolean;
+  specialKind?: CapsuleSpecialKind;
+  specialReference?: string;
 }
