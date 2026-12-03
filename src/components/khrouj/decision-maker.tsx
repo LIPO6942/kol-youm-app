@@ -24,7 +24,7 @@ import { Badge } from '@/components/ui/badge';
 const TypedBadge = Badge as any;
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getWeekendHQ, getCulinaryPassport, getVisitFrequencies, getWeeklyHeatmap, getMonthlyHeatmap, getYearlyHeatmap, getDishEmoji } from '@/lib/khrouj-stats-utils';
+import { getWeekendHQ, getCulinaryPassport, getVisitFrequencies, getWeeklyHeatmap, getMonthlyHeatmap, getYearlyHeatmap, getDishEmoji, ORIENTAL_PRIORITY_DISH_KEYWORDS, matchesOrientalPriorityDish } from '@/lib/khrouj-stats-utils';
 import { WeekendHQCard } from './weekend-hq-card';
 import { CulinaryPassport } from './culinary-passport';
 import { HabitFrequency } from './habit-frequency';
@@ -714,7 +714,7 @@ export default function DecisionMaker() {
       'Crêpe/Gaufre': { keywords: ['crêpe', 'gaufre', 'crepe'], emoji: '🥞' },
       'Glace/Dessert': { keywords: ['glace', 'cake', 'pâtisserie', 'chocolat', 'donut'], emoji: '🍦' },
       'Viande / Grillade': { keywords: ['viande', 'steak', 'entrecôte', 'entrecote', 'lahma', 'lahmé', 'lahme', 'lahem', 'lahm', 'lham', 'l7am', 'l7em', 'lhem', 'l7ma', 'لحمة', 'لحم', 'boeuf', 'bœuf', 'veau', 'agneau', 'mouton', 'côtelette', 'cotelette', 'bavette', 'filet de boeuf', 'kefta', 'kafta', 'kofta', 'senia', 'siniye', 'siniyeh', 'lahma bel senia', 'lahmé bi siniyé', 'mechoui', 'grillade'], emoji: '🥩' },
-      'Libanais/Oriental': { keywords: ['libanais', 'chawarma', 'shawarma', 'falafel', 'kebab', 'kabab', 'kabeb', 'kebeb', 'taouk', 'chich taouk', 'maajouka', 'maajou9a', 'mchakkel', 'mchakel', 'tahina', 'tahini', 'tahine', 'arayes', 'manakish', 'manouche'], emoji: '🥙' },
+      'Libanais/Oriental': { keywords: ['libanais', 'chawarma', 'shawarma', 'falafel', 'kebab', 'kabab', 'kabeb', 'kebeb', 'taouk', 'chich taouk', ...ORIENTAL_PRIORITY_DISH_KEYWORDS, 'mchakkel', 'mchakel', 'tahina', 'tahini', 'tahine', 'arayes', 'manakish', 'manouche'], emoji: '🥙' },
       'Salade/Bowl': { keywords: ['salade', 'healthy', 'bowl'], emoji: '🥗' },
       'Plat Tunisien': { keywords: ['fricassé', 'ojja', 'kammounia', 'brik', 'couscous', 'tunisien', 'mloukhia'], emoji: '🇹🇳' },
     };
@@ -751,20 +751,34 @@ export default function DecisionMaker() {
       // Specialty stats logic
       const processSpecialty = (text: string) => {
         const textLower = text.toLowerCase().trim();
+        const textNormalized = textLower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         if (!textLower) return;
 
         // Skip if it looks like a cinema theater or a movie-related entry (e.g. if category was misassigned)
         if (v.category === 'Cinéma' || textLower.includes('cinéma') || textLower.includes('pathé') || textLower.includes('abc') || textLower.includes('amiral')) return;
 
         let matched = false;
+
+        // 0. Priorité explicite pour sojok / maajouka / maajou9a et dérivés (ex: "sojok lahma") -> Libanais/Oriental
+        if (matchesOrientalPriorityDish(textLower)) {
+          if (!bySpecialty['Libanais/Oriental']) {
+            bySpecialty['Libanais/Oriental'] = { count: 0, topPlaces: {}, emoji: specialtyMap['Libanais/Oriental'].emoji };
+          }
+          bySpecialty['Libanais/Oriental'].count++;
+          bySpecialty['Libanais/Oriental'].topPlaces[v.placeName] = (bySpecialty['Libanais/Oriental'].topPlaces[v.placeName] || 0) + 1;
+          matched = true;
+        }
+
         // 1. Try Map with keywords (Group by main specialty)
-        for (const [sName, sData] of Object.entries(specialtyMap)) {
-          if (sData.keywords.some(kw => textLower.includes(kw))) {
-            if (!bySpecialty[sName]) bySpecialty[sName] = { count: 0, topPlaces: {}, emoji: sData.emoji };
-            bySpecialty[sName].count++;
-            bySpecialty[sName].topPlaces[v.placeName] = (bySpecialty[sName].topPlaces[v.placeName] || 0) + 1;
-            matched = true;
-            break;
+        if (!matched) {
+          for (const [sName, sData] of Object.entries(specialtyMap)) {
+            if (sData.keywords.some(kw => textLower.includes(kw) || textNormalized.includes(kw))) {
+              if (!bySpecialty[sName]) bySpecialty[sName] = { count: 0, topPlaces: {}, emoji: sData.emoji };
+              bySpecialty[sName].count++;
+              bySpecialty[sName].topPlaces[v.placeName] = (bySpecialty[sName].topPlaces[v.placeName] || 0) + 1;
+              matched = true;
+              break;
+            }
           }
         }
 
@@ -779,11 +793,23 @@ export default function DecisionMaker() {
         }
       };
 
-      // Specialty stats logic - Only count for Restaurant, Brunch, and Fast Food
-      if (['Restaurant', 'Brunch', 'Fast Food'].includes(v.category)) {
-        if (v.orderedItem) {
-          const items = v.orderedItem.split(',').map(s => s.trim()).filter(Boolean);
+      // Specialty stats logic - Count for food categories, or any visit explicitly mentioning sojok / maajouka / maajou9a (incl. Momenty)
+      const rawPrimaryDish = (v.orderedItem || v.dishName || '').trim();
+      const rawMomentyDesc = [((v as any).description || '').trim(), (v.note || '').trim()]
+        .filter(Boolean)
+        .join(' ');
+      const hasOrientalPriorityMention =
+        matchesOrientalPriorityDish(rawPrimaryDish) || matchesOrientalPriorityDish(rawMomentyDesc);
+
+      if (['Restaurant', 'Brunch', 'Fast Food', 'Autre'].includes(v.category) || hasOrientalPriorityMention) {
+        if (rawPrimaryDish) {
+          const items = rawPrimaryDish.split(',').map(s => s.trim()).filter(Boolean);
           items.forEach(item => processSpecialty(item));
+          if (rawMomentyDesc && matchesOrientalPriorityDish(rawMomentyDesc) && !matchesOrientalPriorityDish(rawPrimaryDish)) {
+            processSpecialty(rawMomentyDesc);
+          }
+        } else if (hasOrientalPriorityMention || (v.source === 'momenty' && rawMomentyDesc)) {
+          processSpecialty(rawMomentyDesc);
         } else {
           // Fallback: If no dish was recorded, check the place's known specialties
           const placeData = allPlaces.find(p => p.name === v.placeName);

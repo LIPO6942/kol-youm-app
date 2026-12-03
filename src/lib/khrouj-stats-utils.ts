@@ -97,10 +97,20 @@ export function getDishEmoji(text: string): string {
     t.includes('kebab') || t.includes('kabab') || t.includes('senia') || t.includes('siniye') ||
     t.includes('siniyeh') || t.includes('tahina') || t.includes('tahini') || t.includes('tahine') ||
     t.includes('sfiha') || t.includes('arayes') || t.includes('makanek') || t.includes('soujouk') ||
-    t.includes('sujuk') || t.includes('mechoui') || t.includes('mchoui') || t.includes('machawi')
+    t.includes('sujuk') || t.includes('sojok') || t.includes('sojo9') || t.includes('sojokh') ||
+    t.includes('sojuk') || t.includes('sojouk') || t.includes('soujok') || t.includes('soujo9') ||
+    t.includes('soujou9') || t.includes('soudjouk') || t.includes('sujok') || t.includes('sujouk') ||
+    t.includes('sudjuk') || t.includes('sodjok') || t.includes('sodjouk') || t.includes('sjok') ||
+    t.includes('sjo9') || t.includes('سجق') || t.includes('mechoui') || t.includes('mchoui') || t.includes('machawi')
   ) return '🥩';
 
-  if (t.includes('chawarma') || t.includes('shawarma') || t.includes('falafel') || t.includes('maajouka') || t.includes('mchakkel')) return '🥙';
+  if (
+    t.includes('chawarma') || t.includes('shawarma') || t.includes('falafel') || t.includes('mchakkel') ||
+    t.includes('maajouk') || t.includes('maajou9') || t.includes('majouk') || t.includes('majou9') ||
+    t.includes('ma3jouk') || t.includes('ma3jou9') || t.includes('m3ajouk') || t.includes('m3ajou9') ||
+    t.includes('ma9jouk') || t.includes('maajouq') || t.includes('maajouga') || t.includes('ma3jouga') ||
+    t.includes('maajuka') || t.includes('معجوقة') || t.includes('معجوكة')
+  ) return '🥙';
   if (t.includes('sushi') || t.includes('maki') || t.includes('sashimi')) return '🍣';
 
   // Soups & Bowls
@@ -129,6 +139,29 @@ export function getDishEmoji(text: string): string {
 
 // Helper: Normalize strings for comparsion
 const normalize = (str: string) => str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+export const SOJOK_ORIENTAL_KEYWORDS = [
+    'sojok', 'sojo9', 'sojokh', 'sojuk', 'sojouk', 'soujok', 'soujo9', 'soujouk', 'soujou9',
+    'soudjouk', 'sujuk', 'sujok', 'sujouk', 'sudjuk', 'sodjok', 'sodjouk', 'sjok', 'sjo9', 'سجق',
+];
+
+export const MAAJOUKA_ORIENTAL_KEYWORDS = [
+    'maajouka', 'maajou9a', 'maajouga', 'maajouqa', 'maajuka', 'majouka', 'majou9a',
+    'ma3jouka', 'ma3jou9a', 'ma3jouga', 'm3ajouka', 'm3ajou9a', 'ma9jouka',
+    'maajouk', 'maajou9', 'ma3jouk', 'ma3jou9', 'majouk', 'majou9', 'm3ajouk', 'm3ajou9',
+    'معجوقة', 'معجوكة',
+];
+
+export const ORIENTAL_PRIORITY_DISH_KEYWORDS = [
+    ...SOJOK_ORIENTAL_KEYWORDS,
+    ...MAAJOUKA_ORIENTAL_KEYWORDS,
+];
+
+export function matchesOrientalPriorityDish(rawText?: string): boolean {
+    if (!rawText) return false;
+    const normalized = normalize(rawText);
+    return ORIENTAL_PRIORITY_DISH_KEYWORDS.some((kw) => normalized.includes(kw));
+}
 
 export function getAvailableYears(): number[] {
     const currentYear = new Date().getFullYear();
@@ -161,10 +194,10 @@ const CUISINE_MAP: Record<string, string[]> = {
         'lahma', 'lahme', 'lahmé', 'lahem', 'lahm', 'lham', 'l7am', 'l7em', 'lhem', 'l7ma', 'لحمة', 'لحم',
         'lahma bel senia', 'lahme bel senia', 'lahmé bel senia', 'lahma bi tahina', 'lahmé bi tahiné', 'lahm bi tahini',
         'senia', 'siniye', 'siniyeh', 'tahina', 'tahini', 'tahine', 'tahiné', 'tehina', 'tehine',
-        'arayes', 'arayece', 'jawaneh', 'makanek', 'soujouk', 'sujuk', 'hummus bi lahme', 'houmous lahmé',
+        'arayes', 'arayece', 'jawaneh', 'makanek', ...SOJOK_ORIENTAL_KEYWORDS, 'hummus bi lahme', 'houmous lahmé',
         // === SANDWICHS ORIENTAUX ===
         'mchakkel', 'mchakel', 'mechakkel', 'mechakel', 'mechakl', 'mchakl',
-        'maajouka', 'maajou9a', 'majouka', 'ma3jouka', 'maajuka', 'ma9jouka',
+        ...MAAJOUKA_ORIENTAL_KEYWORDS,
         'sandwich kabab', 'sandwich kebab', 'sandwich chawarma', 'sandwich kofta', 'sandwich kafta',
         'sandwich oriental', 'sandwich libanais', 'sandwich syrien',
         // === MEZZÉ / ENTRÉES ===
@@ -220,12 +253,19 @@ const CUISINE_MAP: Record<string, string[]> = {
 };
 
 function detectCuisine(visit: VisitLog, customRules: Record<string, string> = {}): string | null {
-    const item = normalize(visit.orderedItem || "");
+    // Inclure tous les champs texte possibles (notamment ceux envoyés par Momenty : dishName, description, note)
+    const rawDishText = [
+        visit.orderedItem,
+        visit.dishName,
+        (visit as any).description,
+        visit.note,
+    ].filter(Boolean).join(' ');
+    const item = normalize(rawDishText);
     const possibleCats = (visit.possibleCategories || []).map(normalize);
     const cat = normalize(visit.category || "");
 
-    // 0. Explicit exclusion/skip for "Café" and "Cinéma"
-    if (cat.includes('cafe') || cat.includes('cinema')) return null;
+    // 0. Always exclude Cinéma
+    if (cat.includes('cinema')) return null;
 
     // 1. PRIORITY 0 — Custom user-defined rules (checked first, exact substring match)
     for (const [keyword, cuisine] of Object.entries(customRules)) {
@@ -235,14 +275,25 @@ function detectCuisine(visit: VisitLog, customRules: Record<string, string> = {}
         }
     }
 
+    // 1b. Priorité explicite pour sojok / maajouka / maajou9a et leurs dérivés (même dans une phrase ex: "sojok lahma", ou depuis Momenty)
+    if (matchesOrientalPriorityDish(item) || matchesOrientalPriorityDish(visit.placeName)) {
+        return 'Oriental';
+    }
+
+    // Skip plain Café visits without explicit dish match
+    if (cat.includes('cafe')) return null;
+
     // 2. Check Ordered Item Keywords against built-in map
     for (const [cuisine, keywords] of Object.entries(CUISINE_MAP)) {
-        if (keywords.some(k => item.includes(k))) return cuisine;
+        if (keywords.some(k => item.includes(normalize(k)))) return cuisine;
     }
 
     // 3. Check Category Explicitly
     for (const [cuisine, keywords] of Object.entries(CUISINE_MAP)) {
-        if (keywords.some(k => cat.includes(k) || possibleCats.some(pc => pc.includes(k)))) {
+        if (keywords.some(k => {
+            const nk = normalize(k);
+            return cat.includes(nk) || possibleCats.some(pc => pc.includes(nk));
+        })) {
             return cuisine;
         }
     }
@@ -521,9 +572,10 @@ export function getCulinaryPassport(visits: VisitLog[] = [], customDishRules: Re
 
         cuisineStats[cuisine].places[visit.placeName].count += 1;
 
-        if (visit.orderedItem) {
-            const items = visit.orderedItem.split(',').map(s => s.trim()).filter(Boolean);
-            items.forEach(item => {
+        const primaryItemText = visit.orderedItem || visit.dishName || (visit as any).description || '';
+        if (primaryItemText) {
+            const items = primaryItemText.split(',').map((s: string) => s.trim()).filter(Boolean);
+            items.forEach((item: string) => {
                 cuisineStats[cuisine].places[visit.placeName].items[item] = (cuisineStats[cuisine].places[visit.placeName].items[item] || 0) + 1;
             });
         }
