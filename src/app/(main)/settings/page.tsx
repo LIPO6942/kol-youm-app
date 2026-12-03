@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Save, Edit2, Database, RefreshCw, Plus, Trash2, X, UtensilsCrossed, Coffee, Sandwich, Pizza, Sun, Mountain, ShoppingBag, Loader2, User, UserSquare, UploadCloud, MapPin, Sparkles, Flame, ChefHat, Clapperboard, Film, History, Mail, ArrowRightLeft, RotateCcw, AlertCircle, AlertTriangle, Key, EyeOff, Search, Download, FileSpreadsheet, ShieldCheck } from 'lucide-react';
+import { getCompletedCapsules, getSavedFavorites, mergeCompletedCapsules, mergeFavoritesSavoir } from '@/lib/5amem/capsule-storage';
 import { findSimilarPlaceInZone, SimilarPlaceMatch } from '@/lib/place-matching-utils';
 import { updateCustomDishRules } from '@/lib/firebase/firestore';
 import { Badge } from '@/components/ui/badge';
@@ -1387,9 +1388,13 @@ export default function SettingsPage() {
       const watchlistSeriesCount = userProfile.seriesToWatch?.length || 0;
       const wardrobeCount = userProfile.wardrobe?.length || 0;
       const brainAttemptsCount = userProfile.brainAttempts?.length || 0;
+      const mergedCapsules = mergeCompletedCapsules(getCompletedCapsules(), userProfile.completedCapsules || []);
+      const mergedFavorites = mergeFavoritesSavoir(getSavedFavorites(), userProfile.favoritesSavoir || []);
 
       // Copie en lecture seule sans exposer le token push FCM
       const { fcmToken: _omittedToken, ...safeProfileData } = userProfile;
+      safeProfileData.completedCapsules = mergedCapsules;
+      safeProfileData.favoritesSavoir = mergedFavorites;
 
       const exportPayload = {
         meta: {
@@ -1407,6 +1412,7 @@ export default function SettingsPage() {
           watchlistSeriesCount,
           wardrobeCount,
           brainAttemptsCount,
+          completedCapsulesCount: mergedCapsules.length,
         },
         data: safeProfileData,
       };

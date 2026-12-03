@@ -4,6 +4,8 @@ import { db as firestoreDb } from "./client";
 import { getUserFromDb, storeUserInDb } from "@/lib/indexeddb";
 import { mergeVisits, validateVisitsMutation } from "@/lib/khrouj-visits-manager";
 import { withOfflineFallback } from "@/lib/offline-sync-queue";
+import type { CompletedCapsuleRecord } from "@/lib/5amem/capsule-types";
+import { mergeCompletedCapsules, mergeFavoritesSavoir, type SavedSavoirItem } from "@/lib/5amem/capsule-storage";
 
 // ── Déclaré ici en premier pour éviter tout problème de TDZ ou de bundling ──
 export const isTestMovieTitle = (title?: any): boolean => {
@@ -295,6 +297,8 @@ export type UserProfile = {
     seenQuestions?: string[];
     seenTalla3Challenges?: string[];
     triviaFeedback?: TriviaFeedback[];
+    completedCapsules?: CompletedCapsuleRecord[];
+    favoritesSavoir?: SavedSavoirItem[];
     // Tfarrej preferences
     preferredCountries?: string[];
     preferredMinRating?: number;
@@ -352,6 +356,8 @@ export async function createUserProfile(uid: string, data: { email: string | nul
         seenQuestions: [],
         seenTalla3Challenges: [],
         triviaFeedback: [],
+        completedCapsules: [],
+        favoritesSavoir: [],
     };
     const { fullBodyPhotoUrl, closeupPhotoUrl, ...firestoreProfile } = userProfile;
     await setDoc(doc(firestoreDb, "users", uid), firestoreProfile);
@@ -2059,6 +2065,147 @@ export async function clearBrainAttempts(uid: string) {
             brainAttempts: []
         };
         await storeUserInDb(uid, updatedProfile);
+    }
+}
+
+/**
+ * Supprime récursivement les propriétés undefined (Firestore refuse les valeurs undefined).
+ */
+function stripUndefinedDeep<T>(value: T): T {
+    if (Array.isArray(value)) {
+        return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+    }
+    if (value !== null && typeof value === 'object') {
+        const cleaned: Record<string, any> = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (v !== undefined) {
+                cleaned[k] = stripUndefinedDeep(v);
+            }
+        }
+        return cleaned as T;
+    }
+    return value;
+}
+
+/**
+ * Sauvegarde une nouvelle Capsule 5amem complétée dans Firestore de manière additive et sans perte.
+ */
+export async function saveCompletedCapsuleToFirestore(
+    uid: string,
+    record: CompletedCapsuleRecord
+): Promise<CompletedCapsuleRecord[] | null> {
+    if (!uid || uid === 'guest') return null;
+    try {
+        const userRef = doc(firestoreDb, 'users', uid);
+        let remoteCapsules: CompletedCapsuleRecord[] = [];
+        try {
+            const snap = await getDoc(userRef);
+            if (snap.exists() && Array.isArray(snap.data()?.completedCapsules)) {
+                remoteCapsules = snap.data()!.completedCapsules;
+            }
+        } catch {}
+
+        const localProfile = await getUserFromDb(uid);
+        const localCapsules = localProfile?.completedCapsules || [];
+        const base = mergeCompletedCapsules(localCapsules, remoteCapsules);
+        const merged = stripUndefinedDeep(mergeCompletedCapsules([record], base));
+
+        await setDoc(userRef, { completedCapsules: merged }, { merge: true });
+
+        if (localProfile) {
+            await storeUserInDb(uid, {
+                ...localProfile,
+                completedCapsules: merged,
+            });
+        }
+
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('kolyoum_5amem_updated', {
+                detail: { completedCapsules: merged }
+            }));
+        }
+
+        return merged;
+    } catch (err) {
+        console.warn('[5amem Cloud Sync] Erreur sauvegarde capsule:', err);
+        return null;
+    }
+}
+
+/**
+ * Synchronise sans perte les capsules locales (et favoris) avec Firestore.
+ */
+export async function sync5amemCapsulesToFirestore(
+    uid: string,
+    localCapsules: CompletedCapsuleRecord[],
+    localFavorites?: SavedSavoirItem[]
+): Promise<{
+    completedCapsules: CompletedCapsuleRecord[];
+    favoritesSavoir: SavedSavoirItem[];
+} | null> {
+    if (!uid || uid === 'guest') return null;
+    try {
+        const userRef = doc(firestoreDb, 'users', uid);
+        let remoteCapsules: CompletedCapsuleRecord[] = [];
+        let remoteFavorites: SavedSavoirItem[] = [];
+
+        try {
+            const snap = await getDoc(userRef);
+            if (snap.exists()) {
+                const data = snap.data();
+                if (Array.isArray(data?.completedCapsules)) {
+                    remoteCapsules = data.completedCapsules;
+                }
+                if (Array.isArray(data?.favoritesSavoir)) {
+                    remoteFavorites = data.favoritesSavoir;
+                }
+            }
+        } catch {}
+
+        const localProfile = await getUserFromDb(uid);
+        const mergedCapsules = stripUndefinedDeep(
+            mergeCompletedCapsules(
+                mergeCompletedCapsules(localCapsules, localProfile?.completedCapsules || []),
+                remoteCapsules
+            )
+        );
+        const mergedFavorites = stripUndefinedDeep(
+            mergeFavoritesSavoir(
+                mergeFavoritesSavoir(localFavorites || [], localProfile?.favoritesSavoir || []),
+                remoteFavorites
+            )
+        );
+
+        await setDoc(
+            userRef,
+            {
+                completedCapsules: mergedCapsules,
+                favoritesSavoir: mergedFavorites,
+            },
+            { merge: true }
+        );
+
+        if (localProfile) {
+            await storeUserInDb(uid, {
+                ...localProfile,
+                completedCapsules: mergedCapsules,
+                favoritesSavoir: mergedFavorites,
+            });
+        }
+
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('kolyoum_5amem_updated', {
+                detail: { completedCapsules: mergedCapsules, favoritesSavoir: mergedFavorites }
+            }));
+        }
+
+        return {
+            completedCapsules: mergedCapsules,
+            favoritesSavoir: mergedFavorites,
+        };
+    } catch (err) {
+        console.warn('[5amem Cloud Sync] Erreur synchronisation globale:', err);
+        return null;
     }
 }
 

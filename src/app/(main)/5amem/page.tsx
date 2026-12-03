@@ -17,6 +17,7 @@ import {
   Sparkles,
   CheckCircle2,
   Globe,
+  Cloud,
 } from 'lucide-react';
 import type {
   DailyCapsule,
@@ -31,7 +32,10 @@ import {
   isBonusUnlockedForStreak,
   calculateCurrentStreak,
   getAllLearnedWords,
+  mergeAndPersistCapsulesLocally,
 } from '@/lib/5amem/capsule-storage';
+import { useAuth } from '@/hooks/use-auth';
+import { sync5amemCapsulesToFirestore } from '@/lib/firebase/firestore';
 import { generateDailyCapsuleAction } from '@/app/actions/generate-daily-capsule';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
 import CapsuleTunnel from '@/components/5amem/capsule-tunnel';
@@ -41,8 +45,10 @@ import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
 export default function AmemPage() {
+  const { user, userProfile } = useAuth();
   const [todayDate] = useState(() => getTodayDateString());
   const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
+  const [cloudSynced, setCloudSynced] = useState(false);
 
   const [completedByLang, setCompletedByLang] = useState<{
     fr: CompletedCapsuleRecord | null;
@@ -64,7 +70,7 @@ export default function AmemPage() {
   const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
 
-  // État local initial (complétions FR/EN + bonus + streak)
+  // État local initial (complétions FR/EN + bonus + streak) + Synchro Cloud Firestore bidirectionnelle
   useEffect(() => {
     setCompletedByLang({
       fr: getTodayCompletedRecord('fr'),
@@ -75,6 +81,33 @@ export default function AmemPage() {
     }
     setStreak(calculateCurrentStreak());
   }, []);
+
+  useEffect(() => {
+    if (!user?.uid || !userProfile) return;
+
+    const { mergedCapsules, mergedFavorites, needsCloudUpload } = mergeAndPersistCapsulesLocally(
+      userProfile.completedCapsules,
+      userProfile.favoritesSavoir
+    );
+
+    // Mettre à jour l'état visuel immédiatement après fusion Cloud <-> Local
+    setCompletedByLang({
+      fr: getTodayCompletedRecord('fr'),
+      en: getTodayCompletedRecord('en'),
+    });
+    setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
+    setStreak(calculateCurrentStreak());
+
+    if (needsCloudUpload) {
+      sync5amemCapsulesToFirestore(user.uid, mergedCapsules, mergedFavorites)
+        .then((res) => {
+          if (res) setCloudSynced(true);
+        })
+        .catch(() => {});
+    } else {
+      setCloudSynced(true);
+    }
+  }, [user?.uid, userProfile?.completedCapsules, userProfile?.favoritesSavoir]);
 
   // Charger la capsule de la langue sélectionnée (mise en cache en mémoire)
   useEffect(() => {
@@ -216,6 +249,11 @@ export default function AmemPage() {
           >
             <BookOpen className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
             <span className="hidden sm:inline">Mon Carnet</span>
+            {cloudSynced && (
+              <span title="Sauvegarde Cloud active" className="inline-flex items-center">
+                <Cloud className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              </span>
+            )}
           </Button>
         </div>
       </div>

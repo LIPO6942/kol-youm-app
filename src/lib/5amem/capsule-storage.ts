@@ -245,3 +245,117 @@ export function toggleFavoriteSavoir(item: Omit<SavedSavoirItem, 'addedAt'>): bo
 export function isFavoriteSavoir(id: string): boolean {
   return getSavedFavorites().some(i => i.id === id);
 }
+
+/**
+ * Clé unique déterministe d'une capsule complétée (date + langue + main/bonus)
+ */
+export function getCapsuleRecordKey(c: CompletedCapsuleRecord): string {
+  return `${c.date}_${getRecordLanguage(c)}_${c.isBonus ? 'bonus' : 'main'}`;
+}
+
+/**
+ * Fusion sans perte entre les capsules locales et les capsules Firestore.
+ */
+export function mergeCompletedCapsules(
+  localList: CompletedCapsuleRecord[] = [],
+  remoteList: CompletedCapsuleRecord[] = []
+): CompletedCapsuleRecord[] {
+  const map = new Map<string, CompletedCapsuleRecord>();
+
+  const upsert = (item: CompletedCapsuleRecord) => {
+    if (!item || !item.date) return;
+    const key = getCapsuleRecordKey(item);
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, {
+        ...item,
+        language: getRecordLanguage(item),
+        isBonus: Boolean(item.isBonus),
+      });
+    } else {
+      const existingTime = Number(existing.completedAt) || 0;
+      const itemTime = Number(item.completedAt) || 0;
+      const winner = itemTime >= existingTime ? item : existing;
+      const other = itemTime >= existingTime ? existing : item;
+      map.set(key, {
+        ...other,
+        ...winner,
+        language: getRecordLanguage(winner),
+        isBonus: Boolean(winner.isBonus),
+        streak: Math.max(Number(winner.streak) || 1, Number(other.streak) || 1),
+      });
+    }
+  };
+
+  (Array.isArray(remoteList) ? remoteList : []).forEach(upsert);
+  (Array.isArray(localList) ? localList : []).forEach(upsert);
+
+  return Array.from(map.values()).sort((a, b) => {
+    const dateCmp = String(b.date).localeCompare(String(a.date));
+    if (dateCmp !== 0) return dateCmp;
+    return (Number(b.completedAt) || 0) - (Number(a.completedAt) || 0);
+  });
+}
+
+/**
+ * Fusion sans perte des favoris Carnet de Savoirs.
+ */
+export function mergeFavoritesSavoir(
+  localList: SavedSavoirItem[] = [],
+  remoteList: SavedSavoirItem[] = []
+): SavedSavoirItem[] {
+  const map = new Map<string, SavedSavoirItem>();
+
+  const upsert = (item: SavedSavoirItem) => {
+    if (!item || !item.id) return;
+    const existing = map.get(item.id);
+    if (!existing || (Number(item.addedAt) || 0) >= (Number(existing.addedAt) || 0)) {
+      map.set(item.id, item);
+    }
+  };
+
+  (Array.isArray(remoteList) ? remoteList : []).forEach(upsert);
+  (Array.isArray(localList) ? localList : []).forEach(upsert);
+
+  return Array.from(map.values()).sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0));
+}
+
+/**
+ * Synchronise le localStorage avec les données Cloud reçues de Firestore sans aucune perte,
+ * et indique si des capsules locales inédites doivent être renvoyées vers Firestore.
+ */
+export function mergeAndPersistCapsulesLocally(
+  remoteCapsules?: CompletedCapsuleRecord[],
+  remoteFavorites?: SavedSavoirItem[]
+): {
+  mergedCapsules: CompletedCapsuleRecord[];
+  mergedFavorites: SavedSavoirItem[];
+  needsCloudUpload: boolean;
+} {
+  const localCapsules = getCompletedCapsules();
+  const localFavorites = getSavedFavorites();
+
+  const mergedCapsules = mergeCompletedCapsules(localCapsules, remoteCapsules || []);
+  const mergedFavorites = mergeFavoritesSavoir(localFavorites, remoteFavorites || []);
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(COMPLETED_CAPSULES_KEY, JSON.stringify(mergedCapsules));
+      localStorage.setItem(FAVORITES_SAVOIR_KEY, JSON.stringify(mergedFavorites));
+    } catch (err) {
+      console.warn('[Capsule Storage] Erreur persistance fusionnée:', err);
+    }
+  }
+
+  const remoteKeys = new Set((remoteCapsules || []).map(getCapsuleRecordKey));
+  const hasNewCapsulesForCloud = mergedCapsules.some(c => !remoteKeys.has(getCapsuleRecordKey(c)));
+
+  const remoteFavIds = new Set((remoteFavorites || []).map(f => f.id));
+  const hasNewFavoritesForCloud = mergedFavorites.some(f => !remoteFavIds.has(f.id));
+
+  return {
+    mergedCapsules,
+    mergedFavorites,
+    needsCloudUpload: hasNewCapsulesForCloud || hasNewFavoritesForCloud,
+  };
+}

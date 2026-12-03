@@ -10,6 +10,7 @@ import { getUserFromDb, storeUserInDb } from '@/lib/indexeddb';
 import { updateUserProfile as updateProfileInFirestore, purgeTestMovieData, sanitizeAndHealMovieData } from '@/lib/firebase/firestore';
 import { mergeVisits } from '@/lib/khrouj-visits-manager';
 import { flushPendingOps, getPendingCount } from '@/lib/offline-sync-queue';
+import { mergeCompletedCapsules, mergeFavoritesSavoir, mergeAndPersistCapsulesLocally } from '@/lib/5amem/capsule-storage';
 
 interface AuthContextType {
   user: User | null;
@@ -220,6 +221,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         });
         return;
       }
+      if (e.type === 'kolyoum_5amem_updated' && detail) {
+        setUserProfile(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            ...(Array.isArray(detail.completedCapsules) ? { completedCapsules: detail.completedCapsules } : {}),
+            ...(Array.isArray(detail.favoritesSavoir) ? { favoritesSavoir: detail.favoritesSavoir } : {}),
+          };
+        });
+        return;
+      }
       if (detail?.ranking && detail?.monthKey) {
         const isTv = detail.mediaType === 'tv';
         setUserProfile(prev => {
@@ -253,6 +265,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     window.addEventListener('kolyoum_movie_date_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_visit_deleted', handleRankingUpdate);
     window.addEventListener('kolyoum_visit_updated', handleRankingUpdate);
+    window.addEventListener('kolyoum_5amem_updated', handleRankingUpdate);
     return () => {
       window.removeEventListener('kolyoum_ranking_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_series_ranking_updated', handleRankingUpdate);
@@ -261,6 +274,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('kolyoum_movie_date_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_visit_deleted', handleRankingUpdate);
       window.removeEventListener('kolyoum_visit_updated', handleRankingUpdate);
+      window.removeEventListener('kolyoum_5amem_updated', handleRankingUpdate);
     };
   }, []);
 
@@ -357,7 +371,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           });
           return Array.from(map.values());
         })(),
+        completedCapsules: mergeCompletedCapsules(localProfile?.completedCapsules, firestoreData?.completedCapsules),
+        favoritesSavoir: mergeFavoritesSavoir(localProfile?.favoritesSavoir, firestoreData?.favoritesSavoir),
       } as UserProfile;
+      mergeAndPersistCapsulesLocally(merged.completedCapsules, merged.favoritesSavoir);
       await storeUserInDb(user.uid, merged);
       setUserProfile(merged);
       return {
@@ -508,8 +525,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               ...(firestoreData?.movieSagaLinks || {}),
               ...(localProfile?.movieSagaLinks || {}),
             },
+            completedCapsules: mergeCompletedCapsules(localProfile?.completedCapsules, firestoreData?.completedCapsules),
+            favoritesSavoir: mergeFavoritesSavoir(localProfile?.favoritesSavoir, firestoreData?.favoritesSavoir),
           } as UserProfile;
-          
+
+          // Synchroniser également les capsules Cloud vers localStorage (Wrap-Up + Carnet 5amem)
+          const { mergedCapsules, mergedFavorites } = mergeAndPersistCapsulesLocally(
+            finalProfile.completedCapsules,
+            finalProfile.favoritesSavoir
+          );
+          finalProfile.completedCapsules = mergedCapsules;
+          finalProfile.favoritesSavoir = mergedFavorites;
+
           await storeUserInDb(user.uid, finalProfile);
         } else if (localProfile) {
           finalProfile = {

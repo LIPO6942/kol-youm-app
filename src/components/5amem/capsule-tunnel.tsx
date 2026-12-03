@@ -33,6 +33,8 @@ import StepSwipeQuiz from './step-swipe-quiz';
 import WordRevealText from './word-reveal-text';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { saveCompletedCapsule } from '@/lib/5amem/capsule-storage';
+import { saveCompletedCapsuleToFirestore } from '@/lib/firebase/firestore';
+import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 
 interface CapsuleTunnelProps {
@@ -56,6 +58,7 @@ export default function CapsuleTunnel({
   onComplete,
   onClose,
 }: CapsuleTunnelProps) {
+  const { user } = useAuth();
   const lang: ExpressionLanguage = capsule.language || capsule.expression.language || 'fr';
   const isEn = lang === 'en';
 
@@ -166,6 +169,11 @@ export default function CapsuleTunnel({
       storyUrl: wikipediaUrl,
       isBonus,
     });
+
+    if (user?.uid) {
+      // Sauvegarde Cloud asynchrone sans bloquer la transition UI
+      saveCompletedCapsuleToFirestore(user.uid, record).catch(() => {});
+    }
 
     soundFX.playSuccess();
     onComplete(record);

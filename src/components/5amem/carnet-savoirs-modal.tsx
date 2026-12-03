@@ -11,8 +11,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Search, BookOpen, ExternalLink } from 'lucide-react';
-import { getCompletedCapsules, getRecordLanguage } from '@/lib/5amem/capsule-storage';
+import { Search, BookOpen, ExternalLink, Cloud } from 'lucide-react';
+import { getCompletedCapsules, getRecordLanguage, mergeCompletedCapsules } from '@/lib/5amem/capsule-storage';
+import { useAuth } from '@/hooks/use-auth';
 
 interface CarnetSavoirsModalProps {
   isOpen: boolean;
@@ -23,12 +24,16 @@ export default function CarnetSavoirsModal({
   isOpen,
   onOpenChange,
 }: CarnetSavoirsModalProps) {
+  const { user, userProfile } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'words' | 'expressions' | 'history'>('words');
 
   const records = useMemo(() => {
-    return getCompletedCapsules();
-  }, [isOpen]);
+    return mergeCompletedCapsules(
+      getCompletedCapsules(),
+      userProfile?.completedCapsules || []
+    );
+  }, [isOpen, userProfile?.completedCapsules]);
 
   const filteredRecords = useMemo(() => {
     if (!searchQuery.trim()) return records;
@@ -50,6 +55,12 @@ export default function CarnetSavoirsModal({
           <DialogTitle className="text-xl font-headline font-black flex items-center gap-2 text-slate-900 dark:text-white">
             <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             <span>Mon Carnet de Savoirs</span>
+            {user?.uid && (
+              <Badge variant="outline" className="ml-auto text-[10px] font-semibold border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 gap-1">
+                <Cloud className="h-3 w-3" />
+                Cloud
+              </Badge>
+            )}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
             Vos acquis et pépites culturelles accumulés sur 5amem.
