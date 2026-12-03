@@ -75,13 +75,15 @@ export default function CapsuleTunnel({
   const [step4Done, setStep4Done] = useState(false);
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
+  const [showWordExplanation, setShowWordExplanation] = useState(false);
   const [imgSrc, setImgSrc] = useState(
     capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg'
   );
 
   useEffect(() => {
     setImgSrc(capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg');
-  }, [capsule.climax.imageUrl]);
+    setShowWordExplanation(false);
+  }, [capsule.climax.imageUrl, capsule.id]);
 
   const wikipediaUrl =
     capsule.climax.storyUrl ||
@@ -406,13 +408,21 @@ export default function CapsuleTunnel({
                   <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
                     <WordRevealText text={capsule.climax.storyText} wordDelayMs={34} />{' '}
                     {isScrabbleSolved ? (
-                      <motion.span
+                      <motion.button
+                        type="button"
+                        onClick={() => setShowWordExplanation((prev) => !prev)}
                         initial={{ scale: 0.85, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
-                        className="inline-block px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-headline font-black text-xs not-italic align-baseline"
+                        title={
+                          isEn
+                            ? 'Tap this word to read its explanation'
+                            : 'Touchez ce mot pour voir son explication'
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-800 dark:text-emerald-200 font-headline font-black text-xs not-italic align-baseline underline decoration-dotted underline-offset-2 cursor-pointer transition-colors"
                       >
-                        {capsule.climax.targetWord}
-                      </motion.span>
+                        <span>{capsule.climax.targetWord}</span>
+                        <BookOpen className="h-3 w-3 shrink-0" />
+                      </motion.button>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-blue-500/50 bg-blue-500/10 text-blue-700 dark:text-blue-300 font-mono font-bold text-[10px] not-italic animate-pulse align-baseline">
                         <Lock className="h-2.5 w-2.5" />
@@ -423,12 +433,61 @@ export default function CapsuleTunnel({
                     )}
                   </div>
 
+                  {isScrabbleSolved && (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowWordExplanation((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+                      >
+                        <BookOpen className="h-3 w-3 shrink-0" />
+                        <span>
+                          {showWordExplanation
+                            ? isEn
+                              ? `Hide explanation for "${capsule.climax.targetWord}"`
+                              : `Masquer l’explication de « ${capsule.climax.targetWord} »`
+                            : isEn
+                              ? `Tap "${capsule.climax.targetWord}" above (or on the green tiles) to read its meaning`
+                              : `Touchez le mot « ${capsule.climax.targetWord} » ci-dessus (ou sur les tuiles vertes) pour lire son explication`}
+                        </span>
+                      </button>
+
+                      <AnimatePresence>
+                        {showWordExplanation && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="p-3 rounded-2xl bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/30 text-xs text-slate-800 dark:text-slate-100 leading-relaxed space-y-1">
+                              <span className="font-headline font-black text-blue-700 dark:text-blue-300 uppercase tracking-wide text-[11px] flex items-center gap-1.5">
+                                <BookOpen className="h-3.5 w-3.5" />
+                                <span>{capsule.climax.targetWord}</span>
+                              </span>
+                              <p>
+                                {capsule.climax.wordExplanation ||
+                                  `${capsule.climax.mysteryClue}${
+                                    capsule.climax.storyResolution
+                                      ? ` — ${capsule.climax.storyResolution}`
+                                      : ''
+                                  }`}
+                              </p>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  )}
+
                   <ScrabbleBoard
                     targetWord={capsule.climax.targetWord}
                     extraLetters={capsule.climax.extraLetters}
                     mysteryClue={capsule.climax.mysteryClue}
+                    secondaryClue={capsule.climax.secondaryClue}
                     language={lang}
                     onSuccess={handleScrabbleSolved}
+                    onWordTap={() => setShowWordExplanation((prev) => !prev)}
                   />
 
                   {isScrabbleSolved && (

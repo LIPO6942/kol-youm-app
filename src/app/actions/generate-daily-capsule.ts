@@ -580,6 +580,8 @@ CRITICAL LANGUAGE, LOGIC & GRAMMAR RULES:
    - "targetWord": UPPERCASE English word (6 to 11 letters, A-Z only) that feels cultured, evocative, and NOT immediately obvious (FORBID cliché easy words like SECRET, COURAGE, VISION, HOPE, LUCK, POWER, TRUTH, BRAVE, and NEVER pick the same word as Step 2's rareWord).
    - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", or "mysteryClue".
    - "mysteryClue": a subtle, indirect, lateral riddle (never a flat synonym or dead giveaway).
+   - "secondaryClue": a SECOND, different explanatory clue (etymology, metaphor, or conceptual angle, also avoiding root leaks) shown when the user asks for a second hint.
+   - "wordExplanation": a clear, informative 1-2 sentence explanation of what "targetWord" actually means, its nuance, and how it is used (shown when the user taps the solved word).
    - "extraLetters": 5 realistic common decoy letters (e.g. ["E", "T", "R", "S", "N"]) — AVOID rare dead-giveaway letters like X, K, Z, Q so the anagram feels genuinely clever.
 7. Never reuse these already-learned words: [${recentExclusions}].
 8. NEVER present an answer, myth, or fact in any step without explaining WHY it holds true.
@@ -653,6 +655,8 @@ Return strict JSON matching this schema:
     "imageCaption": "City, year",
     "storyText": "Short 2-3 sentence true story in English ending right before the target word (NEVER mention the target word or its root anywhere)...",
     "mysteryClue": "Subtle indirect riddle without root words",
+    "secondaryClue": "Different explanatory angle or etymological hint without root words",
+    "wordExplanation": "Clear 1-2 sentence explanation of targetWord's exact meaning and nuance",
     "targetWord": "TARGETWORD",
     "extraLetters": ["E", "T", "R", "S", "N"],
     "storyResolution": "Memorable 1-2 sentence resolution in English"
@@ -684,6 +688,8 @@ RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
    - "targetWord" : mot français nuancé, cultivé et NON évident en MAJUSCULES sans accents (6 à 11 lettres, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO, ni de reprendre le mot rare de l'Étape 2.
    - RÈGLE ANTI-FUITE STRICTE : le "targetWord", son radical ou un mot de la même famille ne doivent JAMAIS apparaître dans "storyTitle", "storyContext", "storyText" ni "mysteryClue".
    - "mysteryClue" : un indice subtil et évocateur (jamais un synonyme trop évident qui donne la réponse d'emblée).
+   - "secondaryClue" : une DEUXIÈME explication différente (angle étymologique, métaphore ou nuance culturelle, toujours sans révéler le mot ni sa racine) affichée au 2e clic sur Indice.
+   - "wordExplanation" : explication claire en 1 à 2 phrases du sens exact, de la nuance et de l'usage de "targetWord" (affichée lorsque l'utilisateur touche le mot après résolution).
    - "extraLetters" : 5 lettres pièges réalistes et fréquentes en français (ex: ["E", "R", "S", "N", "T"]) — ÉVITE les lettres rares trop faciles à éliminer comme X, K, Z, Q.
 7. Ne jamais réutiliser ces mots : [${recentExclusions}].
 8. Règle absolue : ne donne JAMAIS une information, un fait ou une réponse sans expliquer brièvement le pourquoi.
@@ -756,6 +762,8 @@ Format JSON obligatoire :
     "imageCaption": "Lieu, année",
     "storyText": "Récit court (2-3 phrases max) en français s'arrêtant pile avant le mot à trouver (sans jamais citer ce mot ni sa racine)...",
     "mysteryClue": "Indice subtil et indirect sans mot de la même famille",
+    "secondaryClue": "Deuxième angle explicatif ou étymologique sans mot de la même famille",
+    "wordExplanation": "Explication claire en 1 à 2 phrases du sens et de la nuance exacte du mot cible",
     "targetWord": "MOTCIBLE",
     "extraLetters": ["E", "R", "S", "N", "T"],
     "storyResolution": "Chute mémorable en 1 à 2 phrases en français."

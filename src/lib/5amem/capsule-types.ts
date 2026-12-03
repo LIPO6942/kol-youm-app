@@ -95,6 +95,8 @@ export interface DailyScrabbleClimax {
   storyUrl?: string;
   storyText: string; // Récit court et percutant s'arrêtant au mot manquant
   mysteryClue: string; // Indice pour guider le joueur
+  secondaryClue?: string; // 2e explication alternative pour le 2e indice
+  wordExplanation?: string; // Explication du mot cible révélée au clic après résolution
   targetWord: string; // Mot en MAJUSCULES sans accents à reconstituer
   extraLetters: string[]; // 2 à 3 lettres distractrices
   storyResolution: string; // Conclusion triomphale révélée après victoire
