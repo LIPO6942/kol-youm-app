@@ -157,3 +157,37 @@ export interface CompletedCapsuleRecord {
   specialKind?: CapsuleSpecialKind;
   specialReference?: string;
 }
+
+export type ReserveChallengeKind = 'movie' | 'dish';
+
+export interface ReserveChallengeItem {
+  id: string;
+  kind: ReserveChallengeKind;
+  title: string;
+  normalizedWord: string;
+  requiredCapsules: 6 | 7 | 8;
+  subtitle?: string;
+  description: string;
+  actionPrompt: string;
+  rating?: number;
+  year?: number | null;
+  posterUrl?: string | null;
+  countryOrOrigin?: string;
+}
+
+export interface UnlockedReserveReward extends ReserveChallengeItem {
+  unlockedAt: number;
+  capsulesSpent: number;
+  assembledByUser?: boolean;
+  addedToWatchlist?: boolean;
+}
+
+export interface LetterReserveState {
+  letterBank: string[];
+  capsulesInCycle: number;
+  currentTarget: ReserveChallengeItem | null;
+  pendingReward: UnlockedReserveReward | null;
+  completedHistory: UnlockedReserveReward[];
+  processedCapsuleIds?: string[];
+  updatedAt: number;
+}

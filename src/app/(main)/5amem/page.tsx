@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,7 @@ import type {
   DailyCapsule,
   CompletedCapsuleRecord,
   ExpressionLanguage,
+  LetterReserveState,
 } from '@/lib/5amem/capsule-types';
 import {
   getTodayDateString,
@@ -39,18 +40,34 @@ import {
   mergeAndPersistCapsulesLocally,
 } from '@/lib/5amem/capsule-storage';
 import { selectSpecialCapsuleContext } from '@/lib/5amem/special-capsule-selector';
+import {
+  createEmptyLetterReserveState,
+  loadLocalLetterReserveState,
+  saveLocalLetterReserveState,
+  mergeLetterReserveStates,
+  selectNextReserveTarget,
+  computeReserveHintLetters,
+  accumulateLettersOnCapsuleFinish,
+  completePendingReserveReward,
+  buildExcludedMovieSet,
+  type ExternalTmdbReserveMovie,
+} from '@/lib/5amem/letter-reserve';
 import { useAuth } from '@/hooks/use-auth';
-import { sync5amemCapsulesToFirestore } from '@/lib/firebase/firestore';
+import {
+  sync5amemCapsulesToFirestore,
+  saveLetterReserveToFirestore,
+} from '@/lib/firebase/firestore';
 import { generateDailyCapsuleAction } from '@/app/actions/generate-daily-capsule';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
 import CapsuleTunnel from '@/components/5amem/capsule-tunnel';
 import CapsuleCompletedView from '@/components/5amem/capsule-completed-view';
 import CarnetSavoirsModal from '@/components/5amem/carnet-savoirs-modal';
+import LetterReserveCard from '@/components/5amem/letter-reserve-card';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
 export default function AmemPage() {
-  const { user, userProfile, loading: authLoading } = useAuth();
+  const { user, userProfile, loading: authLoading, updateUserProfile } = useAuth();
   const [todayDate] = useState(() => getTodayDateString());
   const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
   const [cloudSynced, setCloudSynced] = useState(false);
@@ -74,8 +91,33 @@ export default function AmemPage() {
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
   const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
+  const [reserveState, setReserveState] = useState<LetterReserveState>(() =>
+    createEmptyLetterReserveState()
+  );
+  const tmdbFetchedCycleKeyRef = useRef<string | null>(null);
 
-  // État local initial (complétions FR/EN + bonus + streak) + Synchro Cloud Firestore bidirectionnelle
+  const fetchUnseenTopMovie = useCallback(
+    async (
+      completedHistory = reserveState.completedHistory
+    ): Promise<ExternalTmdbReserveMovie | null> => {
+      try {
+        const excluded = Array.from(buildExcludedMovieSet(userProfile, completedHistory));
+        const res = await fetch('/api/tmdb-reserve-movie', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ excludedTitles: excluded.slice(0, 200) }),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data?.movie || null;
+      } catch {
+        return null;
+      }
+    },
+    [userProfile, reserveState.completedHistory]
+  );
+
+  // État local initial (complétions FR/EN + bonus + streak + Réserve de lettres)
   useEffect(() => {
     setCompletedByLang({
       fr: getTodayCompletedRecord('fr'),
@@ -85,7 +127,63 @@ export default function AmemPage() {
       setBonusRecord(getTodayBonusRecord());
     }
     setStreak(calculateCurrentStreak());
+    setReserveState(loadLocalLetterReserveState());
   }, []);
+
+  // Synchro Cloud Firestore bidirectionnelle + initialisation Réserve de lettres (6/7/8 capsules)
+  useEffect(() => {
+    if (authLoading) return;
+
+    const mergedReserve = mergeLetterReserveStates(
+      loadLocalLetterReserveState(),
+      userProfile?.letterReserveState
+    );
+    const initializedReserve =
+      mergedReserve.currentTarget || mergedReserve.pendingReward
+        ? mergedReserve
+        : {
+            ...mergedReserve,
+            currentTarget: selectNextReserveTarget({
+              userProfile,
+              completedHistory: mergedReserve.completedHistory,
+            }),
+            updatedAt: Date.now(),
+          };
+
+    saveLocalLetterReserveState(initializedReserve);
+    setReserveState(initializedReserve);
+
+    const cycleKey = `cycle_${initializedReserve.completedHistory.length}_${initializedReserve.capsulesInCycle}`;
+    if (
+      initializedReserve.capsulesInCycle === 0 &&
+      !initializedReserve.pendingReward &&
+      initializedReserve.currentTarget?.kind === 'movie' &&
+      tmdbFetchedCycleKeyRef.current !== cycleKey
+    ) {
+      tmdbFetchedCycleKeyRef.current = cycleKey;
+      fetchUnseenTopMovie(initializedReserve.completedHistory).then((tmdbMovie) => {
+        if (!tmdbMovie) return;
+        const currentLatest = loadLocalLetterReserveState();
+        if (currentLatest.capsulesInCycle > 0 || currentLatest.pendingReward) return;
+        const upgradedTarget = selectNextReserveTarget({
+          userProfile,
+          completedHistory: currentLatest.completedHistory,
+          preferredKind: 'movie',
+          tmdbCandidate: tmdbMovie,
+        });
+        const nextReserve: LetterReserveState = {
+          ...currentLatest,
+          currentTarget: upgradedTarget,
+          updatedAt: Date.now(),
+        };
+        saveLocalLetterReserveState(nextReserve);
+        setReserveState(nextReserve);
+        if (user?.uid && user.uid !== 'guest') {
+          saveLetterReserveToFirestore(user.uid, nextReserve).catch(() => {});
+        }
+      });
+    }
+  }, [authLoading, user?.uid, userProfile, fetchUnseenTopMovie]);
 
   useEffect(() => {
     if (!user?.uid || !userProfile) return;
@@ -137,6 +235,23 @@ export default function AmemPage() {
         userProfile,
       });
 
+      const baseReserve = mergeLetterReserveStates(
+        loadLocalLetterReserveState(),
+        userProfile?.letterReserveState
+      );
+      const ensuredReserve =
+        baseReserve.currentTarget || baseReserve.pendingReward
+          ? baseReserve
+          : {
+              ...baseReserve,
+              currentTarget: selectNextReserveTarget({
+                userProfile,
+                completedHistory: baseReserve.completedHistory,
+              }),
+              updatedAt: Date.now(),
+            };
+      const reserveHints = computeReserveHintLetters(ensuredReserve);
+
       try {
         const clientGroqKey =
           typeof window !== 'undefined'
@@ -148,7 +263,8 @@ export default function AmemPage() {
           learned,
           clientGroqKey,
           lang,
-          specialContext
+          specialContext,
+          reserveHints
         );
         if (isMounted) {
           const loaded = res.success && res.capsule
@@ -192,25 +308,116 @@ export default function AmemPage() {
     }
   }, [userProfile, completedByLang]);
 
+  const recordLettersFromFinishedCapsule = useCallback(
+    (finishedCapsule?: DailyCapsule | null) => {
+      const extras = finishedCapsule?.climax?.extraLetters;
+      if (!Array.isArray(extras) || extras.length === 0) return;
+
+      const currentLatest = mergeLetterReserveStates(
+        loadLocalLetterReserveState(),
+        userProfile?.letterReserveState
+      );
+      const updated = accumulateLettersOnCapsuleFinish({
+        state: currentLatest,
+        extraLetters: extras,
+        capsuleId: finishedCapsule?.id,
+        userProfile,
+      });
+
+      saveLocalLetterReserveState(updated);
+      setReserveState(updated);
+      if (user?.uid && user.uid !== 'guest') {
+        saveLetterReserveToFirestore(user.uid, updated).catch(() => {});
+      }
+    },
+    [user?.uid, userProfile]
+  );
+
   const handleCapsuleCompleted = useCallback(
     (record: CompletedCapsuleRecord) => {
       const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
+      recordLettersFromFinishedCapsule(capsulesByLang[lang]);
       setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
       setStreak(record.streak);
       setIsTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
     },
-    [invalidateUncompletedIfNextIsSpecial]
+    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, capsulesByLang]
   );
 
   const handleBonusCompleted = useCallback(
     (record: CompletedCapsuleRecord) => {
+      recordLettersFromFinishedCapsule(bonusCapsule);
       setBonusRecord(record);
       setStreak(record.streak);
       setIsBonusTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
     },
-    [invalidateUncompletedIfNextIsSpecial]
+    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, bonusCapsule]
+  );
+
+  const handleAddReserveMovieToWatchlist = useCallback(
+    async (movieTitle: string) => {
+      if (!user?.uid || user.uid === 'guest') return;
+      await updateUserProfile({ moviesToWatch: [movieTitle] });
+      const currentLatest = loadLocalLetterReserveState();
+      if (currentLatest.pendingReward) {
+        const updated: LetterReserveState = {
+          ...currentLatest,
+          pendingReward: {
+            ...currentLatest.pendingReward,
+            addedToWatchlist: true,
+          },
+          updatedAt: Date.now(),
+        };
+        saveLocalLetterReserveState(updated);
+        setReserveState(updated);
+        saveLetterReserveToFirestore(user.uid, updated).catch(() => {});
+      }
+    },
+    [user?.uid, updateUserProfile]
+  );
+
+  const handleCompleteReserveCycle = useCallback(
+    async ({ assembledByUser, addedToWatchlist }: { assembledByUser: boolean; addedToWatchlist: boolean }) => {
+      const currentLatest = loadLocalLetterReserveState();
+      const next = completePendingReserveReward({
+        state: currentLatest,
+        userProfile,
+        assembledByUser,
+        addedToWatchlist,
+      });
+      saveLocalLetterReserveState(next);
+      setReserveState(next);
+      if (user?.uid && user.uid !== 'guest') {
+        saveLetterReserveToFirestore(user.uid, next).catch(() => {});
+      }
+
+      if (next.currentTarget?.kind === 'movie') {
+        const tmdbMovie = await fetchUnseenTopMovie(next.completedHistory).catch(() => null);
+        if (tmdbMovie) {
+          const latestAfter = loadLocalLetterReserveState();
+          if (latestAfter.capsulesInCycle === 0 && !latestAfter.pendingReward) {
+            const upgraded: LetterReserveState = {
+              ...latestAfter,
+              currentTarget: selectNextReserveTarget({
+                userProfile,
+                completedHistory: latestAfter.completedHistory,
+                preferredKind: 'movie',
+                tmdbCandidate: tmdbMovie,
+              }),
+              updatedAt: Date.now(),
+            };
+            saveLocalLetterReserveState(upgraded);
+            setReserveState(upgraded);
+            if (user?.uid && user.uid !== 'guest') {
+              saveLetterReserveToFirestore(user.uid, upgraded).catch(() => {});
+            }
+          }
+        }
+      }
+    },
+    [user?.uid, userProfile, fetchUnseenTopMovie]
   );
 
   const handleStartBonusCapsule = useCallback(async () => {
@@ -225,6 +432,11 @@ export default function AmemPage() {
       completedCapsules: allCompleted,
       userProfile,
     });
+    const currentReserve = mergeLetterReserveStates(
+      loadLocalLetterReserveState(),
+      userProfile?.letterReserveState
+    );
+    const reserveHints = computeReserveHintLetters(currentReserve);
 
     try {
       const clientGroqKey =
@@ -237,7 +449,8 @@ export default function AmemPage() {
         learned,
         clientGroqKey,
         selectedLang,
-        specialContext
+        specialContext,
+        reserveHints
       );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
@@ -354,6 +567,16 @@ export default function AmemPage() {
           {completedTodayCount}/2
         </div>
       </div>
+
+      {/* ── DÉFI RÉSERVE DE LETTRES DÉBLOQUÉ (prioritaire dès que prêt) ── */}
+      {reserveState.pendingReward && (
+        <LetterReserveCard
+          reserveState={reserveState}
+          canAddToWatchlist={Boolean(user?.uid && user.uid !== 'guest')}
+          onAddMovieToWatchlist={handleAddReserveMovieToWatchlist}
+          onCompleteCycle={handleCompleteReserveCycle}
+        />
+      )}
 
       {/* ── CAS 1 : CAPSULE SÉLECTIONNÉE DÉJÀ COMPLÉTÉE ── */}
       {currentCompleted ? (
@@ -494,6 +717,16 @@ export default function AmemPage() {
             </motion.div>
           ) : null}
         </div>
+      )}
+
+      {/* ── RÉSERVE DE LETTRES 5AMEM (en cours d'accumulation 0..6/7/8 capsules) ── */}
+      {!reserveState.pendingReward && (
+        <LetterReserveCard
+          reserveState={reserveState}
+          canAddToWatchlist={Boolean(user?.uid && user.uid !== 'guest')}
+          onAddMovieToWatchlist={handleAddReserveMovieToWatchlist}
+          onCompleteCycle={handleCompleteReserveCycle}
+        />
       )}
 
       {/* ── MODALE TUNNEL PRINCIPAL (FR ou EN) ── */}

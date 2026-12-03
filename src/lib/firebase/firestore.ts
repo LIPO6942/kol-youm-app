@@ -4,7 +4,7 @@ import { db as firestoreDb } from "./client";
 import { getUserFromDb, storeUserInDb } from "@/lib/indexeddb";
 import { mergeVisits, validateVisitsMutation } from "@/lib/khrouj-visits-manager";
 import { withOfflineFallback } from "@/lib/offline-sync-queue";
-import type { CompletedCapsuleRecord } from "@/lib/5amem/capsule-types";
+import type { CompletedCapsuleRecord, LetterReserveState } from "@/lib/5amem/capsule-types";
 import { mergeCompletedCapsules, mergeFavoritesSavoir, type SavedSavoirItem } from "@/lib/5amem/capsule-storage";
 
 // ── Déclaré ici en premier pour éviter tout problème de TDZ ou de bundling ──
@@ -299,6 +299,7 @@ export type UserProfile = {
     triviaFeedback?: TriviaFeedback[];
     completedCapsules?: CompletedCapsuleRecord[];
     favoritesSavoir?: SavedSavoirItem[];
+    letterReserveState?: LetterReserveState;
     // Tfarrej preferences
     preferredCountries?: string[];
     preferredMinRating?: number;
@@ -2206,6 +2207,33 @@ export async function sync5amemCapsulesToFirestore(
     } catch (err) {
         console.warn('[5amem Cloud Sync] Erreur synchronisation globale:', err);
         return null;
+    }
+}
+
+/**
+ * Sauvegarde l'état de la Réserve de Lettres 5amem sur Firestore + IndexedDB (sans perte).
+ */
+export async function saveLetterReserveToFirestore(
+    uid: string,
+    reserveState: LetterReserveState
+): Promise<boolean> {
+    if (!uid || uid === 'guest') return false;
+    try {
+        const userRef = doc(firestoreDb, 'users', uid);
+        const sanitized = stripUndefinedDeep(reserveState);
+        await setDoc(userRef, { letterReserveState: sanitized }, { merge: true });
+
+        const localProfile = await getUserFromDb(uid);
+        if (localProfile) {
+            await storeUserInDb(uid, {
+                ...localProfile,
+                letterReserveState: sanitized,
+            });
+        }
+        return true;
+    } catch (err) {
+        console.warn('[5amem Cloud Sync] Erreur sauvegarde réserve lettres:', err);
+        return false;
     }
 }
 

@@ -367,7 +367,8 @@ function normalizeFlashQuiz(raw: any, language: ExpressionLanguage): any {
 function buildRealisticExtraLetters(
   rawExtras: unknown,
   targetWord: string,
-  language: ExpressionLanguage
+  language: ExpressionLanguage,
+  reserveHintLetters: string[] = []
 ): string[] {
   const desirableCount = targetWord.length >= 8 ? 4 : 5;
   const rareLetters = new Set(['X', 'K', 'Z', 'Q', 'W']);
@@ -375,6 +376,18 @@ function buildRealisticExtraLetters(
     language === 'en'
       ? ['E', 'T', 'A', 'R', 'S', 'N', 'I', 'O', 'L', 'D']
       : ['E', 'R', 'S', 'T', 'A', 'N', 'I', 'L', 'O', 'M'];
+
+  const seededReserve = reserveHintLetters
+    .map((l) =>
+      String(l || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .charAt(0)
+    )
+    .filter((ch) => ch.length === 1)
+    .slice(0, Math.min(3, desirableCount));
 
   const cleanedExtras = Array.isArray(rawExtras)
     ? rawExtras
@@ -389,7 +402,14 @@ function buildRealisticExtraLetters(
         .filter((ch) => ch.length === 1 && !rareLetters.has(ch))
     : [];
 
-  const result = cleanedExtras.slice(0, desirableCount);
+  const result: string[] = [...seededReserve];
+  for (const ch of cleanedExtras) {
+    if (result.length >= desirableCount) break;
+    if (!result.includes(ch)) {
+      result.push(ch);
+    }
+  }
+
   const poolRotated = shuffleArray(commonPool);
   for (const fallbackChar of poolRotated) {
     if (result.length >= desirableCount) break;
@@ -398,7 +418,7 @@ function buildRealisticExtraLetters(
     }
   }
 
-  return result;
+  return shuffleArray(result);
 }
 
 /**
@@ -477,7 +497,8 @@ export async function generateDailyCapsuleAction(
   excludeWords: string[] = [],
   clientGroqKey?: string,
   language: ExpressionLanguage = 'fr',
-  specialContext?: SpecialCapsuleContext
+  specialContext?: SpecialCapsuleContext,
+  reserveHintLetters: string[] = []
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
@@ -507,6 +528,15 @@ export async function generateDailyCapsuleAction(
       ...baseFallback,
       theme: initialSpecialMeta.themeOverride || baseFallback.theme,
       specialBadge: initialSpecialMeta.specialBadge,
+      climax: {
+        ...baseFallback.climax,
+        extraLetters: buildRealisticExtraLetters(
+          baseFallback.climax.extraLetters,
+          baseFallback.climax.targetWord,
+          language,
+          reserveHintLetters
+        ),
+      },
     });
     return {
       success: true,
@@ -828,7 +858,8 @@ Format JSON obligatoire :
                 extraLetters: buildRealisticExtraLetters(
                   parsed.climax.extraLetters,
                   cleanTarget,
-                  language
+                  language,
+                  reserveHintLetters
                 ),
               },
             };
@@ -852,6 +883,15 @@ Format JSON obligatoire :
     ...baseFallback,
     theme: initialSpecialMeta.themeOverride || baseFallback.theme,
     specialBadge: initialSpecialMeta.specialBadge,
+    climax: {
+      ...baseFallback.climax,
+      extraLetters: buildRealisticExtraLetters(
+        baseFallback.climax.extraLetters,
+        baseFallback.climax.targetWord,
+        language,
+        reserveHintLetters
+      ),
+    },
   });
   return {
     success: true,
