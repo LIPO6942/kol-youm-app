@@ -286,8 +286,9 @@ export default function CapsuleTunnel({
       </div>
 
       {/* ── CONTENU CENTRAL ── */}
-      <main className="relative z-10 flex-1 overflow-y-auto px-4 py-2.5 max-w-xl mx-auto w-full flex flex-col justify-center">
-        <AnimatePresence mode="wait">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3 max-w-xl mx-auto w-full flex flex-col">
+        <div className="w-full my-auto py-1">
+          <AnimatePresence mode="wait">
           {currentStep === 1 && (
             <motion.div
               key="step_1"
@@ -467,7 +468,8 @@ export default function CapsuleTunnel({
               </Card>
             </motion.div>
           )}
-        </AnimatePresence>
+          </AnimatePresence>
+        </div>
       </main>
 
       {/* ── BARRE INFÉRIEURE TACTILE (THUMB-ZONE) ── */}

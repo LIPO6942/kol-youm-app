@@ -319,6 +319,88 @@ function normalizeBrainGym(raw: any): DailyBrainGym | null {
   return null;
 }
 
+const GENERIC_FEEDBACK_ONLY_RX =
+  /^(exact|tout juste|bravo|bien vu|parfait|c'est vrai|c'est juste|c'est faux|vrai|faux|pi[eè]ge|correct|spot on|true|false|trap|well spotted|well done|good job|right|nice|bonne r[eé]ponse|bien jou[eé])[\s!?.]*$/i;
+
+function normalizeFlashQuiz(raw: any, language: ExpressionLanguage): any {
+  const isEn = language === 'en';
+  const baseExplanation = sanitizeExplanationText(raw?.explanation);
+
+  const cards = Array.isArray(raw?.swipeCards)
+    ? raw.swipeCards.map((card: any) => {
+        const isTrue = Boolean(card?.isTrue);
+        let feedback = sanitizeExplanationText(card?.feedback);
+        const strippedLen = feedback.replace(/[^\p{L}\p{N}]/gu, '').length;
+
+        if (!feedback || GENERIC_FEEDBACK_ONLY_RX.test(feedback) || strippedLen < 22) {
+          const usableBase =
+            baseExplanation &&
+            baseExplanation.length >= 20 &&
+            !GENERIC_FEEDBACK_ONLY_RX.test(baseExplanation)
+              ? baseExplanation
+              : '';
+          const fallbackDetail =
+            usableBase ||
+            (isEn
+              ? `This statement is ${isTrue ? 'factually accurate' : 'a common trap or misconception'} in light of today's topic.`
+              : `Cette affirmation est ${isTrue ? 'factuellement exacte' : 'un piège courant'} au regard du mécanisme ou du fait étudié aujourd'hui.`);
+          feedback = isTrue
+            ? `${isEn ? 'True:' : 'Vrai :'} ${fallbackDetail}`
+            : `${isEn ? 'False (trap):' : 'Faux (piège) :'} ${fallbackDetail}`;
+        }
+
+        return {
+          statement: sanitizeExplanationText(card?.statement),
+          isTrue,
+          feedback,
+        };
+      })
+    : [];
+
+  return {
+    ...raw,
+    swipeCards: cards,
+    explanation: baseExplanation,
+  };
+}
+
+function buildRealisticExtraLetters(
+  rawExtras: unknown,
+  targetWord: string,
+  language: ExpressionLanguage
+): string[] {
+  const desirableCount = targetWord.length >= 8 ? 4 : 5;
+  const rareLetters = new Set(['X', 'K', 'Z', 'Q', 'W']);
+  const commonPool =
+    language === 'en'
+      ? ['E', 'T', 'A', 'R', 'S', 'N', 'I', 'O', 'L', 'D']
+      : ['E', 'R', 'S', 'T', 'A', 'N', 'I', 'L', 'O', 'M'];
+
+  const cleanedExtras = Array.isArray(rawExtras)
+    ? rawExtras
+        .map((l) =>
+          String(l || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase()
+            .replace(/[^A-Z]/g, '')
+            .charAt(0)
+        )
+        .filter((ch) => ch.length === 1 && !rareLetters.has(ch))
+    : [];
+
+  const result = cleanedExtras.slice(0, desirableCount);
+  const poolRotated = shuffleArray(commonPool);
+  for (const fallbackChar of poolRotated) {
+    if (result.length >= desirableCount) break;
+    if (!result.includes(fallbackChar)) {
+      result.push(fallbackChar);
+    }
+  }
+
+  return result;
+}
+
 /**
  * Récupère une vignette Wikipédia compacte et le lien article dans la langue choisie.
  */
@@ -460,13 +542,17 @@ CRITICAL LANGUAGE, LOGIC & GRAMMAR RULES:
    - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
 5. Step 4 (Swipe Reflex):
    - 3 short factual English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
+   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or WHY it is a trap in 1-2 concrete sentences (15-35 words: state the real fact, mechanism, or historical truth). NEVER output empty praise like "Correct!", "Spot on!", or "Trap!" alone without explaining why.
 6. Step 5 (Contextualized Story & Scrabble):
    - NEVER drop an anecdote out of nowhere! Provide "storyContext" (1 clear framing sentence setting the historical/scientific era, place, stakes, AND explicit bridge to "${chosenTheme}").
    - "wikiSearchTerm": exact English Wikipedia page title.
    - "storyText": 2-3 vivid sentences continuing naturally from "storyContext" and stopping cleanly on the missing target word ("...").
-   - "targetWord": UPPERCASE English word (5 to 11 letters, A-Z only) unlocking the ending.
-   - "extraLetters": 3 uppercase decoy letters.
+   - "targetWord": UPPERCASE English word (6 to 11 letters, A-Z only) that feels cultured, evocative, and NOT immediately obvious (FORBID cliché easy words like SECRET, COURAGE, VISION, HOPE, LUCK, POWER, TRUTH, BRAVE, and NEVER pick the same word as Step 2's rareWord).
+   - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", or "mysteryClue".
+   - "mysteryClue": a subtle, indirect, lateral riddle (never a flat synonym or dead giveaway).
+   - "extraLetters": 5 realistic common decoy letters (e.g. ["E", "T", "R", "S", "N"]) — AVOID rare dead-giveaway letters like X, K, Z, Q so the anagram feels genuinely clever.
 7. Never reuse these already-learned words: [${recentExclusions}].
+8. NEVER present an answer, myth, or fact in any step without explaining WHY it holds true.
 
 Return strict JSON matching this schema:
 {
@@ -521,24 +607,24 @@ Return strict JSON matching this schema:
   },
   "flashQuiz": {
     "swipeCards": [
-      { "statement": "Short English statement 1", "isTrue": true, "feedback": "Concise English feedback" },
-      { "statement": "Short tricky English statement 2", "isTrue": false, "feedback": "Concise English feedback" },
-      { "statement": "Short English statement 3", "isTrue": true, "feedback": "Concise English feedback" }
+      { "statement": "Short English statement 1", "isTrue": true, "feedback": "True: clear 1-2 sentence explanation of why this fact or origin holds." },
+      { "statement": "Short tricky English statement 2", "isTrue": false, "feedback": "False (trap): clear 1-2 sentence explanation revealing what is actually true instead." },
+      { "statement": "Short English statement 3", "isTrue": true, "feedback": "True: clear 1-2 sentence explanation giving the concrete context or mechanism." }
     ],
     "question": "Fallback English question",
     "options": ["A", "B", "C", "D"],
     "correctIndex": 0,
-    "explanation": "English explanation"
+    "explanation": "Concise factual English explanation"
   },
   "climax": {
     "storyTitle": "Short English story title",
     "storyContext": "1 framing sentence setting era, place, stakes, and link to today's theme",
     "wikiSearchTerm": "Exact English Wikipedia title",
     "imageCaption": "City, year",
-    "storyText": "Short 2-3 sentence true story in English ending right before the target word...",
-    "mysteryClue": "Clear English clue (X letters)",
+    "storyText": "Short 2-3 sentence true story in English ending right before the target word (NEVER mention the target word or its root anywhere)...",
+    "mysteryClue": "Subtle indirect riddle without root words",
     "targetWord": "TARGETWORD",
-    "extraLetters": ["X", "Y", "Z"],
+    "extraLetters": ["E", "T", "R", "S", "N"],
     "storyResolution": "Memorable 1-2 sentence resolution in English"
   }
 }`
@@ -560,13 +646,17 @@ RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
    - Fournis 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] dans "optionBadges".
 5. Étape 4 (Swipe Réflexe) :
    - 3 affirmations factuelles courtes en français dans "swipeCards" ({ statement, isTrue, feedback }).
+   - RÈGLE D'EXPLICATION OBLIGATOIRE : dans "feedback", explique TOUJOURS clairement POURQUOI l'affirmation est vraie ou POURQUOI c'est un piège en 1 à 2 phrases pédagogiques (15 à 35 mots : donne le vrai fait, le mécanisme ou la correction). INTERDIT de répondre seulement "Exact !", "Bravo !", "Tout juste !" ou "Piège !" sans explication.
 6. Étape 5 (Anecdote contextualisée & Scrabble) :
    - Ne parachute JAMAIS une histoire sans préambule ! Fournis "storyContext" (1 phrase claire qui situe l'époque, le lieu, les enjeux ET le lien direct avec le thème "${chosenTheme}").
    - "wikiSearchTerm" : titre précis d'article Wikipédia en français.
    - "storyText" : 2-3 phrases courtes dans la continuité fluide de "storyContext", s'arrêtant pile avant le mot manquant ("...").
-   - "targetWord" : mot français en MAJUSCULES sans accents (5 à 11 lettres, A-Z uniquement).
-   - "extraLetters" : 3 lettres pièges en majuscules.
+   - "targetWord" : mot français nuancé, cultivé et NON évident en MAJUSCULES sans accents (6 à 11 lettres, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO, ni de reprendre le mot rare de l'Étape 2.
+   - RÈGLE ANTI-FUITE STRICTE : le "targetWord", son radical ou un mot de la même famille ne doivent JAMAIS apparaître dans "storyTitle", "storyContext", "storyText" ni "mysteryClue".
+   - "mysteryClue" : un indice subtil et évocateur (jamais un synonyme trop évident qui donne la réponse d'emblée).
+   - "extraLetters" : 5 lettres pièges réalistes et fréquentes en français (ex: ["E", "R", "S", "N", "T"]) — ÉVITE les lettres rares trop faciles à éliminer comme X, K, Z, Q.
 7. Ne jamais réutiliser ces mots : [${recentExclusions}].
+8. Règle absolue : ne donne JAMAIS une information, un fait ou une réponse sans expliquer brièvement le pourquoi.
 
 Format JSON obligatoire :
 {
@@ -620,24 +710,24 @@ Format JSON obligatoire :
   },
   "flashQuiz": {
     "swipeCards": [
-      { "statement": "Affirmation courte 1", "isTrue": true, "feedback": "Bravo, rapide et juste !" },
-      { "statement": "Affirmation piège 2", "isTrue": false, "feedback": "Piège ! Voici pourquoi..." },
-      { "statement": "Affirmation courte 3", "isTrue": true, "feedback": "Exact !" }
+      { "statement": "Affirmation courte 1", "isTrue": true, "feedback": "Vrai : explication concrète en 1-2 phrases précisant pourquoi c'est exact." },
+      { "statement": "Affirmation piège 2", "isTrue": false, "feedback": "Faux (piège) : explication précise en 1-2 phrases qui rétablit la vérité." },
+      { "statement": "Affirmation courte 3", "isTrue": true, "feedback": "Vrai : explication concrète en 1-2 phrases donnant le fait ou mécanisme." }
     ],
     "question": "Question de secours",
     "options": ["A", "B", "C", "D"],
     "correctIndex": 0,
-    "explanation": "Explication"
+    "explanation": "Explication pédagogique complète"
   },
   "climax": {
     "storyTitle": "Titre court de l'anecdote",
     "storyContext": "1 phrase situant l'époque, le lieu, l'enjeu et le lien avec le thème du jour",
     "wikiSearchTerm": "Titre précis sur Wikipédia FR",
     "imageCaption": "Lieu, année",
-    "storyText": "Récit court (2-3 phrases max) en français s'arrêtant pile avant le mot à trouver...",
-    "mysteryClue": "Indice clair en français (X lettres)",
+    "storyText": "Récit court (2-3 phrases max) en français s'arrêtant pile avant le mot à trouver (sans jamais citer ce mot ni sa racine)...",
+    "mysteryClue": "Indice subtil et indirect sans mot de la même famille",
     "targetWord": "MOTCIBLE",
-    "extraLetters": ["X", "Y", "Z"],
+    "extraLetters": ["E", "R", "S", "N", "T"],
     "storyResolution": "Chute mémorable en 1 à 2 phrases en français."
   }
 }`;
@@ -731,13 +821,15 @@ Format JSON obligatoire :
                 nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
               },
               brainGym: normalizedBrainGym,
-              flashQuiz: parsed.flashQuiz,
+              flashQuiz: normalizeFlashQuiz(parsed.flashQuiz, language),
               climax: {
                 ...parsed.climax,
                 targetWord: cleanTarget,
-                extraLetters: Array.isArray(parsed.climax.extraLetters)
-                  ? parsed.climax.extraLetters.slice(0, 3).map((l: string) => l.toUpperCase().charAt(0))
-                  : ['X', 'K', 'Z'],
+                extraLetters: buildRealisticExtraLetters(
+                  parsed.climax.extraLetters,
+                  cleanTarget,
+                  language
+                ),
               },
             };
 
