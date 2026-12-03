@@ -31,53 +31,67 @@ interface TileItem {
   points: number;
 }
 
+function normalizeAsciiLetters(raw: string): string {
+  return raw
+    .replace(/œ/g, 'oe')
+    .replace(/Œ/g, 'OE')
+    .replace(/æ/g, 'ae')
+    .replace(/Æ/g, 'AE')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '');
+}
+
 /**
- * Sélectionne un sous-ensemble (strictement partiel dès que >= 2 tuiles manquent)
- * des tuiles appartenant réellement au mot cible pour le 2e indice visuel.
+ * Sélectionne toutes les tuiles nécessaires pour former le mot cible
+ * (avec la multiplicité exacte de chaque lettre) pour le 2e indice en vert.
  */
-export function selectPartialHintTileIds(
+export function selectWordHintTileIds(
   cleanTarget: string,
   placedSlots: Array<{ id: string; letter: string } | null>,
-  availableTiles: Array<{ id: string; letter: string }>,
-  randomFn: () => number = Math.random
+  availableTiles: Array<{ id: string; letter: string }>
 ): string[] {
   const neededCounts: Record<string, number> = {};
-  const movablePool: Array<{ id: string; letter: string }> = [...availableTiles];
-
-  for (let i = 0; i < cleanTarget.length; i++) {
-    const slot = placedSlots[i];
-    if (!slot || slot.letter !== cleanTarget[i]) {
-      const ch = cleanTarget[i];
-      neededCounts[ch] = (neededCounts[ch] || 0) + 1;
-      if (slot) movablePool.push(slot);
-    }
-  }
-
-  // Mélanger le pool pour ne pas révéler toujours la même position
-  const shuffledPool = [...movablePool];
-  for (let i = shuffledPool.length - 1; i > 0; i--) {
-    const j = Math.floor(randomFn() * (i + 1));
-    [shuffledPool[i], shuffledPool[j]] = [shuffledPool[j], shuffledPool[i]];
+  for (const ch of cleanTarget) {
+    neededCounts[ch] = (neededCounts[ch] || 0) + 1;
   }
 
   const matchingIds: string[] = [];
-  for (const tile of shuffledPool) {
-    if (neededCounts[tile.letter] && neededCounts[tile.letter] > 0) {
-      neededCounts[tile.letter] -= 1;
-      matchingIds.push(tile.id);
+  const matchedSet = new Set<string>();
+
+  // 1. Priorité aux tuiles déjà bien placées dans les emplacements cibles
+  for (let i = 0; i < cleanTarget.length; i++) {
+    const slot = placedSlots[i];
+    if (slot && slot.letter === cleanTarget[i] && (neededCounts[slot.letter] || 0) > 0) {
+      neededCounts[slot.letter] -= 1;
+      matchingIds.push(slot.id);
+      matchedSet.add(slot.id);
     }
   }
 
-  if (matchingIds.length === 0) return [];
-  if (matchingIds.length === 1) return matchingIds;
+  // 2. Ensuite les tuiles appartenant au mot déjà posées ailleurs sur le plateau
+  for (const slot of placedSlots) {
+    if (slot && !matchedSet.has(slot.id) && (neededCounts[slot.letter] || 0) > 0) {
+      neededCounts[slot.letter] -= 1;
+      matchingIds.push(slot.id);
+      matchedSet.add(slot.id);
+    }
+  }
 
-  // Colorer environ 55% des lettres manquantes du mot, mais JAMAIS toutes (max length - 1)
-  const partialCount = Math.max(
-    1,
-    Math.min(matchingIds.length - 1, Math.ceil(matchingIds.length * 0.55))
-  );
-  return matchingIds.slice(0, partialCount);
+  // 3. Enfin toutes les lettres restantes nécessaires depuis le chevalet
+  for (const tile of availableTiles) {
+    if ((neededCounts[tile.letter] || 0) > 0) {
+      neededCounts[tile.letter] -= 1;
+      matchingIds.push(tile.id);
+      matchedSet.add(tile.id);
+    }
+  }
+
+  return matchingIds;
 }
+
+export const selectPartialHintTileIds = selectWordHintTileIds;
 
 export default function ScrabbleBoard({
   targetWord,
@@ -90,24 +104,23 @@ export default function ScrabbleBoard({
 }: ScrabbleBoardProps) {
   const isEn = language === 'en';
   const cleanTarget = useMemo(() => {
-    return targetWord
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toUpperCase()
-      .replace(/[^A-Z]/g, '');
+    return normalizeAsciiLetters(targetWord || '');
   }, [targetWord]);
 
   const initialRackTiles = useMemo(() => {
-    const letters = [...cleanTarget.split(''), ...extraLetters];
+    const cleanExtras = (Array.isArray(extraLetters) ? extraLetters : [])
+      .map((l) => normalizeAsciiLetters(String(l || '')).charAt(0))
+      .filter((ch) => ch.length === 1);
+    const letters = [...cleanTarget.split(''), ...cleanExtras];
     for (let i = letters.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [letters[i], letters[j]] = [letters[j], letters[i]];
     }
 
     return letters.map((letter, idx) => ({
-      id: `tile_${letter}_${idx}_${Date.now()}`,
-      letter: letter.toUpperCase(),
-      points: SCRABBLE_POINTS[letter.toUpperCase()] || 1,
+      id: `tile_${letter}_${idx}_${cleanTarget}`,
+      letter,
+      points: SCRABBLE_POINTS[letter] || 1,
     }));
   }, [cleanTarget, extraLetters]);
 
@@ -120,6 +133,16 @@ export default function ScrabbleBoard({
   const [hintStep, setHintStep] = useState(0);
   const [showSecondaryClue, setShowSecondaryClue] = useState(false);
   const [highlightedTileIds, setHighlightedTileIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setAvailableTiles(initialRackTiles);
+    setPlacedSlots(new Array(cleanTarget.length).fill(null));
+    setIsSolved(false);
+    setShakeError(false);
+    setHintStep(0);
+    setShowSecondaryClue(false);
+    setHighlightedTileIds(new Set());
+  }, [initialRackTiles, cleanTarget]);
 
   const handleSelectTile = useCallback(
     (tile: TileItem) => {
@@ -192,27 +215,47 @@ export default function ScrabbleBoard({
     if (targetIndex === -1) return;
 
     const neededLetter = targetLetters[targetIndex];
-    const matchingTile =
+    const matchingTile: TileItem =
+      availableTiles.find((t) => t.letter === neededLetter && highlightedTileIds.has(t.id)) ||
       availableTiles.find((t) => t.letter === neededLetter) ||
-      placedSlots.find((s, idx) => idx > targetIndex && s?.letter === neededLetter);
+      placedSlots.find(
+        (s, idx): s is TileItem =>
+          Boolean(s && idx !== targetIndex && s.letter === neededLetter && s.letter !== targetLetters[idx])
+      ) ||
+      placedSlots.find(
+        (s, idx): s is TileItem => Boolean(s && idx !== targetIndex && s.letter === neededLetter)
+      ) || {
+        id: `tile_${neededLetter}_recovery_${Date.now()}_${targetIndex}`,
+        letter: neededLetter,
+        points: SCRABBLE_POINTS[neededLetter] || 1,
+      };
 
-    if (matchingTile) {
-      soundFX.playTileClick();
-      const nextSlots = placedSlots.map((s) => (s?.id === matchingTile.id ? null : s));
-      nextSlots[targetIndex] = matchingTile;
-      setPlacedSlots(nextSlots);
-      setAvailableTiles((prev) => prev.filter((t) => t.id !== matchingTile.id));
-    }
+    soundFX.playTileClick();
+    const displacedTile = placedSlots[targetIndex];
+    const nextSlots = placedSlots.map((s) => (s?.id === matchingTile.id ? null : s));
+    nextSlots[targetIndex] = matchingTile;
+    setPlacedSlots(nextSlots);
+    setAvailableTiles((prev) => {
+      const withoutPlaced = prev.filter((t) => t.id !== matchingTile.id);
+      if (
+        displacedTile &&
+        displacedTile.id !== matchingTile.id &&
+        !withoutPlaced.some((t) => t.id === displacedTile.id)
+      ) {
+        return [...withoutPlaced, displacedTile];
+      }
+      return withoutPlaced;
+    });
   };
 
   const handleGiveClue = () => {
     if (isSolved) return;
 
-    // 2e clic sur Indice : autre explication + coloration partielle (pas toutes !) des lettres du mot
+    // 2e clic sur Indice : autre explication + coloration en VERT de toutes les lettres à utiliser
     if (hintStep === 1) {
       soundFX.playTileClick();
-      const partialIds = selectPartialHintTileIds(cleanTarget, placedSlots, availableTiles);
-      setHighlightedTileIds(new Set(partialIds));
+      const wordTileIds = selectWordHintTileIds(cleanTarget, placedSlots, availableTiles);
+      setHighlightedTileIds(new Set(wordTileIds));
       setShowSecondaryClue(true);
       setHintStep(2);
       return;
@@ -253,25 +296,25 @@ export default function ScrabbleBoard({
         </p>
       </div>
 
-      {/* 2e Indice : angle d'explication alternatif + lettres partiellement colorées */}
+      {/* 2e Indice : angle d'explication alternatif + lettres à utiliser surlignées en vert */}
       {showSecondaryClue && (
         <motion.div
           initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl px-3 py-2 bg-amber-500/[0.1] dark:bg-amber-500/12 border border-amber-500/35 flex items-start gap-2.5 backdrop-blur-md"
+          className="rounded-xl px-3 py-2 bg-emerald-500/[0.1] dark:bg-emerald-500/12 border border-emerald-500/35 flex items-start gap-2.5 backdrop-blur-md"
         >
-          <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
+          <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
           <div className="space-y-0.5 text-[11px] leading-snug">
-            <p className="font-semibold text-amber-900 dark:text-amber-100">
+            <p className="font-semibold text-emerald-950 dark:text-emerald-100">
               {secondaryClue ||
                 (isEn
                   ? `${cleanTarget.length}-letter word starting with "${cleanTarget[0]}" and ending with "${cleanTarget[cleanTarget.length - 1]}".`
                   : `Mot de ${cleanTarget.length} lettres commençant par « ${cleanTarget[0]} » et finissant par « ${cleanTarget[cleanTarget.length - 1]} ».`)}
             </p>
-            <p className="text-[10px] text-amber-800/85 dark:text-amber-200/80">
+            <p className="text-[10px] text-emerald-800/90 dark:text-emerald-200/85">
               {isEn
-                ? 'Highlighted amber letters belong to the word (not all of them!).'
-                : 'Les tuiles ambrées font partie du mot (mais pas toutes !).'}
+                ? 'The green highlighted tiles show all the letters to use for this word.'
+                : 'Les tuiles surlignées en vert indiquent toutes les lettres à utiliser pour ce mot.'}
             </p>
           </div>
         </motion.div>
@@ -303,7 +346,7 @@ export default function ScrabbleBoard({
                   ? isSolved
                     ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border border-emerald-300 shadow-md shadow-emerald-500/25 cursor-pointer hover:brightness-105'
                     : isHighlighted
-                    ? 'bg-amber-100/95 dark:bg-amber-900/60 text-amber-950 dark:text-amber-100 border border-amber-500 ring-1 ring-amber-400/50 active:scale-95 shadow-sm cursor-pointer'
+                    ? 'bg-emerald-100/95 dark:bg-emerald-900/55 text-emerald-950 dark:text-emerald-100 border border-emerald-500 ring-1 ring-emerald-400/50 active:scale-95 shadow-sm cursor-pointer'
                     : 'bg-white/95 dark:bg-slate-800/95 text-slate-900 dark:text-slate-100 border border-slate-300/90 dark:border-slate-600 active:scale-95 shadow-sm hover:border-blue-400 cursor-pointer'
                   : 'border border-dashed border-slate-300 dark:border-white/20 bg-white/40 dark:bg-white/[0.03] text-transparent cursor-default'
               )}
@@ -311,7 +354,7 @@ export default function ScrabbleBoard({
               {slot ? (
                 <>
                   {isHighlighted && (
-                    <span className="absolute top-1 left-1 w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    <span className="absolute top-1 left-1 w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   )}
                   <span>{slot.letter}</span>
                   <span
@@ -320,7 +363,7 @@ export default function ScrabbleBoard({
                       isSolved
                         ? 'text-white/80'
                         : isHighlighted
-                        ? 'text-amber-700 dark:text-amber-300'
+                        ? 'text-emerald-700 dark:text-emerald-300'
                         : 'text-slate-400 dark:text-slate-400'
                     )}
                   >
@@ -358,18 +401,18 @@ export default function ScrabbleBoard({
                   className={cn(
                     'relative w-9 h-12 sm:w-10 sm:h-13 rounded-xl border shadow-sm font-headline font-black text-base sm:text-lg flex flex-col items-center justify-center select-none cursor-pointer transition-colors',
                     isHighlighted
-                      ? 'bg-amber-100/95 dark:bg-amber-900/60 text-amber-950 dark:text-amber-100 border-amber-500 ring-1 ring-amber-400/50 hover:bg-amber-100'
+                      ? 'bg-emerald-100/95 dark:bg-emerald-900/55 text-emerald-950 dark:text-emerald-100 border-emerald-500 ring-1 ring-emerald-400/50 hover:bg-emerald-100'
                       : 'bg-white/95 dark:bg-slate-800/95 hover:bg-white text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-600 hover:border-blue-400'
                   )}
                 >
                   {isHighlighted && (
-                    <span className="absolute top-1 left-1 w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    <span className="absolute top-1 left-1 w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   )}
                   <span>{tile.letter}</span>
                   <span
                     className={cn(
                       'absolute bottom-0.5 right-1 text-[8px] font-bold',
-                      isHighlighted ? 'text-amber-700 dark:text-amber-300' : 'text-slate-400'
+                      isHighlighted ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'
                     )}
                   >
                     {tile.points}
@@ -416,7 +459,7 @@ export default function ScrabbleBoard({
               className={cn(
                 'text-xs rounded-xl backdrop-blur-md gap-1.5 h-8',
                 hintStep === 1
-                  ? 'bg-amber-500/12 border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20'
+                  ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20'
                   : 'bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10'
               )}
             >

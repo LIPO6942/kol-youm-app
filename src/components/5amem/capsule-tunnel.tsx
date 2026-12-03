@@ -481,6 +481,7 @@ export default function CapsuleTunnel({
                   )}
 
                   <ScrabbleBoard
+                    key={capsule.id}
                     targetWord={capsule.climax.targetWord}
                     extraLetters={capsule.climax.extraLetters}
                     mysteryClue={capsule.climax.mysteryClue}

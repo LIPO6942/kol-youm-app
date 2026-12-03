@@ -52,7 +52,7 @@ export default function BottomNav() {
   const isKhroujActive = pathname.startsWith('/khrouj') && !pathname.includes('open=add-pepite');
 
   return (
-    <nav className="sticky bottom-0 z-30 bg-background/85 backdrop-blur-md border-t border-border/60 shadow-lg">
+    <nav className="sticky bottom-0 z-40 bg-background/85 backdrop-blur-md border-t border-border/60 shadow-lg">
       <div className="container mx-auto px-2 sm:px-6 lg:px-8">
         <div className="grid grid-cols-5 h-16 items-center">
           {/* 1. Stylek */}

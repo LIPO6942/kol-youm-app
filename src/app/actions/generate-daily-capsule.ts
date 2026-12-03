@@ -819,6 +819,10 @@ Format JSON obligatoire :
           parsed?.climax?.targetWord
         ) {
           const cleanTarget = String(parsed.climax.targetWord)
+            .replace(/œ/g, 'oe')
+            .replace(/Œ/g, 'OE')
+            .replace(/æ/g, 'ae')
+            .replace(/Æ/g, 'AE')
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toUpperCase()

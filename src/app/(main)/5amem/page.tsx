@@ -95,13 +95,19 @@ export default function AmemPage() {
     createEmptyLetterReserveState()
   );
   const tmdbFetchedCycleKeyRef = useRef<string | null>(null);
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
 
   const fetchUnseenTopMovie = useCallback(
     async (
-      completedHistory = reserveState.completedHistory
+      completedHistory?: LetterReserveState['completedHistory']
     ): Promise<ExternalTmdbReserveMovie | null> => {
       try {
-        const excluded = Array.from(buildExcludedMovieSet(userProfile, completedHistory));
+        const latestReserve = loadLocalLetterReserveState();
+        const historyToUse = completedHistory ?? latestReserve.completedHistory;
+        const excluded = Array.from(
+          buildExcludedMovieSet(userProfileRef.current, historyToUse)
+        );
         const res = await fetch('/api/tmdb-reserve-movie', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -114,7 +120,7 @@ export default function AmemPage() {
         return null;
       }
     },
-    [userProfile, reserveState.completedHistory]
+    []
   );
 
   // État local initial (complétions FR/EN + bonus + streak + Réserve de lettres)
@@ -134,9 +140,10 @@ export default function AmemPage() {
   useEffect(() => {
     if (authLoading) return;
 
+    const latestProfile = userProfileRef.current;
     const mergedReserve = mergeLetterReserveStates(
       loadLocalLetterReserveState(),
-      userProfile?.letterReserveState
+      latestProfile?.letterReserveState
     );
     const initializedReserve =
       mergedReserve.currentTarget || mergedReserve.pendingReward
@@ -144,14 +151,18 @@ export default function AmemPage() {
         : {
             ...mergedReserve,
             currentTarget: selectNextReserveTarget({
-              userProfile,
+              userProfile: latestProfile,
               completedHistory: mergedReserve.completedHistory,
             }),
             updatedAt: Date.now(),
           };
 
     saveLocalLetterReserveState(initializedReserve);
-    setReserveState(initializedReserve);
+    setReserveState((prev) => {
+      const prevSig = `${prev.updatedAt}|${prev.capsulesInCycle}|${prev.currentTarget?.id || ''}|${prev.pendingReward?.id || ''}|${prev.letterBank.join('')}|${prev.completedHistory.length}`;
+      const nextSig = `${initializedReserve.updatedAt}|${initializedReserve.capsulesInCycle}|${initializedReserve.currentTarget?.id || ''}|${initializedReserve.pendingReward?.id || ''}|${initializedReserve.letterBank.join('')}|${initializedReserve.completedHistory.length}`;
+      return prevSig === nextSig ? prev : initializedReserve;
+    });
 
     const cycleKey = `cycle_${initializedReserve.completedHistory.length}_${initializedReserve.capsulesInCycle}`;
     if (
@@ -166,7 +177,7 @@ export default function AmemPage() {
         const currentLatest = loadLocalLetterReserveState();
         if (currentLatest.capsulesInCycle > 0 || currentLatest.pendingReward) return;
         const upgradedTarget = selectNextReserveTarget({
-          userProfile,
+          userProfile: userProfileRef.current,
           completedHistory: currentLatest.completedHistory,
           preferredKind: 'movie',
           tmdbCandidate: tmdbMovie,
@@ -183,7 +194,7 @@ export default function AmemPage() {
         }
       });
     }
-  }, [authLoading, user?.uid, userProfile, fetchUnseenTopMovie]);
+  }, [authLoading, user?.uid, userProfile?.letterReserveState, fetchUnseenTopMovie]);
 
   useEffect(() => {
     if (!user?.uid || !userProfile) return;
@@ -225,19 +236,20 @@ export default function AmemPage() {
 
     async function loadCapsuleForLang(lang: ExpressionLanguage) {
       setLoadingLang(lang);
+      const latestProfile = userProfileRef.current;
       const learned = getAllLearnedWords().map((w) => w.word);
       const allCompleted = mergeCompletedCapsules(
         getCompletedCapsules(),
-        userProfile?.completedCapsules
+        latestProfile?.completedCapsules
       );
       const specialContext = selectSpecialCapsuleContext({
         completedCapsules: allCompleted,
-        userProfile,
+        userProfile: latestProfile,
       });
 
       const baseReserve = mergeLetterReserveStates(
         loadLocalLetterReserveState(),
-        userProfile?.letterReserveState
+        latestProfile?.letterReserveState
       );
       const ensuredReserve =
         baseReserve.currentTarget || baseReserve.pendingReward
@@ -245,7 +257,7 @@ export default function AmemPage() {
           : {
               ...baseReserve,
               currentTarget: selectNextReserveTarget({
-                userProfile,
+                userProfile: latestProfile,
                 completedHistory: baseReserve.completedHistory,
               }),
               updatedAt: Date.now(),
@@ -289,7 +301,7 @@ export default function AmemPage() {
     return () => {
       isMounted = false;
     };
-  }, [authLoading, todayDate, selectedLang, capsulesByLang, userProfile]);
+  }, [authLoading, todayDate, selectedLang, capsulesByLang]);
 
   const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
     const allCompleted = mergeCompletedCapsules(
