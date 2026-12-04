@@ -1,5 +1,6 @@
 import type { UserProfile } from '@/lib/firebase/firestore';
 import type {
+  CapsuleSpecialKind,
   SpecialCapsuleContext,
   CompletedCapsuleRecord,
 } from '@/lib/5amem/capsule-types';
@@ -99,7 +100,7 @@ const GENERIC_DRINK_PREFIXES = [
 ];
 
 const TEST_MOVIE_PATTERNS = [
-  /^test$/i,
+  /^test\s*\d*$/i,
   /^demo$/i,
   /^essai$/i,
   /^sample$/i,
@@ -164,6 +165,68 @@ export function extractSeenMovieTitles(userProfile?: UserProfile | null): string
   }
 
   return Array.from(seenMap.values());
+}
+
+/** Extrait la liste dédupliquée des séries déjà vues dans Tfarrej (lecture seule). */
+export function extractSeenSeriesTitles(userProfile?: UserProfile | null): string[] {
+  if (!userProfile) return [];
+  const seenMap = new Map<string, string>();
+
+  if (Array.isArray(userProfile.seenSeriesData)) {
+    for (const item of userProfile.seenSeriesData) {
+      const title = typeof item?.title === 'string' ? item.title.trim() : '';
+      if (!title || isIgnorableMovieTitle(title)) continue;
+      const key = normalizeKey(title);
+      if (!seenMap.has(key)) seenMap.set(key, title);
+    }
+  }
+
+  if (Array.isArray(userProfile.seenSeriesTitles)) {
+    for (const rawTitle of userProfile.seenSeriesTitles) {
+      const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+      if (!title || isIgnorableMovieTitle(title)) continue;
+      const key = normalizeKey(title);
+      if (!seenMap.has(key)) seenMap.set(key, title);
+    }
+  }
+
+  return Array.from(seenMap.values());
+}
+
+/**
+ * Extrait les pays visités synchronisés depuis « Passeport Momenty »
+ * (momentyPassportCountries, visitedCountries ou visit.country en lecture seule).
+ */
+export function extractVisitedCountries(userProfile?: UserProfile | null): string[] {
+  if (!userProfile) return [];
+  const countryMap = new Map<string, string>();
+
+  const registerCountry = (raw: unknown) => {
+    const val =
+      typeof raw === 'string'
+        ? raw.trim()
+        : raw && typeof raw === 'object'
+          ? String((raw as any).name || (raw as any).country || '').trim()
+          : '';
+    if (val.length < 2 || val.length > 50) return;
+    if (isIgnorableMovieTitle(val)) return;
+    const key = normalizeKey(val);
+    if (key && !countryMap.has(key)) countryMap.set(key, val);
+  };
+
+  if (Array.isArray(userProfile.momentyPassportCountries)) {
+    userProfile.momentyPassportCountries.forEach(registerCountry);
+  }
+  if (Array.isArray(userProfile.visitedCountries)) {
+    userProfile.visitedCountries.forEach(registerCountry);
+  }
+  if (Array.isArray(userProfile.visits)) {
+    for (const visit of userProfile.visits) {
+      if (visit?.country) registerCountry(visit.country);
+    }
+  }
+
+  return Array.from(countryMap.values());
 }
 
 export interface ExtractedDishCandidate {
@@ -250,6 +313,9 @@ export function selectSpecialCapsuleContext(params: {
   }
 
   const seenMovies = extractSeenMovieTitles(userProfile);
+  const seenSeries = extractSeenSeriesTitles(userProfile);
+  const visitedCountries = extractVisitedCountries(userProfile);
+  const allDishes = extractInterestingDishes(userProfile);
 
   // Priorité au slot culinaire toutes les 11 capsules (évite collision à 66)
   if (isDishSlot) {
@@ -257,7 +323,6 @@ export function selectSpecialCapsuleContext(params: {
       (c) => c.specialKind === 'user_dish' || c.specialKind === 'movie_dish'
     );
     const lastCulinaryKind = pastCulinarySpecials[0]?.specialKind;
-    const allDishes = extractInterestingDishes(userProfile);
     const unusedDishes = allDishes.filter((d) => !usedReferenceKeys.has(normalizeKey(d.dishName)));
 
     // Alternance entre plat réel de l'utilisateur et plat lié à un film à découvrir
@@ -294,18 +359,88 @@ export function selectSpecialCapsuleContext(params: {
     };
   }
 
-  // Slot Ciné-Climax toutes les 6 capsules
-  if (seenMovies.length === 0) {
+  // Slot personnel toutes les 6 capsules : alterne Films vus, Séries vues, Pays visités (Passeport Momenty) et Plats mangés
+  const pickLeastRecentPoolItem = (items: string[]): string | undefined => {
+    if (items.length === 0) return undefined;
+    const unused = items.filter((t) => !usedReferenceKeys.has(normalizeKey(t)));
+    const pool =
+      unused.length > 0
+        ? unused
+        : items.filter((t) => normalizeKey(t) !== lastReferenceKey);
+    return pickFromList(pool.length > 0 ? pool : items, randomFn);
+  };
+
+  const rotationKinds: CapsuleSpecialKind[] = [
+    'cine_climax',
+    'serie_climax',
+    'visited_country',
+    'user_dish',
+  ];
+
+  const availableKinds = rotationKinds.filter((k) => {
+    if (k === 'cine_climax') return seenMovies.length > 0;
+    if (k === 'serie_climax') return seenSeries.length > 0;
+    if (k === 'visited_country') return visitedCountries.length > 0;
+    if (k === 'user_dish') return allDishes.length > 0;
+    return false;
+  });
+
+  if (availableKinds.length === 0) {
     return undefined;
   }
 
-  const unusedMovies = seenMovies.filter((title) => !usedReferenceKeys.has(normalizeKey(title)));
-  const pool =
-    unusedMovies.length > 0
-      ? unusedMovies
-      : seenMovies.filter((title) => normalizeKey(title) !== lastReferenceKey);
+  // Trier par ancienneté (jamais joué en premier, puis joué il y a le plus longtemps)
+  const sortedByRecency = [...availableKinds].sort((a, b) => {
+    const idxA = sortedCapsules.findIndex((c) => c.specialKind === a);
+    const idxB = sortedCapsules.findIndex((c) => c.specialKind === b);
+    const scoreA = idxA === -1 ? Number.MAX_SAFE_INTEGER : idxA;
+    const scoreB = idxB === -1 ? Number.MAX_SAFE_INTEGER : idxB;
+    if (scoreA !== scoreB) return scoreB - scoreA;
+    return rotationKinds.indexOf(a) - rotationKinds.indexOf(b);
+  });
 
-  const chosenMovie = pickFromList(pool.length > 0 ? pool : seenMovies, randomFn);
+  const chosenKind = sortedByRecency[0];
+
+  if (chosenKind === 'serie_climax') {
+    const chosenSeries = pickLeastRecentPoolItem(seenSeries);
+    if (chosenSeries) {
+      return {
+        kind: 'serie_climax',
+        capsuleNumber,
+        seriesTitle: chosenSeries,
+      };
+    }
+  }
+
+  if (chosenKind === 'visited_country') {
+    const chosenCountry = pickLeastRecentPoolItem(visitedCountries);
+    if (chosenCountry) {
+      return {
+        kind: 'visited_country',
+        capsuleNumber,
+        countryName: chosenCountry,
+      };
+    }
+  }
+
+  if (chosenKind === 'user_dish') {
+    const unusedDishes = allDishes.filter((d) => !usedReferenceKeys.has(normalizeKey(d.dishName)));
+    const dishPool = unusedDishes.length > 0 ? unusedDishes : allDishes;
+    const minCount = dishPool[0].count;
+    const rarestPool = dishPool.filter((d) => d.count <= minCount + 1);
+    const chosenDish = pickFromList(rarestPool, randomFn) || dishPool[0];
+    if (chosenDish) {
+      return {
+        kind: 'user_dish',
+        capsuleNumber,
+        dishName: chosenDish.dishName,
+        placeName: chosenDish.placeName,
+      };
+    }
+  }
+
+  // Fallback / cine_climax
+  const chosenMovie = pickLeastRecentPoolItem(seenMovies);
   if (!chosenMovie) return undefined;
 
   return {

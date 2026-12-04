@@ -34,7 +34,7 @@ function buildSpecialCapsuleMeta(
   if (specialContext.kind === 'cine_climax' && specialContext.movieTitle) {
     const movie = specialContext.movieTitle;
     const themeOverride = isEn
-      ? `Ciné-Climax: Behind the Craft of ${movie}`
+      ? `Ciné-Climax: Inspired by "${movie}"`
       : `Ciné-Climax : Dans les coulisses de « ${movie} »`;
     const specialBadge: CapsuleSpecialBadge = {
       kind: 'cine_climax',
@@ -48,14 +48,66 @@ function buildSpecialCapsuleMeta(
     const promptInstruction = isEn
       ? `\nSPECIAL EDITION — "CINÉ-CLIMAX" (Capsule #${specialContext.capsuleNumber}):
 - Subtle tribute to a film the user already watched on Tfarrej: "${movie}".
-- NEVER spoil any plot twist or ending of "${movie}"!
-- Connect all 5 steps naturally to true historical, scientific, psychological, linguistic, or behind-the-scenes filmmaking facts inspired by the universe or era of "${movie}".
-- Explicitly mention "${movie}" smoothly in "storyContext" or the idiom's tip where natural.`
+- Note: "${movie}" may be the French localized title of an international film (for example "Sam, je suis Sam" = "I Am Sam"). Write everything in clear B1-B2 English referencing its real universe, themes, music, psychology, or behind-the-scenes filmmaking facts.
+- NEVER spoil any plot twist or ending of "${movie}" and NEVER switch to an unrelated historical topic!
+- Explicitly mention "${movie}" (or its English title) smoothly in "storyContext" or the idiom's tip.`
       : `\nÉDITION SPÉCIALE — « CINÉ-CLIMAX » (Capsule n°${specialContext.capsuleNumber}) :
 - Clin d’œil subtil à un film déjà vu par l'utilisateur dans Tfarrej : « ${movie} ».
 - NE DIVULGUE JAMAIS la fin ni aucun rebondissement majeur (zéro spoiler) de « ${movie} » !
-- Tisse les 5 étapes autour d'anecdotes réelles, historiques, scientifiques, psychologiques ou de secrets de tournage et de cinéma liés à l'univers de « ${movie} ».
+- Tisse les 5 étapes autour d'anecdotes réelles, historiques, scientifiques, psychologiques ou de secrets de tournage et de cinéma liés à l'univers de « ${movie} » (sans jamais dériver vers un autre sujet sans rapport).
 - Évoque naturellement « ${movie} » dans "storyContext" ou dans une explication sans jamais inventer de faux faits sur le film.`;
+
+    return { themeOverride, specialBadge, promptInstruction };
+  }
+
+  if (specialContext.kind === 'serie_climax' && specialContext.seriesTitle) {
+    const series = specialContext.seriesTitle;
+    const themeOverride = isEn
+      ? `Series Spotlight: World of "${series}"`
+      : `Série-Climax : Dans l’univers de « ${series} »`;
+    const specialBadge: CapsuleSpecialBadge = {
+      kind: 'serie_climax',
+      label: isEn ? 'Tfarrej Series' : 'Série Tfarrej',
+      highlight: series,
+      sublabel: isEn
+        ? `Special #${specialContext.capsuleNumber}`
+        : `Spécial n°${specialContext.capsuleNumber}`,
+    };
+
+    const promptInstruction = isEn
+      ? `\nSPECIAL EDITION — "SERIES SPOTLIGHT" (Capsule #${specialContext.capsuleNumber}):
+- Tribute to a TV series already watched on Tfarrej: "${series}".
+- Connect all 5 steps naturally to true cultural background, filmmaking craft, character psychology, or historical inspiration connected to "${series}".
+- ZERO SPOILERS! Always stay genuinely connected to "${series}".`
+      : `\nÉDITION SPÉCIALE — « SÉRIE-CLIMAX TFARREJ » (Capsule n°${specialContext.capsuleNumber}) :
+- Clin d’œil à une série déjà regardée par l'utilisateur dans Tfarrej : « ${series} ».
+- Tisse les 5 étapes autour d'anecdotes vraies (coulisses, psychologie, histoire ou contexte culturel) inspirées de « ${series} ».
+- ZÉRO SPOILER sur les rebondissements de « ${series} » !`;
+
+    return { themeOverride, specialBadge, promptInstruction };
+  }
+
+  if (specialContext.kind === 'visited_country' && specialContext.countryName) {
+    const country = specialContext.countryName;
+    const themeOverride = isEn
+      ? `Momenty Passport: Cultural Stopover in ${country}`
+      : `Passeport Momenty : Escale culturelle — ${country}`;
+    const specialBadge: CapsuleSpecialBadge = {
+      kind: 'visited_country',
+      label: isEn ? 'Momenty Passport' : 'Passeport Momenty',
+      highlight: country,
+      sublabel: isEn
+        ? `Special #${specialContext.capsuleNumber}`
+        : `Spécial n°${specialContext.capsuleNumber}`,
+    };
+
+    const promptInstruction = isEn
+      ? `\nSPECIAL EDITION — "MOMENTY PASSPORT COUNTRY" (Capsule #${specialContext.capsuleNumber}):
+- Spotlight a country actually visited by the user according to Momenty Passport: "${country}".
+- Build all 5 steps around "${country}": an idiom or local wisdom connected to that culture, a memorable English word tied to travel/heritage, a fun geography/history logic puzzle about "${country}", true/false cultural myths vs facts, and a captivating real historical anecdote + Scrabble word tied to "${country}".`
+      : `\nÉDITION SPÉCIALE — « PASSEPORT MOMENTY : PAYS VISITÉ » (Capsule n°${specialContext.capsuleNumber}) :
+- Mets à l'honneur un pays réellement visité par l'utilisateur dans Passeport Momenty : « ${country} ».
+- Construis les 5 étapes autour de « ${country} » : une expression évocatrice liée au voyage ou à la culture locale, un mot juste lié à son héritage, un défi logique d'histoire/géographie sur « ${country} », 3 cartes Vrai/Piège sur des clichés ou faits culturels réels de ce pays, et une anecdote vraie + mot Scrabble enracinée dans « ${country} ».`;
 
     return { themeOverride, specialBadge, promptInstruction };
   }
@@ -526,8 +578,7 @@ export async function generateDailyCapsuleAction(
     const baseFallback = getFallbackCapsuleForDate(dateStr, language);
     const fallback = await enrichWithWiki({
       ...baseFallback,
-      theme: initialSpecialMeta.themeOverride || baseFallback.theme,
-      specialBadge: initialSpecialMeta.specialBadge,
+      // Ne jamais masquer un fallback statique sans rapport sous un badge spécial Ciné/Série/Pays/Plat
       climax: {
         ...baseFallback.climax,
         extraLetters: buildRealisticExtraLetters(
@@ -780,7 +831,7 @@ Format JSON obligatoire :
   const primaryModel = 'qwen/qwen3.8-27b';
   const fallbackModel = 'llama-3.3-70b-versatile';
 
-  const callGroq = async (model: string) => {
+  const callGroq = async (model: string, withJsonFormat: boolean) => {
     return fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -795,113 +846,136 @@ Format JSON obligatoire :
             role: 'user',
             content:
               language === 'en'
-                ? `Generate today's 100% English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}".`
-                : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}".`,
+                ? `Generate today's approachable B1-B2 English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}". Reply ONLY with valid JSON.`
+                : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}". Réponds UNIQUEMENT en JSON valide.`,
           },
         ],
         temperature: 0.82,
-        response_format: { type: 'json_object' },
+        ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
       }),
       cache: 'no-store',
     });
   };
 
-  try {
-    let res = await callGroq(primaryModel);
-    if (!res.ok && res.status !== 401) {
-      res = await callGroq(fallbackModel);
+  const tryExtractCapsuleFromResponse = async (res: Response): Promise<DailyCapsule | null> => {
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const rawText = data?.choices?.[0]?.message?.content;
+    if (!rawText) return null;
+
+    const parsed = cleanAndParseJson(rawText);
+    const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
+
+    if (
+      !parsed?.expression?.expression ||
+      !parsed?.rareWord?.word ||
+      !normalizedBrainGym ||
+      !parsed?.climax?.targetWord
+    ) {
+      return null;
     }
 
-    if (res.ok) {
-      const data = await res.json();
-      const rawText = data.choices?.[0]?.message?.content;
-      if (rawText) {
-        const parsed = cleanAndParseJson(rawText);
-        const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
+    const cleanTarget = String(parsed.climax.targetWord)
+      .replace(/œ/g, 'oe')
+      .replace(/Œ/g, 'OE')
+      .replace(/æ/g, 'ae')
+      .replace(/Æ/g, 'AE')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '');
 
-        if (
-          parsed?.expression?.expression &&
-          parsed?.rareWord?.word &&
-          normalizedBrainGym &&
-          parsed?.climax?.targetWord
-        ) {
-          const cleanTarget = String(parsed.climax.targetWord)
-            .replace(/œ/g, 'oe')
-            .replace(/Œ/g, 'OE')
-            .replace(/æ/g, 'ae')
-            .replace(/Æ/g, 'AE')
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toUpperCase()
-            .replace(/[^A-Z]/g, '');
+    if (cleanTarget.length < 4 || cleanTarget.length > 16) {
+      return null;
+    }
 
-          if (cleanTarget.length >= 4 && cleanTarget.length <= 13) {
-            const rawHighlight =
-              typeof parsed.specialHighlight === 'string' && parsed.specialHighlight.trim()
-                ? parsed.specialHighlight.trim()
-                : typeof parsed.climax?.storyTitle === 'string'
-                  ? parsed.climax.storyTitle.trim()
-                  : undefined;
+    const rawHighlight =
+      typeof parsed.specialHighlight === 'string' && parsed.specialHighlight.trim()
+        ? parsed.specialHighlight.trim()
+        : typeof parsed.climax?.storyTitle === 'string'
+          ? parsed.climax.storyTitle.trim()
+          : undefined;
 
-            const resolvedSpecialMeta = buildSpecialCapsuleMeta(
-              specialContext,
-              language,
-              rawHighlight,
-              false
-            );
+    const resolvedSpecialMeta = buildSpecialCapsuleMeta(
+      specialContext,
+      language,
+      rawHighlight,
+      false
+    );
 
-            const rawCapsule: DailyCapsule = {
-              id: `capsule-${dateStr}-${language}`,
-              date: baseDate,
-              language,
-              theme: parsed.theme || chosenTheme,
-              tagline:
-                parsed.tagline ||
-                (language === 'en'
-                  ? '4 minutes to sharpen your mind.'
-                  : '4 minutes pour affûter votre esprit.'),
-              specialBadge: resolvedSpecialMeta.specialBadge,
-              expression: {
-                ...parsed.expression,
-                language,
-              },
-              rareWord: {
-                ...parsed.rareWord,
-                nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
-              },
-              brainGym: normalizedBrainGym,
-              flashQuiz: normalizeFlashQuiz(parsed.flashQuiz, language),
-              climax: {
-                ...parsed.climax,
-                targetWord: cleanTarget,
-                extraLetters: buildRealisticExtraLetters(
-                  parsed.climax.extraLetters,
-                  cleanTarget,
-                  language,
-                  reserveHintLetters
-                ),
-              },
-            };
+    const rawCapsule: DailyCapsule = {
+      id: `capsule-${dateStr}-${language}`,
+      date: baseDate,
+      language,
+      theme: parsed.theme || chosenTheme,
+      tagline:
+        parsed.tagline ||
+        (language === 'en'
+          ? '4 minutes to sharpen your mind.'
+          : '4 minutes pour affûter votre esprit.'),
+      specialBadge: resolvedSpecialMeta.specialBadge,
+      expression: {
+        ...parsed.expression,
+        language,
+      },
+      rareWord: {
+        ...parsed.rareWord,
+        nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
+      },
+      brainGym: normalizedBrainGym,
+      flashQuiz: normalizeFlashQuiz(parsed.flashQuiz, language),
+      climax: {
+        ...parsed.climax,
+        targetWord: cleanTarget,
+        extraLetters: buildRealisticExtraLetters(
+          parsed.climax.extraLetters,
+          cleanTarget,
+          language,
+          reserveHintLetters
+        ),
+      },
+    };
 
-            const capsule = await enrichWithWiki(rawCapsule);
+    return await enrichWithWiki(rawCapsule);
+  };
+
+  try {
+    const attempts: Array<[string, boolean]> = [
+      [primaryModel, true],
+      [primaryModel, false],
+      [fallbackModel, true],
+      [fallbackModel, false],
+    ];
+
+    for (const [model, withJson] of attempts) {
+      try {
+        const res = await callGroq(model, withJson);
+        if (res.status === 401) break;
+        if (res.ok) {
+          const built = await tryExtractCapsuleFromResponse(res);
+          if (built) {
             return {
               success: true,
-              capsule,
+              capsule: built,
               isAiGenerated: true,
             };
           }
+        } else {
+          const errSnippet = await res.text().catch(() => '');
+          console.warn(`[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status}: ${errSnippet.slice(0, 180)}`);
         }
+      } catch (attemptErr) {
+        console.warn(`[generateDailyCapsuleAction] ${model} (json=${withJson}) exception:`, attemptErr);
       }
     }
   } catch (err) {
     console.error('[generateDailyCapsuleAction] Erreur Groq, utilisation du fallback local:', err);
   }
 
+  // En cas de panne réseau/API, retourner une capsule générique cohérente SANS coller un titre spécial incohérent dessus
   const baseFallback = getFallbackCapsuleForDate(dateStr, language);
   const fallback = await enrichWithWiki({
     ...baseFallback,
-    theme: initialSpecialMeta.themeOverride || baseFallback.theme,
-    specialBadge: initialSpecialMeta.specialBadge,
     climax: {
       ...baseFallback.climax,
       extraLetters: buildRealisticExtraLetters(

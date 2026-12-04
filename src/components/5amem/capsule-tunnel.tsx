@@ -23,9 +23,8 @@ import {
   ExternalLink,
   BookOpen,
   Compass,
-  Film,
-  UtensilsCrossed,
 } from 'lucide-react';
+import SpecialBadgePill from './special-badge-pill';
 import type {
   DailyCapsule,
   CompletedCapsuleRecord,
@@ -280,21 +279,7 @@ export default function CapsuleTunnel({
 
       {/* ── BANDEAU THÈME ── */}
       <div className="relative z-10 py-1 px-4 text-center shrink-0 flex flex-col items-center gap-1">
-        {capsule.specialBadge && (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-400/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-[10px] font-bold">
-            {capsule.specialBadge.kind === 'user_dish' ? (
-              <UtensilsCrossed className="h-3 w-3 shrink-0" />
-            ) : (
-              <Film className="h-3 w-3 shrink-0" />
-            )}
-            <span>{capsule.specialBadge.label}</span>
-            {capsule.specialBadge.highlight && (
-              <span className="opacity-80 font-semibold truncate max-w-[200px]">
-                • {capsule.specialBadge.highlight}
-              </span>
-            )}
-          </div>
-        )}
+        {capsule.specialBadge && <SpecialBadgePill badge={capsule.specialBadge} compact />}
         <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 tracking-wider uppercase flex items-center justify-center gap-1.5">
           <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
           <span>{isBonus ? `${isEn ? 'Bonus Capsule' : 'Capsule Bonus'} • ${capsule.theme}` : capsule.theme}</span>

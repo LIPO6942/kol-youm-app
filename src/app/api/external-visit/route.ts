@@ -62,6 +62,10 @@ async function handleVisitRequest(request: NextRequest) {
             placeName,
             category,
             cityName,
+            country,
+            countryName,
+            visitedCountries,
+            passportCountries,
             dishName,
             dish,
             date,
@@ -363,6 +367,26 @@ async function handleVisitRequest(request: NextRequest) {
             }
 
             const cleanCityName = cityName?.trim() || (existingIndex !== -1 ? existingVisits[existingIndex].zone : 'La Marsa');
+            const cleanCountry = String(country || countryName || body.pays || '').trim();
+            const rawPassportList = Array.isArray(visitedCountries)
+                ? visitedCountries
+                : Array.isArray(passportCountries)
+                    ? passportCountries
+                    : [];
+            const incomingCountries = [
+                ...(cleanCountry ? [cleanCountry] : []),
+                ...rawPassportList
+                    .map((c: any) =>
+                        typeof c === 'string'
+                            ? c.trim()
+                            : typeof c?.name === 'string'
+                              ? c.name.trim()
+                              : typeof c?.country === 'string'
+                                ? c.country.trim()
+                                : ''
+                    )
+                    .filter(Boolean),
+            ];
 
             if (existingIndex !== -1) {
                 // ==========================================
@@ -382,6 +406,9 @@ async function handleVisitRequest(request: NextRequest) {
                 if (cleanCityName) {
                     updatedVisit.zone = cleanCityName;
                     updatedVisit.cityName = cleanCityName;
+                }
+                if (cleanCountry) {
+                    updatedVisit.country = cleanCountry;
                 }
                 if (resolvedPostUrl) updatedVisit.momentyUrl = resolvedPostUrl;
                 if (incomingInstantId) updatedVisit.instantId = incomingInstantId;
@@ -410,7 +437,10 @@ async function handleVisitRequest(request: NextRequest) {
                 wasUpdated = true;
 
                 await updateDoc(userItem.ref, {
-                    visits: finalVisitsArray
+                    visits: finalVisitsArray,
+                    ...(incomingCountries.length > 0
+                        ? { momentyPassportCountries: arrayUnion(...incomingCountries) }
+                        : {}),
                 });
 
                 console.log(`[External Visit API] Successfully UPDATED visit for ${userItem.data.email}: date=${updatedVisit.date}, place=${updatedVisit.placeName}, dish=${updatedVisit.orderedItem}`);
@@ -430,6 +460,7 @@ async function handleVisitRequest(request: NextRequest) {
                     isPending: isAmbiguous,
                     zone: cleanCityName,
                     cityName: cleanCityName,
+                    ...(cleanCountry ? { country: cleanCountry } : {}),
                     createdAt: Date.now(),
                 };
 
@@ -458,7 +489,10 @@ async function handleVisitRequest(request: NextRequest) {
                 }
 
                 await updateDoc(userItem.ref, {
-                    visits: arrayUnion(newVisit)
+                    visits: arrayUnion(newVisit),
+                    ...(incomingCountries.length > 0
+                        ? { momentyPassportCountries: arrayUnion(...incomingCountries) }
+                        : {}),
                 });
 
                 console.log(`[External Visit API] Successfully ADDED new visit for ${userItem.data.email} at ${placeName}`);

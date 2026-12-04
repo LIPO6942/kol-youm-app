@@ -18,9 +18,8 @@ import {
   CheckCircle2,
   Globe,
   Cloud,
-  Film,
-  UtensilsCrossed,
 } from 'lucide-react';
+import SpecialBadgePill from '@/components/5amem/special-badge-pill';
 import type {
   DailyCapsule,
   CompletedCapsuleRecord,
@@ -44,7 +43,8 @@ import {
   mergeCompletedCapsules,
   mergeAndPersistCapsulesLocally,
 } from '@/lib/5amem/capsule-storage';
-import { selectSpecialCapsuleContext } from '@/lib/5amem/special-capsule-selector';
+import { selectSpecialCapsuleContext, extractVisitedCountries } from '@/lib/5amem/special-capsule-selector';
+import MomentyPassportModal from '@/components/5amem/momenty-passport-modal';
 import {
   createEmptyLetterReserveState,
   loadLocalLetterReserveState,
@@ -96,6 +96,7 @@ export default function AmemPage() {
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
   const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
+  const [isPassportModalOpen, setIsPassportModalOpen] = useState(false);
   const [reserveState, setReserveState] = useState<LetterReserveState>(() =>
     createEmptyLetterReserveState()
   );
@@ -498,6 +499,18 @@ export default function AmemPage() {
   const completedTodayCount =
     (completedByLang.fr ? 1 : 0) + (completedByLang.en ? 1 : 0);
 
+  const passportCountries = extractVisitedCountries(userProfile);
+
+  const handleSavePassportCountries = useCallback(
+    async (nextCountries: string[]) => {
+      if (!user?.uid || user.uid === 'guest') return;
+      await updateUserProfile({ momentyPassportCountries: nextCountries });
+      // Si la prochaine capsule est un palier x6, rafraîchir le cache non complété pour intégrer les pays
+      invalidateUncompletedIfNextIsSpecial();
+    },
+    [user?.uid, updateUserProfile, invalidateUncompletedIfNextIsSpecial]
+  );
+
   const bonusUnlocked = Boolean(
     (completedByLang.fr || completedByLang.en) && isBonusUnlockedForStreak(streak)
   );
@@ -533,6 +546,23 @@ export default function AmemPage() {
               {streak} j
             </span>
           </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsPassportModalOpen(true)}
+            title="Passeport Momenty (Pays visités)"
+            className="rounded-xl text-xs font-semibold gap-1.5 bg-white/70 dark:bg-white/5 backdrop-blur-xl border-slate-200/80 dark:border-white/15"
+          >
+            <Globe className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden md:inline">Pays</span>
+            {passportCountries.length > 0 && (
+              <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
+                {passportCountries.length}
+              </span>
+            )}
+          </Button>
 
           <Button
             type="button"
@@ -656,18 +686,8 @@ export default function AmemPage() {
                 <div className="p-5 sm:p-6 pt-1 space-y-4">
                   <div className="space-y-1 text-center">
                     {currentCapsule.specialBadge && (
-                      <div className="mb-1.5 inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/12 dark:bg-amber-400/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
-                        {currentCapsule.specialBadge.kind === 'user_dish' ? (
-                          <UtensilsCrossed className="h-3.5 w-3.5 shrink-0" />
-                        ) : (
-                          <Film className="h-3.5 w-3.5 shrink-0" />
-                        )}
-                        <span>{currentCapsule.specialBadge.label}</span>
-                        {currentCapsule.specialBadge.highlight && (
-                          <span className="font-semibold opacity-85">
-                            • {currentCapsule.specialBadge.highlight}
-                          </span>
-                        )}
+                      <div className="mb-1.5 flex justify-center">
+                        <SpecialBadgePill badge={currentCapsule.specialBadge} />
                       </div>
                     )}
                     <p className="text-[10px] uppercase tracking-widest text-blue-600 dark:text-blue-400 font-bold">
@@ -816,6 +836,15 @@ export default function AmemPage() {
       <CarnetSavoirsModal
         isOpen={isCarnetOpen}
         onOpenChange={setIsCarnetOpen}
+      />
+
+      {/* ── MODALE PASSEPORT MOMENTY (PAYS VISITÉS) ── */}
+      <MomentyPassportModal
+        isOpen={isPassportModalOpen}
+        onOpenChange={setIsPassportModalOpen}
+        countries={passportCountries}
+        canSave={Boolean(user?.uid && user.uid !== 'guest')}
+        onSaveCountries={handleSavePassportCountries}
       />
     </div>
   );

@@ -108,7 +108,12 @@ export interface DailyScrabbleClimax {
   storyResolution: string; // Conclusion triomphale révélée après victoire
 }
 
-export type CapsuleSpecialKind = 'cine_climax' | 'user_dish' | 'movie_dish';
+export type CapsuleSpecialKind =
+  | 'cine_climax'
+  | 'serie_climax'
+  | 'user_dish'
+  | 'movie_dish'
+  | 'visited_country';
 
 export interface CapsuleSpecialBadge {
   kind: CapsuleSpecialKind;
@@ -121,8 +126,10 @@ export interface SpecialCapsuleContext {
   kind: CapsuleSpecialKind;
   capsuleNumber: number;
   movieTitle?: string;
+  seriesTitle?: string;
   dishName?: string;
   placeName?: string;
+  countryName?: string;
   seenMoviesToExclude?: string[];
   usedItemsToExclude?: string[];
 }

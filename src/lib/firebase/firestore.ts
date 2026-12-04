@@ -44,6 +44,7 @@ export type VisitLog = {
     orderedItem?: string;
     note?: string; // free-text note (used for Kharjet outings)
     zone?: string; // Zone géographique enregistrée (ex: Lac 2, La Marsa, etc.)
+    country?: string; // Pays visité (ex: envoyé par Momenty / Passeport Momenty)
     source?: 'momenty' | 'app';
     isPending?: boolean;
     possibleCategories?: string[];
@@ -290,6 +291,8 @@ export type UserProfile = {
     rejectedSeriesTitles?: string[];
     seriesToWatch?: string[];
     seenKhroujSuggestions?: string[];
+    momentyPassportCountries?: string[]; // Pays visités synchronisés depuis Passeport Momenty
+    visitedCountries?: string[]; // Alias optionnel de pays visités
     wardrobe?: WardrobeItem[];
     places?: PlaceItem[];
     visits?: VisitLog[];
