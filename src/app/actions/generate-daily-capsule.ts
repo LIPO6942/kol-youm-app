@@ -370,7 +370,7 @@ function buildRealisticExtraLetters(
   language: ExpressionLanguage,
   reserveHintLetters: string[] = []
 ): string[] {
-  const desirableCount = targetWord.length >= 8 ? 4 : 5;
+  const desirableCount = language === 'en' ? 3 : targetWord.length >= 8 ? 4 : 5;
   const rareLetters = new Set(['X', 'K', 'Z', 'Q', 'W']);
   const commonPool =
     language === 'en'
@@ -557,32 +557,34 @@ export async function generateDailyCapsuleAction(
       ? `You are the lead game designer and cultural curator for Kol Youm.
 Design an ultra-cohesive, factual, visual 5-step English Capsule around the theme: "${chosenTheme}".${initialSpecialMeta.promptInstruction}
 
-CRITICAL LANGUAGE, LOGIC & GRAMMAR RULES:
-1. STRICTLY MONOLINGUAL ENGLISH: Every prompt, dialogue, option, rare word, puzzle, swipe card, story, Scrabble word, and explanation MUST BE 100% NATURAL ENGLISH. Never mix French and English inside questions or options! (Only fill "meaningFR" and "equivalentFR" in French for optional post-solve reference.)
-2. Step 1 (Expression):
-   - "expression": canonical idiom (e.g. "To turn the tables", "A blessing in disguise").
-   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's sentence.
-   - "distractorExpressions": 2 wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget" so all 3 choices fit seamlessly between "beforeBlank" and "afterBlank".
+CRITICAL LANGUAGE, DIFFICULTY & GRAMMAR RULES:
+1. FRIENDLY B1-B2 INTERMEDIATE ENGLISH (NOT C2/ARCANE!): Keep every sentence clear, natural, concise, and enjoyable for an international French-speaking learner improving their English! Avoid obscure academic jargon or overly complex grammar. (Provide helpful French translations ONLY inside "meaningFR" and "equivalentFR".)
+2. Step 1 (Everyday Useful English Idiom):
+   - "expression": popular, practical B1-B2 idiom (e.g. "Break the ice", "Once in a blue moon", "Hit the nail on the head", "A blessing in disguise").
+   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's short reply (max 14 words).
+   - "distractorExpressions": 2 clearly different wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget".
+   - "meaningDistractors": 2 plausible but clearly wrong 1-sentence English explanations of what the idiom might mean.
    - Split speakerB cleanly into "text", "beforeBlank", and "afterBlank" around "dialogueTarget".
-3. Step 2 (Rare English Word):
-   - Uncommon, accurate English word connected to the theme.
+3. Step 2 (Accessible Expressive English Word):
+   - Choose a memorable, useful intermediate (B1-B2) word (e.g. "Resilient", "Pivot", "Spark", "Foresight", "Candid", "Momentum") — NEVER obscure dictionary trivia! Keep "definition" simple and clear.
+   - Fill "meaningFR" with a concise French translation AND "distractorWords" with 2 other real English words of the same grammatical type.
    - In "nuanceQuestion", provide "correctChoice" (1 accurate choice) and "wrongChoices" (2 clearly distinct wrong choices). The server will shuffle them.
 4. Step 3 (Brain Gym - ZERO INDEX CALCULATION):
-   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as an array of 4 short English steps ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 (first) to step 4 (last). NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single true/odd-one-out answer text) and "wrongOptions" (3 clear distractors). Make sure the facts are 100% historically/scientifically true and unambiguous. NEVER cite array indices like (0), (1) in the explanation!'}
+   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as an array of 4 short clear English steps ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 (first) to step 4 (last). NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single true/odd-one-out answer text) and "wrongOptions" (3 clear distractors). Make sure the facts are 100% historically/scientifically true and easy to follow. NEVER cite array indices like (0), (1) in the explanation!'}
    - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
 5. Step 4 (Swipe Reflex):
-   - 3 short factual English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
-   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or WHY it is a trap in 1-2 concrete sentences (15-35 words: state the real fact, mechanism, or historical truth). NEVER output empty praise like "Correct!", "Spot on!", or "Trap!" alone without explaining why.
-6. Step 5 (Contextualized Story & Scrabble):
-   - NEVER drop an anecdote out of nowhere! Provide "storyContext" (1 clear framing sentence setting the historical/scientific era, place, stakes, AND explicit bridge to "${chosenTheme}").
+   - 3 short, clear factual English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
+   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or WHY it is a trap in 1-2 simple, concrete sentences (12-30 words). NEVER output empty praise like "Correct!", "Spot on!", or "Trap!" alone without explaining why.
+6. Step 5 (Contextualized Story & Easy-Fun Scrabble):
+   - NEVER drop an anecdote out of nowhere! Provide "storyContext" (1 clear framing sentence setting the era, place, stakes, AND explicit link to "${chosenTheme}").
    - "wikiSearchTerm": exact English Wikipedia page title.
-   - "storyText": 2-3 vivid sentences continuing naturally from "storyContext" and stopping cleanly on the missing target word ("...").
-   - "targetWord": UPPERCASE English word (6 to 11 letters, A-Z only) that feels cultured, evocative, and NOT immediately obvious (FORBID cliché easy words like SECRET, COURAGE, VISION, HOPE, LUCK, POWER, TRUTH, BRAVE, and NEVER pick the same word as Step 2's rareWord).
-   - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", or "mysteryClue".
-   - "mysteryClue": a subtle, indirect, lateral riddle (never a flat synonym or dead giveaway).
-   - "secondaryClue": a SECOND, different explanatory clue (etymology, metaphor, or conceptual angle, also avoiding root leaks) shown when the user asks for a second hint.
-   - "wordExplanation": a clear, informative 1-2 sentence explanation of what "targetWord" actually means, its nuance, and how it is used (shown when the user taps the solved word).
-   - "extraLetters": 5 realistic common decoy letters (e.g. ["E", "T", "R", "S", "N"]) — AVOID rare dead-giveaway letters like X, K, Z, Q so the anagram feels genuinely clever.
+   - "storyText": 2 short, clear sentences continuing naturally from "storyContext" and stopping cleanly on the missing target word ("...").
+   - "targetWord": UPPERCASE English word (5 to 8 letters ONLY, A-Z) that is well-known, engaging, and approachable (avoid obscure 10-letter Latinate words and NEVER pick the same word as Step 2's rareWord).
+   - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", "mysteryClue", or "secondaryClue".
+   - "mysteryClue": a clear, playful clue without root leaks.
+   - "secondaryClue": a second helpful angle (e.g., everyday comparison or simple origin) shown when the user asks for a second hint.
+   - "wordExplanation": clear, simple 1-2 sentence explanation of what "targetWord" means and how to use it (shown when the user taps the solved word).
+   - "extraLetters": 3 realistic common decoy letters (e.g. ["E", "T", "R"]).
 7. Never reuse these already-learned words: [${recentExclusions}].
 8. NEVER present an answer, myth, or fact in any step without explaining WHY it holds true.
 
@@ -600,6 +602,7 @@ Return strict JSON matching this schema:
     "equivalentFR": "Équivalent français court",
     "categoryLabel": "Short label",
     "distractorExpressions": ["Conjugated wrong idiom 1", "Conjugated wrong idiom 2"],
+    "meaningDistractors": ["Plausible wrong English meaning 1", "Plausible wrong English meaning 2"],
     "howToUse": {
       "context": "When to use it in 1 short sentence",
       "dialogue": {
@@ -621,7 +624,9 @@ Return strict JSON matching this schema:
     "definition": "Concise 1-sentence English definition",
     "etymology": "Short etymology note in English",
     "usageExample": "Modern, crisp English example sentence",
-    "whyItsCool": "Why this word stands out in English",
+    "whyItsCool": "Why this word is handy in English",
+    "meaningFR": "Traduction courte en français",
+    "distractorWords": ["Other English word 1", "Other English word 2"],
     "nuanceQuestion": {
       "prompt": "Quick English intuition check?",
       "correctChoice": "The single accurate nuance",
@@ -657,8 +662,8 @@ Return strict JSON matching this schema:
     "mysteryClue": "Subtle indirect riddle without root words",
     "secondaryClue": "Different explanatory angle or etymological hint without root words",
     "wordExplanation": "Clear 1-2 sentence explanation of targetWord's exact meaning and nuance",
-    "targetWord": "TARGETWORD",
-    "extraLetters": ["E", "T", "R", "S", "N"],
+    "targetWord": "TARGET",
+    "extraLetters": ["E", "T", "R"],
     "storyResolution": "Memorable 1-2 sentence resolution in English"
   }
 }`
@@ -707,6 +712,7 @@ Format JSON obligatoire :
     "equivalentEN": "Short English equivalent",
     "categoryLabel": "Label court",
     "distractorExpressions": ["Fausse expression déjà conjuguée 1", "Fausse expression déjà conjuguée 2"],
+    "meaningDistractors": ["Fausse définition plausible 1", "Fausse définition plausible 2"],
     "howToUse": {
       "context": "Quand la placer (1 phrase courte)",
       "dialogue": {
@@ -729,6 +735,7 @@ Format JSON obligatoire :
     "etymology": "Origine courte (1 phrase)",
     "usageExample": "Exemple moderne et élégant en français",
     "whyItsCool": "Pourquoi ce mot fait mouche (1 phrase)",
+    "distractorWords": ["Autre mot français 1", "Autre mot français 2"],
     "nuanceQuestion": {
       "prompt": "Mini-devinette d'intuition sur le mot ?",
       "correctChoice": "La bonne nuance exacte",

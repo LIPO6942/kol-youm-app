@@ -13,6 +13,8 @@ export interface DailyExpression {
   categoryLabel: string;
   /** 1 à 2 fausses expressions accordées/conjuguées exactement pour la même phrase */
   distractorExpressions?: string[];
+  /** 2 fausses significations plausibles pour la variante "Sens caché" */
+  meaningDistractors?: string[];
   howToUse: {
     context: string;
     dialogue: {
@@ -39,6 +41,10 @@ export interface DailyRareWord {
   etymology?: string;
   usageExample: string;
   whyItsCool: string;
+  /** Traduction courte en français pour l'aide optionnelle en mode anglais */
+  meaningFR?: string;
+  /** 2 mots leurres de même nature grammaticale pour la variante "Deviner le mot" */
+  distractorWords?: string[];
   /** Question rapide d'intuition au recto de la carte 3D (ex: "Plutôt positif, critique ou neutre ?") */
   nuanceQuestion?: {
     prompt: string;
@@ -192,4 +198,18 @@ export interface LetterReserveState {
   completedHistory: UnlockedReserveReward[];
   processedCapsuleIds?: string[];
   updatedAt: number;
+}
+
+export type Step1Variant = 'fill_blank' | 'decode_situation';
+export type Step2Variant = 'guess_nuance' | 'guess_word_from_clue';
+export type Step3Variant = 'classic' | 'reverse_eliminate';
+export type Step4Variant = 'swipe_cards' | 'dossier_verdict';
+export type Step5Variant = 'classic_scrabble' | 'prefilled_slots' | 'letter_blocks';
+
+export interface CapsuleSessionVariants {
+  step1: Step1Variant;
+  step2: Step2Variant;
+  step3: Step3Variant;
+  step4: Step4Variant;
+  step5: Step5Variant;
 }

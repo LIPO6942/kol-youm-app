@@ -16,6 +16,10 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
       equivalentEN: 'Not to be fooled',
       categoryLabel: "Clarté d'Esprit",
       distractorExpressions: ['me jette à l’eau', 'pars sur un coup de tête'],
+      meaningDistractors: [
+        'Répéter exactement ce que tout le monde dit sans réfléchir.',
+        'Accepter une offre douteuse par simple politesse.',
+      ],
       howToUse: {
         context: 'Quand vous percez immédiatement à jour les vraies intentions derrière un beau discours.',
         dialogue: {
@@ -38,6 +42,7 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
       etymology: 'Du latin « perspicere » : regarder à travers avec netteté.',
       usageExample: "Sa perspicacité lui a permis de repérer l'incohérence du contrat en dix secondes.",
       whyItsCool: 'Désigne un regard perçant capable de lire entre les lignes.',
+      distractorWords: ['Désinvolture', 'Indolence'],
       nuanceQuestion: {
         prompt: 'La « perspicacité » désigne avant tout :',
         choices: ['La naïveté spontanée', 'La clairvoyance et le flair', 'La précipitation'],
@@ -119,6 +124,10 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
       equivalentEN: 'To beat around the bush',
       categoryLabel: 'Éloquence & Clarté',
       distractorExpressions: ['dormir sur mes lauriers', 'couper les cheveux en quatre'],
+      meaningDistractors: [
+        'Parler très vite sous le coup de l’émotion.',
+        'Confier un secret important au premier venu.',
+      ],
       howToUse: {
         context: 'Idéal lorsque quelqu’un évite de répondre franchement ou que vous souhaitez aller droit au but.',
         dialogue: {
@@ -141,6 +150,7 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
       etymology: 'Du latin « tergum vertere » : tourner le dos.',
       usageExample: 'Plutôt que de tergiverser toute la semaine, tranchons ce point dès aujourd’hui.',
       whyItsCool: 'Un verbe ciselé pour dénoncer avec classe l’indécision ou les manœuvres dilatoires.',
+      distractorWords: ['Acquiescer', 'Trancher'],
       nuanceQuestion: {
         prompt: 'Que fait quelqu’un qui « tergiverse » ?',
         choices: ['Il tranche immédiatement', 'Il multiplie les prétextes pour différer', 'Il félicite son équipe'],
@@ -222,6 +232,10 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       equivalentFR: 'Un mal pour un bien / À quelque chose malheur est bon',
       categoryLabel: 'Wisdom & Mindset',
       distractorExpressions: ['a storm in a teacup', 'a drop in the ocean'],
+      meaningDistractors: [
+        'A minor problem blown way out of proportion.',
+        'An endless effort that produces almost no visible result.',
+      ],
       howToUse: {
         context: 'Use when a frustrating delay or rejection ends up opening a far better door.',
         dialogue: {
@@ -237,16 +251,18 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       },
     },
     rareWord: {
-      word: 'Serendipity',
-      phonetic: '/ˌser.ənˈdɪp.ə.ti/',
+      word: 'Spark',
+      phonetic: '/spɑːrk/',
       grammaticalType: 'noun',
-      definition: 'The occurrence of finding valuable or agreeable things by chance and sharp observation.',
-      etymology: 'Coined by Horace Walpole in 1754 after the Persian fairy tale "The Three Princes of Serendip".',
-      usageExample: 'Discovering penicillin on a forgotten dish remains history’s finest example of serendipity.',
-      whyItsCool: 'It pairs pure luck with the intelligence to notice what everyone else overlooked.',
+      definition: 'A sudden bright idea or moment of inspiration that starts something exciting.',
+      etymology: 'From Old English "spearca", meaning a glowing ember that can light a fire.',
+      usageExample: 'Her question became the spark behind our entire weekend project.',
+      whyItsCool: 'Short, vivid, and energetic—it shows how one small idea can light up a whole room.',
+      meaningFR: 'Étincelle / déclic inspirant',
+      distractorWords: ['Silence', 'Delay'],
       nuanceQuestion: {
-        prompt: 'What turns plain luck into true "serendipity"?',
-        choices: ['Blind guesswork', 'Sharp curiosity recognizing an unexpected clue', 'Strict rigid planning'],
+        prompt: 'What does a creative "spark" usually do?',
+        choices: ['Slow down every plan', 'Trigger a fresh burst of energy and ideas', 'Repeat old habits'],
         correctIndex: 1,
       },
     },
@@ -255,32 +271,32 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       challengeType: 'intrus',
       mechanic: 'grid',
       optionBadges: ['zap', 'shield', 'compass', 'sparkles'],
-      prompt: 'Three of these world-changing breakthroughs happened by accident. Which one was deliberately engineered from day one?',
+      prompt: 'Three of these famous inventions started by happy accident. Which one was planned carefully from day one?',
       options: [
-        'Microwave oven (a melted chocolate bar near radar)',
-        'The rabies vaccine designed by Louis Pasteur',
-        'Velcro (burrs stuck to a dog’s coat)',
-        'Penicillin (mold in an unwashed Petri dish)',
+        'Microwave oven (melted chocolate near a radar tube)',
+        'Louis Pasteur’s targeted rabies vaccine',
+        'Velcro (plant burrs sticking to a dog’s fur)',
+        'Penicillin (mold dissolving bacteria in a dish)',
       ],
       correctIndex: 1,
-      explanation: 'Pasteur’s vaccine followed systematic targeted research, whereas the other three were sparked by serendipity.',
+      explanation: 'Pasteur worked step by step toward a vaccine, whereas the other three began as lucky surprises.',
     },
     flashQuiz: {
       swipeCards: [
         {
           statement: 'Calling a missed train "a blessing in disguise" means the delay ended up helping you.',
           isTrue: true,
-          feedback: 'Spot on! An apparent misfortune turned fortunate.',
+          feedback: 'True: turning an apparent setback into a lucky break is the exact meaning of "a blessing in disguise".',
         },
         {
-          statement: '"Serendipity" describes an avoidable mistake caused by carelessness.',
+          statement: '"A blessing in disguise" means a problem that ruins your whole week.',
           isTrue: false,
-          feedback: 'Trap! Serendipity is a lucky, insightful discovery you were not searching for.',
+          feedback: 'False (trap): it means the opposite—something that looks bad at first, then turns out well.',
         },
         {
-          statement: 'Paying attention to anomalies often reveals breakthroughs others throw away.',
+          statement: 'Paying attention to small surprises often reveals good opportunities others miss.',
           isTrue: true,
-          feedback: 'Exactly right—curiosity captures the lucky spark.',
+          feedback: 'True: curious minds turn unexpected detours into real advantages instead of just complaining.',
         },
       ],
       question: 'Which phrase best captures an unexpected setback leading to success?',
@@ -291,18 +307,18 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
     climax: {
       storyTitle: 'Fleming’s Messy Lab Bench',
       storyContext:
-        'Context: In post-WWI London (1928), before modern antibiotics existed, one careless lab accident met the sharpest scientific curiosity—serendipity in action.',
+        'Context: In London (1928), before modern antibiotics existed, one messy dish met sharp curiosity.',
       wikiSearchTerm: 'Alexander Fleming',
       imageUrl: '/images/5amem/anecdote-fallback.jpg',
       imageCaption: 'London, September 1928',
       storyUrl: 'https://en.wikipedia.org/wiki/Alexander_Fleming',
-      storyText: 'London, 1928. Returning from holiday, Alexander Fleming spots green mold contaminating an old bacteria dish—yet every germ near the mold has dissolved. Instead of tossing the plate aside, his curious eye turns a spoiled sample into a lasting medical...',
-      mysteryClue: 'Spark that accelerates a major transformation from an unexpected event.',
-      secondaryClue: 'Borrowed from chemistry: something added that triggers a chain reaction much larger than itself.',
-      wordExplanation: 'A catalyst is an event, person, or insight that dramatically accelerates a breakthrough or transformation by setting key elements into motion.',
-      targetWord: 'CATALYST',
-      extraLetters: ['E', 'R', 'N', 'M'],
-      storyResolution: 'Acting as the catalyst for modern antibiotics, that stray Penicillium mold launched penicillin and saved over 200 million lives.',
+      storyText: 'London, 1928. Back from holiday, Alexander Fleming notices green mold on an old lab dish—and sees that every germ nearby has vanished. Instead of throwing it away, he uses that tiny clue to build a medical...',
+      mysteryClue: 'An astonishing breakthrough that feels almost impossible until it changes everything.',
+      secondaryClue: "Comes from Latin 'miraculum' (object of wonder): an event that amazes everyone.",
+      wordExplanation: 'A miracle is an extraordinary, joyful breakthrough that defies normal expectations and transforms lives.',
+      targetWord: 'MIRACLE',
+      extraLetters: ['N', 'S', 'T'],
+      storyResolution: 'That stray Penicillium mold launched penicillin—history’s first antibiotic, saving over 200 million lives.',
     },
   },
   {
@@ -321,6 +337,10 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       equivalentFR: 'Renverser la vapeur / Faire basculer la situation',
       categoryLabel: 'Strategy & Edge',
       distractorExpressions: ['threw in the towel', 'missed the boat'],
+      meaningDistractors: [
+        'To quit before things get even harder.',
+        'To arrive too late and lose an opportunity.',
+      ],
       howToUse: {
         context: 'Great for business, negotiations, or sports when the underdog takes full control.',
         dialogue: {
@@ -336,16 +356,18 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       },
     },
     rareWord: {
-      word: 'Acumen',
-      phonetic: '/ˈæk.jʊ.mən/',
+      word: 'Pivot',
+      phonetic: '/ˈpɪv.ət/',
       grammaticalType: 'noun',
-      definition: 'The ability to make sharp, sound judgments quickly in complex situations.',
-      etymology: 'From Latin "acumen" (sharp point, needle), related to "acuere" (to sharpen).',
-      usageExample: 'Her strategic acumen helped the small studio outmaneuver industry giants.',
-      whyItsCool: 'Shorter and sharper than "smartness"—it evokes laser-precise practical judgment.',
+      definition: 'A smart change of direction when you notice your first plan is not working.',
+      etymology: 'From Old French "pivot", the hinge pin a door turns around.',
+      usageExample: 'Making a quick pivot saved the team after their first launch stalled.',
+      whyItsCool: 'Short and modern—used everywhere in tech, sports, and everyday strategy.',
+      meaningFR: 'Virage stratégique / changement de cap',
+      distractorWords: ['Routine', 'Mistake'],
       nuanceQuestion: {
-        prompt: 'Which trait matches "acumen" best?',
-        choices: ['Slow hesitation', 'Sharp strategic judgment', 'Blind optimism'],
+        prompt: 'What does a smart "pivot" mean?',
+        choices: ['Giving up completely', 'Shifting to a better strategy fast', 'Ignoring all feedback'],
         correctIndex: 1,
       },
     },
@@ -373,9 +395,9 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
           feedback: 'False (trap): turning the tables comes from rotating a board game so the underdog takes the winning position.',
         },
         {
-          statement: 'Strong strategic "acumen" allows faster, sharper decisions under pressure.',
+          statement: 'Strong strategic thinking helps people make smart choices under pressure.',
           isTrue: true,
-          feedback: 'True: acumen comes from the Latin word for a sharp edge, describing quick, sound practical judgment.',
+          feedback: 'True: stepping back to look at the key bottleneck avoids panic and leads to better decisions.',
         },
         {
           statement: 'Challenging an unspoken rule is often how underdogs shift the balance.',
@@ -401,7 +423,7 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       secondaryClue: "Traces back to the Arabic word 'sifr' (zero), before naming secret military coding systems.",
       wordExplanation: 'A cipher is a structured method of encrypting readable messages into disguised characters so only initiated readers holding the key can decode them.',
       targetWord: 'CIPHER',
-      extraLetters: ['A', 'N', 'S', 'T'],
+      extraLetters: ['A', 'N', 'T'],
       storyResolution: 'Cracking the Enigma cipher shortened World War II by over two years and saved millions of lives.',
     },
   },

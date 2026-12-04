@@ -26,7 +26,12 @@ import {
   Film,
   UtensilsCrossed,
 } from 'lucide-react';
-import type { DailyCapsule, CompletedCapsuleRecord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type {
+  DailyCapsule,
+  CompletedCapsuleRecord,
+  ExpressionLanguage,
+  CapsuleSessionVariants,
+} from '@/lib/5amem/capsule-types';
 import ScrabbleBoard from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
 import StepRareWordCard from './step-rareword-card';
@@ -42,6 +47,7 @@ import { cn } from '@/lib/utils';
 interface CapsuleTunnelProps {
   capsule: DailyCapsule;
   isBonus?: boolean;
+  sessionVariants?: CapsuleSessionVariants;
   onComplete: (record: CompletedCapsuleRecord) => void;
   onClose: () => void;
 }
@@ -57,12 +63,20 @@ const STEPS_META = [
 export default function CapsuleTunnel({
   capsule,
   isBonus = false,
+  sessionVariants,
   onComplete,
   onClose,
 }: CapsuleTunnelProps) {
   const { user } = useAuth();
   const lang: ExpressionLanguage = capsule.language || capsule.expression.language || 'fr';
   const isEn = lang === 'en';
+  const variants: CapsuleSessionVariants = sessionVariants || {
+    step1: 'fill_blank',
+    step2: 'guess_nuance',
+    step3: 'classic',
+    step4: 'swipe_cards',
+    step5: 'classic_scrabble',
+  };
 
   const [currentStep, setCurrentStep] = useState(1);
   const [maxStepReached, setMaxStepReached] = useState(1);
@@ -301,6 +315,7 @@ export default function CapsuleTunnel({
             >
               <StepExpressionChat
                 expression={capsule.expression}
+                variant={variants.step1}
                 isSpeaking={isSpeaking}
                 onPronounce={handlePronounce}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
@@ -318,6 +333,7 @@ export default function CapsuleTunnel({
             >
               <StepRareWordCard
                 rareWord={capsule.rareWord}
+                variant={variants.step2}
                 language={lang}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
               />
@@ -334,6 +350,7 @@ export default function CapsuleTunnel({
             >
               <StepBrainGymPuzzle
                 brainGym={capsule.brainGym}
+                variant={variants.step3}
                 language={lang}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
               />
@@ -350,6 +367,7 @@ export default function CapsuleTunnel({
             >
               <StepSwipeQuiz
                 flashQuiz={capsule.flashQuiz}
+                variant={variants.step4}
                 language={lang}
                 onAllSwiped={(correctCount, totalCount) => {
                   const isGood = correctCount >= Math.ceil(totalCount / 2);
@@ -481,11 +499,12 @@ export default function CapsuleTunnel({
                   )}
 
                   <ScrabbleBoard
-                    key={capsule.id}
+                    key={`${capsule.id}_${variants.step5}`}
                     targetWord={capsule.climax.targetWord}
                     extraLetters={capsule.climax.extraLetters}
                     mysteryClue={capsule.climax.mysteryClue}
                     secondaryClue={capsule.climax.secondaryClue}
+                    variant={variants.step5}
                     language={lang}
                     onSuccess={handleScrabbleSolved}
                     onWordTap={() => setShowWordExplanation((prev) => !prev)}

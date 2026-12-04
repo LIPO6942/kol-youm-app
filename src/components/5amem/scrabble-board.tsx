@@ -7,13 +7,15 @@ import { Lightbulb, RotateCcw, CheckCircle2, HelpCircle, Eye, Sparkles } from 'l
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
-import type { ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type { ExpressionLanguage, Step5Variant } from '@/lib/5amem/capsule-types';
+import { selectPrefilledIndices, buildLetterBlocks } from '@/lib/5amem/session-variants';
 
 interface ScrabbleBoardProps {
   targetWord: string;
   extraLetters: string[];
   mysteryClue: string;
   secondaryClue?: string;
+  variant?: Step5Variant;
   language?: ExpressionLanguage;
   onSuccess: () => void;
   onWordTap?: () => void;
@@ -29,6 +31,8 @@ interface TileItem {
   id: string;
   letter: string;
   points: number;
+  locked?: boolean;
+  isDecoyBlock?: boolean;
 }
 
 function normalizeAsciiLetters(raw: string): string {
@@ -98,6 +102,7 @@ export default function ScrabbleBoard({
   extraLetters,
   mysteryClue,
   secondaryClue,
+  variant = 'classic_scrabble',
   language = 'fr',
   onSuccess,
   onWordTap,
@@ -107,27 +112,64 @@ export default function ScrabbleBoard({
     return normalizeAsciiLetters(targetWord || '');
   }, [targetWord]);
 
-  const initialRackTiles = useMemo(() => {
+  const isBlocksMode = variant === 'letter_blocks' && cleanTarget.length >= 4;
+  const isPrefilledMode = variant === 'prefilled_slots' && cleanTarget.length >= 5;
+
+  const { initialSlots, initialRackTiles, expectedSequence } = useMemo(() => {
     const cleanExtras = (Array.isArray(extraLetters) ? extraLetters : [])
       .map((l) => normalizeAsciiLetters(String(l || '')).charAt(0))
       .filter((ch) => ch.length === 1);
-    const letters = [...cleanTarget.split(''), ...cleanExtras];
+
+    if (isBlocksMode) {
+      const { targetBlocks, shuffledTiles } = buildLetterBlocks(cleanTarget, cleanExtras);
+      return {
+        initialSlots: new Array(targetBlocks.length).fill(null) as Array<TileItem | null>,
+        initialRackTiles: shuffledTiles.map((b) => ({
+          id: b.id,
+          letter: b.text,
+          points: b.points,
+          isDecoyBlock: b.isDecoy,
+        })) as TileItem[],
+        expectedSequence: targetBlocks,
+      };
+    }
+
+    const prefilledSet = new Set(isPrefilledMode ? selectPrefilledIndices(cleanTarget) : []);
+    const slots: Array<TileItem | null> = new Array(cleanTarget.length).fill(null);
+    const remainingTargetLetters: string[] = [];
+
+    cleanTarget.split('').forEach((ch, idx) => {
+      if (prefilledSet.has(idx)) {
+        slots[idx] = {
+          id: `locked_${ch}_${idx}_${cleanTarget}`,
+          letter: ch,
+          points: SCRABBLE_POINTS[ch] || 1,
+          locked: true,
+        };
+      } else {
+        remainingTargetLetters.push(ch);
+      }
+    });
+
+    const letters = [...remainingTargetLetters, ...cleanExtras];
     for (let i = letters.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [letters[i], letters[j]] = [letters[j], letters[i]];
     }
 
-    return letters.map((letter, idx) => ({
-      id: `tile_${letter}_${idx}_${cleanTarget}`,
-      letter,
-      points: SCRABBLE_POINTS[letter] || 1,
-    }));
-  }, [cleanTarget, extraLetters]);
+    return {
+      initialSlots: slots,
+      initialRackTiles: letters.map((letter, idx) => ({
+        id: `tile_${letter}_${idx}_${cleanTarget}`,
+        letter,
+        points: SCRABBLE_POINTS[letter] || 1,
+      })) as TileItem[],
+      expectedSequence: cleanTarget.split(''),
+    };
+  }, [cleanTarget, extraLetters, isBlocksMode, isPrefilledMode]);
 
   const [availableTiles, setAvailableTiles] = useState<TileItem[]>(initialRackTiles);
-  const [placedSlots, setPlacedSlots] = useState<(TileItem | null)[]>(
-    () => new Array(cleanTarget.length).fill(null)
-  );
+  const [placedSlots, setPlacedSlots] = useState<(TileItem | null)[]>(initialSlots);
   const [isSolved, setIsSolved] = useState(false);
   const [shakeError, setShakeError] = useState(false);
   const [hintStep, setHintStep] = useState(0);
@@ -136,13 +178,13 @@ export default function ScrabbleBoard({
 
   useEffect(() => {
     setAvailableTiles(initialRackTiles);
-    setPlacedSlots(new Array(cleanTarget.length).fill(null));
+    setPlacedSlots(initialSlots);
     setIsSolved(false);
     setShakeError(false);
     setHintStep(0);
     setShowSecondaryClue(false);
     setHighlightedTileIds(new Set());
-  }, [initialRackTiles, cleanTarget]);
+  }, [initialRackTiles, initialSlots]);
 
   const handleSelectTile = useCallback(
     (tile: TileItem) => {
@@ -164,7 +206,7 @@ export default function ScrabbleBoard({
     (index: number) => {
       if (isSolved) return;
       const tile = placedSlots[index];
-      if (!tile) return;
+      if (!tile || tile.locked) return;
 
       soundFX.playTileRemove();
 
@@ -198,15 +240,14 @@ export default function ScrabbleBoard({
 
   const handleReset = () => {
     if (isSolved) return;
-    setPlacedSlots(new Array(cleanTarget.length).fill(null));
+    setPlacedSlots(initialSlots);
     setAvailableTiles(initialRackTiles);
   };
 
   const placeOneMissingLetter = () => {
-    const targetLetters = cleanTarget.split('');
     let targetIndex = -1;
-    for (let i = 0; i < targetLetters.length; i++) {
-      if (!placedSlots[i] || placedSlots[i]?.letter !== targetLetters[i]) {
+    for (let i = 0; i < expectedSequence.length; i++) {
+      if (!placedSlots[i] || placedSlots[i]?.letter !== expectedSequence[i]) {
         targetIndex = i;
         break;
       }
@@ -214,20 +255,27 @@ export default function ScrabbleBoard({
 
     if (targetIndex === -1) return;
 
-    const neededLetter = targetLetters[targetIndex];
+    const neededToken = expectedSequence[targetIndex];
     const matchingTile: TileItem =
-      availableTiles.find((t) => t.letter === neededLetter && highlightedTileIds.has(t.id)) ||
-      availableTiles.find((t) => t.letter === neededLetter) ||
+      availableTiles.find((t) => t.letter === neededToken && highlightedTileIds.has(t.id)) ||
+      availableTiles.find((t) => t.letter === neededToken) ||
       placedSlots.find(
         (s, idx): s is TileItem =>
-          Boolean(s && idx !== targetIndex && s.letter === neededLetter && s.letter !== targetLetters[idx])
+          Boolean(
+            s &&
+              !s.locked &&
+              idx !== targetIndex &&
+              s.letter === neededToken &&
+              s.letter !== expectedSequence[idx]
+          )
       ) ||
       placedSlots.find(
-        (s, idx): s is TileItem => Boolean(s && idx !== targetIndex && s.letter === neededLetter)
+        (s, idx): s is TileItem =>
+          Boolean(s && !s.locked && idx !== targetIndex && s.letter === neededToken)
       ) || {
-        id: `tile_${neededLetter}_recovery_${Date.now()}_${targetIndex}`,
-        letter: neededLetter,
-        points: SCRABBLE_POINTS[neededLetter] || 1,
+        id: `tile_${neededToken}_recovery_${Date.now()}_${targetIndex}`,
+        letter: neededToken,
+        points: SCRABBLE_POINTS[neededToken.charAt(0)] || 1,
       };
 
     soundFX.playTileClick();
@@ -239,6 +287,7 @@ export default function ScrabbleBoard({
       const withoutPlaced = prev.filter((t) => t.id !== matchingTile.id);
       if (
         displacedTile &&
+        !displacedTile.locked &&
         displacedTile.id !== matchingTile.id &&
         !withoutPlaced.some((t) => t.id === displacedTile.id)
       ) {
@@ -251,28 +300,36 @@ export default function ScrabbleBoard({
   const handleGiveClue = () => {
     if (isSolved) return;
 
-    // 2e clic sur Indice : autre explication + coloration en VERT de toutes les lettres à utiliser
+    // 2e clic sur Indice : autre explication + coloration en VERT des tuiles utiles (en blocs ou lettres)
     if (hintStep === 1) {
       soundFX.playTileClick();
-      const wordTileIds = selectWordHintTileIds(cleanTarget, placedSlots, availableTiles);
-      setHighlightedTileIds(new Set(wordTileIds));
+      if (isBlocksMode) {
+        const blockIds = [...placedSlots.filter((s): s is TileItem => Boolean(s)), ...availableTiles]
+          .filter((t) => !t.isDecoyBlock && expectedSequence.includes(t.letter))
+          .map((t) => t.id);
+        setHighlightedTileIds(new Set(blockIds));
+      } else {
+        const wordTileIds = selectWordHintTileIds(cleanTarget, placedSlots, availableTiles);
+        setHighlightedTileIds(new Set(wordTileIds));
+      }
       setShowSecondaryClue(true);
       setHintStep(2);
       return;
     }
 
-    // 1er clic et 3e+ clics : placer une lettre exacte
+    // 1er clic et 3e+ clics : placer une lettre/bloc exact
     placeOneMissingLetter();
     setHintStep((prev) => prev + 1);
   };
 
   const handleRevealSolution = () => {
     if (isSolved) return;
-    const targetLetters = cleanTarget.split('');
-    const solutionTiles = targetLetters.map((letter, idx) => ({
-      id: `solution_${letter}_${idx}`,
-      letter,
-      points: SCRABBLE_POINTS[letter] || 1,
+    const solutionTiles = expectedSequence.map((token, idx) => ({
+      id: `solution_${token}_${idx}`,
+      letter: token,
+      points: token
+        .split('')
+        .reduce((acc, ch) => acc + (SCRABBLE_POINTS[ch] || 1), 0),
     }));
     setPlacedSlots(solutionTiles);
     setAvailableTiles([]);
@@ -341,10 +398,13 @@ export default function ScrabbleBoard({
               }}
               disabled={!isSolved && !slot}
               className={cn(
-                'relative w-9 h-12 sm:w-10 sm:h-13 rounded-xl font-headline font-black text-base sm:text-lg transition-all duration-200 flex flex-col items-center justify-center select-none',
+                'relative h-12 sm:h-13 rounded-xl font-headline font-black text-base sm:text-lg transition-all duration-200 flex flex-col items-center justify-center select-none',
+                isBlocksMode ? 'min-w-12 px-2.5' : 'w-9 sm:w-10',
                 slot
                   ? isSolved
                     ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border border-emerald-300 shadow-md shadow-emerald-500/25 cursor-pointer hover:brightness-105'
+                    : slot.locked
+                    ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-900 dark:text-sky-100 border border-sky-500/50 shadow-xs cursor-default'
                     : isHighlighted
                     ? 'bg-emerald-100/95 dark:bg-emerald-900/55 text-emerald-950 dark:text-emerald-100 border border-emerald-500 ring-1 ring-emerald-400/50 active:scale-95 shadow-sm cursor-pointer'
                     : 'bg-white/95 dark:bg-slate-800/95 text-slate-900 dark:text-slate-100 border border-slate-300/90 dark:border-slate-600 active:scale-95 shadow-sm hover:border-blue-400 cursor-pointer'
@@ -381,7 +441,13 @@ export default function ScrabbleBoard({
       {/* Rack des tuiles en verre porcelaine */}
       <div className="p-3 rounded-2xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/10 backdrop-blur-xl shadow-sm">
         <p className="text-[10px] uppercase font-bold tracking-widest text-slate-500 dark:text-slate-400 text-center mb-2">
-          {isEn ? `Available tiles (${availableTiles.length})` : `Tuiles disponibles (${availableTiles.length})`}
+          {isBlocksMode
+            ? isEn
+              ? `Available blocks (${availableTiles.length})`
+              : `Blocs disponibles (${availableTiles.length})`
+            : isEn
+              ? `Available tiles (${availableTiles.length})`
+              : `Tuiles disponibles (${availableTiles.length})`}
         </p>
         <div className="flex flex-wrap justify-center gap-1.5 min-h-[52px] items-center">
           <AnimatePresence>
@@ -399,7 +465,8 @@ export default function ScrabbleBoard({
                   type="button"
                   onClick={() => handleSelectTile(tile)}
                   className={cn(
-                    'relative w-9 h-12 sm:w-10 sm:h-13 rounded-xl border shadow-sm font-headline font-black text-base sm:text-lg flex flex-col items-center justify-center select-none cursor-pointer transition-colors',
+                    'relative h-12 sm:h-13 rounded-xl border shadow-sm font-headline font-black text-base sm:text-lg flex flex-col items-center justify-center select-none cursor-pointer transition-colors',
+                    isBlocksMode ? 'min-w-12 px-2.5' : 'w-9 sm:w-10',
                     isHighlighted
                       ? 'bg-emerald-100/95 dark:bg-emerald-900/55 text-emerald-950 dark:text-emerald-100 border-emerald-500 ring-1 ring-emerald-400/50 hover:bg-emerald-100'
                       : 'bg-white/95 dark:bg-slate-800/95 hover:bg-white text-slate-900 dark:text-slate-100 border-slate-200 dark:border-slate-600 hover:border-blue-400'

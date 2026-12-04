@@ -1,34 +1,85 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { RotateCw, Sparkles, Compass, ChevronDown, CheckCircle2, XCircle, Gem } from 'lucide-react';
-import type { DailyRareWord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type { DailyRareWord, ExpressionLanguage, Step2Variant } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
 
 interface StepRareWordCardProps {
   rareWord: DailyRareWord;
+  variant?: Step2Variant;
   language?: ExpressionLanguage;
   onSolved: (firstTry: boolean) => void;
 }
 
 export default function StepRareWordCard({
   rareWord,
+  variant = 'guess_nuance',
   language = 'fr',
   onSolved,
 }: StepRareWordCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
   const [selectedNuance, setSelectedNuance] = useState<number | null>(null);
+  const [selectedWordGuess, setSelectedWordGuess] = useState<string | null>(null);
   const [showEtymology, setShowEtymology] = useState(false);
+  const [showFrenchAid, setShowFrenchAid] = useState(false);
   const [hasReported, setHasReported] = useState(false);
 
   const isEn = language === 'en';
   const initialLetter = rareWord.word.trim().charAt(0).toUpperCase();
+
+  const wordHuntChoices = useMemo(() => {
+    const rawDistractors =
+      rareWord.distractorWords && rareWord.distractorWords.length >= 1
+        ? rareWord.distractorWords
+        : isEn
+          ? ['Resilience', 'Momentum', 'Clarity']
+          : ['Fugacité', 'Sérénité', 'Éloquence'];
+    const filtered = rawDistractors
+      .filter((w) => w.trim().toLowerCase() !== rareWord.word.trim().toLowerCase())
+      .slice(0, 2);
+    const pool = [rareWord.word, ...filtered];
+    let hash = 0;
+    for (let i = 0; i < rareWord.word.length; i++) {
+      hash = (hash << 5) - hash + rareWord.word.charCodeAt(i);
+    }
+    return [...pool].sort((a, b) => {
+      const ha = (a.charCodeAt(0) + Math.abs(hash)) % 19;
+      const hb = (b.charCodeAt(0) + Math.abs(hash)) % 19;
+      return ha - hb;
+    });
+  }, [rareWord.word, rareWord.distractorWords, isEn]);
+
+  const maskedExample = useMemo(() => {
+    const clean = rareWord.word.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!clean) return rareWord.usageExample;
+    return rareWord.usageExample.replace(new RegExp(clean, 'gi'), '_____');
+  }, [rareWord.word, rareWord.usageExample]);
+
+  const activeMode: Step2Variant =
+    variant === 'guess_word_from_clue' ? 'guess_word_from_clue' : 'guess_nuance';
+
+  const handleWordGuessSelect = (wordChoice: string) => {
+    if (selectedWordGuess !== null) return;
+    setSelectedWordGuess(wordChoice);
+    const isCorrect = wordChoice.trim().toLowerCase() === rareWord.word.trim().toLowerCase();
+    if (isCorrect) soundFX.playSuccess();
+    else soundFX.playError();
+    if (!hasReported) {
+      setHasReported(true);
+      onSolved(isCorrect);
+    }
+    setTimeout(() => {
+      soundFX.playTileClick();
+      setIsFlipped(true);
+    }, 650);
+  };
 
   const handleNuanceSelect = (idx: number) => {
     if (selectedNuance !== null) return;
@@ -118,15 +169,89 @@ export default function StepRareWordCard({
                 <div className="text-center space-y-2">
                   <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 text-[11px] font-semibold">
                     <span>{rareWord.grammaticalType}</span>
-                    {rareWord.phonetic && <span className="opacity-75">• {rareWord.phonetic}</span>}
+                    {rareWord.phonetic && activeMode !== 'guess_word_from_clue' && (
+                      <span className="opacity-75">• {rareWord.phonetic}</span>
+                    )}
+                    {isEn && rareWord.meaningFR && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFrenchAid((v) => !v)}
+                        className="ml-1 underline text-[10px] font-bold cursor-pointer"
+                      >
+                        {showFrenchAid ? 'Hide FR' : 'Aide FR'}
+                      </button>
+                    )}
                   </div>
 
-                  <h2 className="text-3xl sm:text-4xl font-headline font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 dark:from-blue-300 dark:via-indigo-300 dark:to-violet-300 py-1">
-                    {rareWord.word}
-                  </h2>
+                  {isEn && showFrenchAid && rareWord.meaningFR && (
+                    <p className="text-[11px] text-blue-800 dark:text-blue-200 bg-blue-500/10 rounded-xl px-2.5 py-1 inline-block">
+                      FR : {rareWord.meaningFR}
+                    </p>
+                  )}
+
+                  {activeMode === 'guess_word_from_clue' ? (
+                    <div className="space-y-1.5">
+                      <h2 className="text-2xl sm:text-3xl font-headline font-black tracking-widest text-blue-600/80 dark:text-blue-300/80">
+                        [ ??? ]
+                      </h2>
+                      <p className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
+                        {rareWord.definition}
+                      </p>
+                      <p className="text-[11px] italic font-serif text-slate-600 dark:text-slate-300">
+                        « {maskedExample} »
+                      </p>
+                    </div>
+                  ) : (
+                    <h2 className="text-3xl sm:text-4xl font-headline font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 dark:from-blue-300 dark:via-indigo-300 dark:to-violet-300 py-1">
+                      {rareWord.word}
+                    </h2>
+                  )}
                 </div>
 
-                {rareWord.nuanceQuestion ? (
+                {activeMode === 'guess_word_from_clue' ? (
+                  <div className="space-y-2 pt-2 border-t border-slate-900/10 dark:border-white/10">
+                    <p className="text-xs font-semibold text-center text-slate-800 dark:text-slate-100">
+                      {isEn
+                        ? 'Which word matches this definition and example?'
+                        : 'Quel mot correspond à cette définition et cet exemple ?'}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                      {wordHuntChoices.map((w) => {
+                        const isPicked = selectedWordGuess === w;
+                        const isCorrect = w.trim().toLowerCase() === rareWord.word.trim().toLowerCase();
+                        const answered = selectedWordGuess !== null;
+                        return (
+                          <button
+                            key={w}
+                            type="button"
+                            onClick={() => handleWordGuessSelect(w)}
+                            className={cn(
+                              'w-full px-3 py-2.5 rounded-xl text-center text-xs font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer backdrop-blur-md',
+                              !answered &&
+                                'bg-white/75 dark:bg-white/[0.05] hover:bg-blue-500/10 border-slate-200/80 dark:border-white/15 hover:border-blue-500/40 text-slate-800 dark:text-slate-100 active:scale-[0.98]',
+                              answered &&
+                                isCorrect &&
+                                'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300',
+                              answered &&
+                                isPicked &&
+                                !isCorrect &&
+                                'bg-rose-500/15 border-rose-500/50 text-rose-700 dark:text-rose-300',
+                              answered && !isPicked && !isCorrect && 'opacity-45'
+                            )}
+                          >
+                            <span>{w}</span>
+                            {answered && isCorrect && (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            )}
+                            {answered && isPicked && !isCorrect && (
+                              <XCircle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : rareWord.nuanceQuestion ? (
                   <div className="space-y-2 pt-2 border-t border-slate-900/10 dark:border-white/10">
                     <p className="text-xs font-semibold text-center text-slate-800 dark:text-slate-100">
                       {rareWord.nuanceQuestion.prompt}

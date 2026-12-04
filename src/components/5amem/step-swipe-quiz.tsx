@@ -6,22 +6,36 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Check, X, Sparkles, CheckCircle2, XCircle, Zap, ArrowRight } from 'lucide-react';
-import type { DailyFlashQuiz, SwipeCardItem, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type {
+  DailyFlashQuiz,
+  SwipeCardItem,
+  ExpressionLanguage,
+  Step4Variant,
+} from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
 interface StepSwipeQuizProps {
   flashQuiz: DailyFlashQuiz;
+  variant?: Step4Variant;
   language?: ExpressionLanguage;
   onAllSwiped: (scoreCount: number, totalCount: number) => void;
 }
 
 export default function StepSwipeQuiz({
   flashQuiz,
+  variant = 'swipe_cards',
   language = 'fr',
   onAllSwiped,
 }: StepSwipeQuizProps) {
   const isEn = language === 'en';
+  const isDossierMode = variant === 'dossier_verdict';
+
+  // État dédié au mode Dossiers Réflexe (jugement dans n'importe quel ordre avec lecture libre)
+  const [dossierVerdicts, setDossierVerdicts] = useState<
+    Record<number, { isCorrect: boolean }>
+  >({});
+  const [dossierCompleted, setDossierCompleted] = useState(false);
 
   const cards: SwipeCardItem[] = useMemo(() => {
     if (flashQuiz.swipeCards && flashQuiz.swipeCards.length > 0) {
@@ -59,8 +73,26 @@ export default function StepSwipeQuiz({
   const trueOpacity = useTransform(dragX, [25, 110], [0, 1]);
   const falseOpacity = useTransform(dragX, [-110, -25], [1, 0]);
 
-  const isFinished = currentIndex >= cards.length;
+  const isFinished = isDossierMode ? dossierCompleted : currentIndex >= cards.length;
   const activeCard = cards[currentIndex];
+
+  const handleDossierVote = (idx: number, votedTrue: boolean) => {
+    if (dossierVerdicts[idx] || dossierCompleted) return;
+    const isCorrect = votedTrue === cards[idx].isTrue;
+    if (isCorrect) soundFX.playSuccess();
+    else soundFX.playError();
+    setDossierVerdicts((prev) => ({ ...prev, [idx]: { isCorrect } }));
+  };
+
+  const handleFinishDossiers = () => {
+    if (Object.keys(dossierVerdicts).length < cards.length) return;
+    const correctTotal = cards.reduce(
+      (sum, _, i) => sum + (dossierVerdicts[i]?.isCorrect ? 1 : 0),
+      0
+    );
+    setDossierCompleted(true);
+    onAllSwiped(correctTotal, cards.length);
+  };
 
   const handleVote = (votedTrue: boolean) => {
     if (isFinished || lastFeedback) return;
@@ -106,12 +138,20 @@ export default function StepSwipeQuiz({
       <div className="flex items-center justify-between gap-2">
         <Badge className="bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
           <Zap className="h-3 w-3" />
-          <span>{isEn ? 'Reflex • Swipe True or Trap' : 'Réflexe • Glissez Vrai ou Piège'}</span>
+          <span>
+            {isDossierMode
+              ? isEn
+                ? 'Reflex • Open All 3 Case Files'
+                : 'Réflexe • Ouvrez les 3 dossiers'
+              : isEn
+                ? 'Reflex • Swipe True or Trap'
+                : 'Réflexe • Glissez Vrai ou Piège'}
+          </span>
         </Badge>
 
         <div className="flex items-center gap-1.5">
           {cards.map((_, idx) => {
-            const res = results[idx];
+            const res = isDossierMode ? dossierVerdicts[idx] : results[idx];
             return (
               <span
                 key={idx}
@@ -121,7 +161,7 @@ export default function StepSwipeQuiz({
                     ? res.isCorrect
                       ? 'bg-emerald-500 scale-110'
                       : 'bg-rose-500 scale-110'
-                    : idx === currentIndex
+                    : !isDossierMode && idx === currentIndex
                     ? 'bg-violet-600 dark:bg-violet-400 animate-pulse w-5'
                     : 'bg-slate-300 dark:bg-white/20'
                 )}
@@ -131,7 +171,95 @@ export default function StepSwipeQuiz({
         </div>
       </div>
 
-      {!isFinished && activeCard ? (
+      {isDossierMode && !dossierCompleted ? (
+        <div className="space-y-2.5">
+          {cards.map((card, idx) => {
+            const judged = dossierVerdicts[idx];
+            return (
+              <Card
+                key={idx}
+                className={cn(
+                  'rounded-2xl p-3.5 border backdrop-blur-xl transition-colors space-y-2',
+                  judged
+                    ? judged.isCorrect
+                      ? 'bg-emerald-500/10 border-emerald-500/40'
+                      : 'bg-rose-500/10 border-rose-500/40'
+                    : 'bg-white/75 dark:bg-slate-900/60 border-white/80 dark:border-white/15'
+                )}
+              >
+                <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  {idx + 1}. {card.statement}
+                </p>
+
+                {!judged ? (
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDossierVote(idx, false)}
+                      className="h-8 rounded-xl border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-[11px] gap-1"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>{isEn ? 'Trap' : 'Piège'}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDossierVote(idx, true)}
+                      className="h-8 rounded-xl border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] gap-1"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>{isEn ? 'True' : 'Vrai'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 pt-1 border-t border-slate-900/10 dark:border-white/10">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge
+                        className={cn(
+                          'text-[10px] font-black uppercase px-2 py-0',
+                          card.isTrue
+                            ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40'
+                            : 'bg-rose-500/20 text-rose-800 dark:text-rose-200 border-rose-500/40'
+                        )}
+                      >
+                        {isEn
+                          ? `Exact answer: ${card.isTrue ? 'TRUE' : 'FALSE (Trap)'}`
+                          : `Réponse exacte : ${card.isTrue ? 'VRAI' : 'FAUX (Piège)'}`}
+                      </Badge>
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                        {judged.isCorrect
+                          ? isEn
+                            ? 'Well spotted!'
+                            : 'Bien vu !'
+                          : isEn
+                            ? 'Missed!'
+                            : 'Piégé !'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {card.feedback}
+                    </p>
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+
+          {Object.keys(dossierVerdicts).length >= cards.length && (
+            <Button
+              type="button"
+              onClick={handleFinishDossiers}
+              className="w-full h-11 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:brightness-110 text-white font-bold text-xs gap-2 shadow-md cursor-pointer"
+            >
+              <span>{isEn ? 'Validate reflex round' : 'Valider le test réflexe'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      ) : !isFinished && activeCard ? (
         <div className="space-y-3.5">
           <div className="relative min-h-[250px] flex items-center justify-center">
             {currentIndex + 1 < cards.length && !lastFeedback && (
@@ -311,14 +439,25 @@ export default function StepSwipeQuiz({
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 Score :{' '}
                 <strong className="text-emerald-700 dark:text-emerald-300">
-                  {results.filter((r) => r.isCorrect).length} / {cards.length}
+                  {isDossierMode
+                    ? cards.filter((_, i) => dossierVerdicts[i]?.isCorrect).length
+                    : results.filter((r) => r.isCorrect).length}{' '}
+                  / {cards.length}
                 </strong>{' '}
                 {isEn ? 'correct. Time for the final story.' : 'bonnes réponses. Place au dénouement final.'}
               </p>
             </div>
 
             <div className="space-y-2 pt-1 border-t border-slate-900/10 dark:border-white/10">
-              {results.map((item, idx) => (
+              {(isDossierMode
+                ? cards.map((card, i) => ({
+                    statement: card.statement,
+                    correctIsTrue: card.isTrue,
+                    isCorrect: Boolean(dossierVerdicts[i]?.isCorrect),
+                    feedback: card.feedback,
+                  }))
+                : results
+              ).map((item, idx) => (
                 <div
                   key={idx}
                   className={cn(

@@ -26,7 +26,12 @@ import type {
   CompletedCapsuleRecord,
   ExpressionLanguage,
   LetterReserveState,
+  CapsuleSessionVariants,
 } from '@/lib/5amem/capsule-types';
+import {
+  loadAndRotateSessionVariants,
+  describeSessionVariants,
+} from '@/lib/5amem/session-variants';
 import {
   getTodayDateString,
   getTodayCompletedRecord,
@@ -94,6 +99,13 @@ export default function AmemPage() {
   const [reserveState, setReserveState] = useState<LetterReserveState>(() =>
     createEmptyLetterReserveState()
   );
+  const [sessionVariants, setSessionVariants] = useState<CapsuleSessionVariants>({
+    step1: 'fill_blank',
+    step2: 'guess_nuance',
+    step3: 'classic',
+    step4: 'swipe_cards',
+    step5: 'classic_scrabble',
+  });
   const tmdbFetchedCycleKeyRef = useRef<string | null>(null);
   const userProfileRef = useRef(userProfile);
   userProfileRef.current = userProfile;
@@ -134,6 +146,7 @@ export default function AmemPage() {
     }
     setStreak(calculateCurrentStreak());
     setReserveState(loadLocalLetterReserveState());
+    setSessionVariants(loadAndRotateSessionVariants());
   }, []);
 
   // Synchro Cloud Firestore bidirectionnelle + initialisation Réserve de lettres (6/7/8 capsules)
@@ -635,7 +648,7 @@ export default function AmemPage() {
                       <span>{todayDate}</span>
                     </Badge>
                     <span className="text-[10px] font-bold uppercase bg-white/75 dark:bg-slate-900/75 backdrop-blur-md text-blue-700 dark:text-blue-300 px-2.5 py-0.5 rounded-full border border-white/60 dark:border-white/15">
-                      {isEn ? '100% English' : '100% Français'}
+                      {isEn ? 'Easy English' : '100% Français'}
                     </span>
                   </div>
                 </div>
@@ -666,6 +679,10 @@ export default function AmemPage() {
                     <p className="text-xs text-slate-500 dark:text-slate-300 italic font-serif">
                       « {currentCapsule.tagline} »
                     </p>
+                    <p className="text-[10px] font-medium text-indigo-700 dark:text-indigo-300 pt-0.5">
+                      {isEn ? 'Session mix: ' : 'Variante de cette session : '}
+                      {describeSessionVariants(sessionVariants, selectedLang)}
+                    </p>
                   </div>
 
                   {/* Parcours visuel compact des 5 mini-jeux */}
@@ -673,27 +690,60 @@ export default function AmemPage() {
                     {[
                       {
                         icon: MessageCircle,
-                        label: isEn ? 'Dialogue' : 'Chat',
+                        label:
+                          sessionVariants.step1 === 'decode_situation'
+                            ? isEn
+                              ? 'Meaning'
+                              : 'Sens'
+                            : isEn
+                              ? 'Dialogue'
+                              : 'Chat',
                         color: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
                       },
                       {
                         icon: Gem,
-                        label: isEn ? '3D Card' : 'Carte 3D',
+                        label:
+                          sessionVariants.step2 === 'guess_word_from_clue'
+                            ? isEn
+                              ? 'Word Hunt'
+                              : 'Mot caché'
+                            : isEn
+                              ? '3D Card'
+                              : 'Carte 3D',
                         color: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
                       },
                       {
                         icon: Brain,
-                        label: 'Puzzle',
+                        label:
+                          sessionVariants.step3 === 'reverse_eliminate'
+                            ? isEn
+                              ? 'Eliminate'
+                              : 'Élimin.'
+                            : 'Puzzle',
                         color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
                       },
                       {
                         icon: Zap,
-                        label: 'Swipe',
+                        label:
+                          sessionVariants.step4 === 'dossier_verdict'
+                            ? isEn
+                              ? 'Files'
+                              : 'Dossiers'
+                            : 'Swipe',
                         color: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
                       },
                       {
                         icon: Puzzle,
-                        label: 'Scrabble',
+                        label:
+                          sessionVariants.step5 === 'letter_blocks'
+                            ? isEn
+                              ? 'Blocks'
+                              : 'Blocs'
+                            : sessionVariants.step5 === 'prefilled_slots'
+                              ? isEn
+                                ? 'Guided'
+                                : 'Guidé'
+                              : 'Scrabble',
                         color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
                       },
                     ].map((step) => {
@@ -745,6 +795,7 @@ export default function AmemPage() {
       {isTunnelOpen && currentCapsule && (
         <CapsuleTunnel
           capsule={currentCapsule}
+          sessionVariants={sessionVariants}
           onComplete={handleCapsuleCompleted}
           onClose={() => setIsTunnelOpen(false)}
         />
@@ -755,6 +806,7 @@ export default function AmemPage() {
         <CapsuleTunnel
           capsule={bonusCapsule}
           isBonus
+          sessionVariants={sessionVariants}
           onComplete={handleBonusCompleted}
           onClose={() => setIsBonusTunnelOpen(false)}
         />

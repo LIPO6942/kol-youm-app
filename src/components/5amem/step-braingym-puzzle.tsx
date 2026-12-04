@@ -22,13 +22,14 @@ import {
   Landmark,
   Target,
 } from 'lucide-react';
-import type { DailyBrainGym, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type { DailyBrainGym, ExpressionLanguage, Step3Variant } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
 
 interface StepBrainGymPuzzleProps {
   brainGym: DailyBrainGym;
+  variant?: Step3Variant;
   language?: ExpressionLanguage;
   onSolved: (firstTry: boolean) => void;
 }
@@ -59,12 +60,16 @@ function renderOptionIcon(token: string | undefined, idx: number) {
 
 export default function StepBrainGymPuzzle({
   brainGym,
+  variant = 'classic',
   language = 'fr',
   onSolved,
 }: StepBrainGymPuzzleProps) {
   const isEn = language === 'en';
   const isOrderMode = brainGym.mechanic === 'order' && Array.isArray(brainGym.correctOrder);
+  const isEliminationMode = !isOrderMode && variant === 'reverse_eliminate' && brainGym.options.length >= 2;
   const [selectedGridOption, setSelectedGridOption] = useState<number | null>(null);
+  const [eliminatedIndices, setEliminatedIndices] = useState<number[]>([]);
+  const [elimMistakes, setElimMistakes] = useState(false);
 
   const [orderSlots, setOrderSlots] = useState<(number | null)[]>(() =>
     new Array(brainGym.options.length).fill(null)
@@ -74,6 +79,28 @@ export default function StepBrainGymPuzzle({
   const [shakeOrder, setShakeOrder] = useState(false);
 
   const handleSelectGrid = (idx: number) => {
+    if (isEliminationMode) {
+      if (eliminatedIndices.length >= brainGym.options.length - 1) return;
+      if (eliminatedIndices.includes(idx)) return;
+
+      if (idx === brainGym.correctIndex) {
+        soundFX.playError();
+        setElimMistakes(true);
+        return;
+      }
+
+      const nextElim = [...eliminatedIndices, idx];
+      setEliminatedIndices(nextElim);
+      if (nextElim.length >= brainGym.options.length - 1) {
+        setSelectedGridOption(brainGym.correctIndex);
+        soundFX.playSuccess();
+        onSolved(!elimMistakes);
+      } else {
+        soundFX.playTileClick();
+      }
+      return;
+    }
+
     if (selectedGridOption !== null) return;
     setSelectedGridOption(idx);
     const isCorrect = idx === brainGym.correctIndex;
@@ -134,7 +161,17 @@ export default function StepBrainGymPuzzle({
           <span>{isOrderMode ? (isEn ? 'Logical Sequence' : 'Séquence Logique') : brainGym.title}</span>
         </Badge>
         <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
-          {isOrderMode ? (isEn ? 'Order 1 to 4' : 'Classez 1 à 4') : isEn ? 'Visual Grid' : 'Grille visuelle'}
+          {isOrderMode
+            ? isEn
+              ? 'Order 1 to 4'
+              : 'Classez 1 à 4'
+            : isEliminationMode
+              ? isEn
+                ? 'Eliminate Traps'
+                : 'Mode Élimination'
+              : isEn
+                ? 'Visual Grid'
+                : 'Grille visuelle'}
         </span>
       </div>
 
@@ -152,6 +189,14 @@ export default function StepBrainGymPuzzle({
           <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
             <WordRevealText text={brainGym.prompt} wordDelayMs={32} />
           </p>
+
+          {isEliminationMode && !isSolved && (
+            <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+              {isEn
+                ? `Tap the wrong options one by one to isolate the truth (${eliminatedIndices.length}/${brainGym.options.length - 1})`
+                : `Éliminez les ${brainGym.options.length - 1} fausses pistes une par une pour isoler la vraie réponse (${eliminatedIndices.length}/${brainGym.options.length - 1})`}
+            </p>
+          )}
 
           {isOrderMode ? (
             <div className="space-y-3">
@@ -240,18 +285,24 @@ export default function StepBrainGymPuzzle({
               {brainGym.options.map((opt, idx) => {
                 const isSelected = selectedGridOption === idx;
                 const isCorrect = idx === brainGym.correctIndex;
+                const isEliminated = eliminatedIndices.includes(idx);
                 const hasAnswered = selectedGridOption !== null;
 
                 return (
                   <motion.button
                     key={idx}
                     type="button"
-                    whileTap={!hasAnswered ? { scale: 0.97 } : undefined}
+                    whileTap={!hasAnswered && !isEliminated ? { scale: 0.97 } : undefined}
                     onClick={() => handleSelectGrid(idx)}
+                    disabled={isEliminated}
                     className={cn(
                       'p-3 rounded-2xl text-left text-xs font-medium transition-all border flex flex-col justify-between gap-2 cursor-pointer relative backdrop-blur-md',
                       !hasAnswered &&
+                        !isEliminated &&
                         'bg-white/75 dark:bg-white/[0.05] hover:bg-indigo-500/10 border-slate-200/80 dark:border-white/15 hover:border-indigo-500/45 text-slate-800 dark:text-slate-100',
+                      isEliminated &&
+                        !hasAnswered &&
+                        'bg-slate-200/60 dark:bg-white/[0.03] border-slate-300/60 dark:border-white/10 text-slate-400 line-through opacity-55 cursor-default',
                       hasAnswered &&
                         isCorrect &&
                         'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200 font-bold',

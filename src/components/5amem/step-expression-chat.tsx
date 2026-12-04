@@ -14,13 +14,14 @@ import {
   Globe,
   Lightbulb,
 } from 'lucide-react';
-import type { DailyExpression } from '@/lib/5amem/capsule-types';
+import type { DailyExpression, Step1Variant } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
 
 interface StepExpressionChatProps {
   expression: DailyExpression;
+  variant?: Step1Variant;
   isSpeaking: boolean;
   onPronounce: () => void;
   onSolved: (firstTry: boolean) => void;
@@ -28,6 +29,7 @@ interface StepExpressionChatProps {
 
 export default function StepExpressionChat({
   expression,
+  variant = 'fill_blank',
   isSpeaking,
   onPronounce,
   onSolved,
@@ -35,30 +37,40 @@ export default function StepExpressionChat({
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [wrongAttempts, setWrongAttempts] = useState<string[]>([]);
   const [showDetails, setShowDetails] = useState(false);
+  const [showFrenchHint, setShowFrenchHint] = useState(false);
 
   const isEn = expression.language === 'en';
   const targetInDialogue = expression.dialogueTarget || expression.expression;
-  const isSolved = selectedChoice === targetInDialogue;
+  const revealedMeaning = isEn ? expression.meaningEN || expression.meaningFR : expression.meaningFR;
+  const hasMeaningDistractors =
+    Array.isArray(expression.meaningDistractors) && expression.meaningDistractors.length >= 1;
+  const activeMode: Step1Variant =
+    variant === 'decode_situation' && hasMeaningDistractors ? 'decode_situation' : 'fill_blank';
+
+  const correctAnswerValue = activeMode === 'decode_situation' ? revealedMeaning : targetInDialogue;
+  const isSolved = selectedChoice === correctAnswerValue;
 
   const choices = useMemo(() => {
     const distractors =
-      expression.distractorExpressions && expression.distractorExpressions.length > 0
-        ? expression.distractorExpressions.slice(0, 2)
-        : isEn
-        ? ['missed the point', 'took the easy way out']
-        : ['prends la poudre d’escampette', 'fais la sourde oreille'];
+      activeMode === 'decode_situation'
+        ? (expression.meaningDistractors || []).slice(0, 2)
+        : expression.distractorExpressions && expression.distractorExpressions.length > 0
+          ? expression.distractorExpressions.slice(0, 2)
+          : isEn
+            ? ['missed the point', 'took the easy way out']
+            : ['prends la poudre d’escampette', 'fais la sourde oreille'];
 
-    const pool = [targetInDialogue, ...distractors];
+    const pool = [correctAnswerValue, ...distractors];
     let hash = 0;
-    for (let i = 0; i < targetInDialogue.length; i++) {
-      hash = (hash << 5) - hash + targetInDialogue.charCodeAt(i);
+    for (let i = 0; i < correctAnswerValue.length; i++) {
+      hash = (hash << 5) - hash + correctAnswerValue.charCodeAt(i);
     }
     return [...pool].sort((a, b) => {
       const ha = (a.charCodeAt(0) + Math.abs(hash)) % 17;
       const hb = (b.charCodeAt(0) + Math.abs(hash)) % 17;
       return ha - hb;
     });
-  }, [expression, targetInDialogue, isEn]);
+  }, [expression, correctAnswerValue, activeMode, isEn]);
 
   const { beforeBlank, afterBlank } = useMemo(() => {
     const b = expression.howToUse.dialogue.speakerB;
@@ -80,7 +92,7 @@ export default function StepExpressionChat({
 
   const handlePickChoice = (choice: string) => {
     if (isSolved) return;
-    if (choice === targetInDialogue) {
+    if (choice === correctAnswerValue) {
       setSelectedChoice(choice);
       soundFX.playSuccess();
       onSolved(wrongAttempts.length === 0);
@@ -91,8 +103,6 @@ export default function StepExpressionChat({
       }
     }
   };
-
-  const revealedMeaning = isEn ? expression.meaningEN || expression.meaningFR : expression.meaningFR;
 
   return (
     <div className="space-y-3">
@@ -138,7 +148,15 @@ export default function StepExpressionChat({
           <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
           <div className="absolute bottom-2 left-4 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-700 dark:text-slate-200">
             <MessageCircle className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-            <span>{isEn ? 'Complete the line in context' : 'Complétez la réplique en contexte'}</span>
+            <span>
+              {activeMode === 'decode_situation'
+                ? isEn
+                  ? 'Decode the meaning in context'
+                  : 'Trouvez le vrai sens dans le dialogue'
+                : isEn
+                  ? 'Complete the line in context'
+                  : 'Complétez la réplique en contexte'}
+            </span>
           </div>
         </div>
 
@@ -162,11 +180,16 @@ export default function StepExpressionChat({
                   {expression.howToUse.dialogue.speakerB.name}
                 </span>
                 <span>{beforeBlank}</span>
-                {isSolved ? (
+                {activeMode === 'decode_situation' || isSolved ? (
                   <motion.span
                     initial={{ scale: 0.85, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    className="inline-block px-2 py-0.5 mx-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-bold"
+                    className={cn(
+                      'inline-block px-2 py-0.5 mx-0.5 rounded-lg font-bold border',
+                      isSolved
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-sky-500/20 border-sky-500/45 text-sky-800 dark:text-sky-200'
+                    )}
                   >
                     {targetInDialogue}
                   </motion.span>
@@ -185,12 +208,37 @@ export default function StepExpressionChat({
 
           {!isSolved ? (
             <div className="pt-2 space-y-2 border-t border-slate-900/10 dark:border-white/10">
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center">
-                {isEn
-                  ? 'Which expression naturally fits this reply?'
-                  : 'Quelle expression complète naturellement cette phrase ?'}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center flex-1">
+                  {activeMode === 'decode_situation'
+                    ? isEn
+                      ? `What does "${expression.expression}" mean here?`
+                      : `Que signifie « ${expression.expression} » dans cette réplique ?`
+                    : isEn
+                      ? 'Which expression naturally fits this reply?'
+                      : 'Quelle expression complète naturellement cette phrase ?'}
+                </p>
+                {isEn && expression.meaningFR && (
+                  <button
+                    type="button"
+                    onClick={() => setShowFrenchHint((v) => !v)}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/25 cursor-pointer"
+                  >
+                    {showFrenchHint ? 'Hide FR' : 'Aide FR'}
+                  </button>
+                )}
+              </div>
+              {isEn && showFrenchHint && expression.meaningFR && (
+                <p className="text-[11px] text-center text-blue-800 dark:text-blue-200 bg-blue-500/10 rounded-xl px-2.5 py-1.5">
+                  FR : {expression.meaningFR}
+                </p>
+              )}
+              <div
+                className={cn(
+                  'flex flex-wrap justify-center gap-2',
+                  activeMode === 'decode_situation' && 'flex-col'
+                )}
+              >
                 {choices.map((choice) => {
                   const isWrong = wrongAttempts.includes(choice);
                   return (
@@ -202,6 +250,7 @@ export default function StepExpressionChat({
                       onClick={() => handlePickChoice(choice)}
                       className={cn(
                         'px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer backdrop-blur-md',
+                        activeMode === 'decode_situation' && 'text-left font-medium',
                         isWrong
                           ? 'bg-rose-500/10 border-rose-500/30 text-rose-600/60 dark:text-rose-400/60 line-through cursor-not-allowed'
                           : 'bg-white/75 dark:bg-white/[0.06] hover:bg-sky-500/15 border-slate-200/80 dark:border-white/15 hover:border-sky-500/45 text-slate-800 dark:text-slate-100 shadow-xs'
