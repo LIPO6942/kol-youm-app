@@ -120,6 +120,7 @@ export interface CapsuleSpecialBadge {
   label: string;
   highlight?: string;
   sublabel?: string;
+  hidden?: boolean;
 }
 
 export interface SpecialCapsuleContext {

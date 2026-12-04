@@ -42,6 +42,7 @@ interface SpecialBadgePillProps {
 }
 
 export default function SpecialBadgePill({ badge, compact = false }: SpecialBadgePillProps) {
+  if (badge.hidden) return null;
   const meta = BADGE_STYLE_BY_KIND[badge.kind] || BADGE_STYLE_BY_KIND.cine_climax;
   const Icon = meta.icon;
 

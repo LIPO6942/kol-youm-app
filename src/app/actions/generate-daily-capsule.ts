@@ -90,24 +90,24 @@ function buildSpecialCapsuleMeta(
   if (specialContext.kind === 'visited_country' && specialContext.countryName) {
     const country = specialContext.countryName;
     const themeOverride = isEn
-      ? `Momenty Passport: Cultural Stopover in ${country}`
-      : `Passeport Momenty : Escale culturelle — ${country}`;
+      ? `Cultural Horizon: Secrets of ${country}`
+      : `Escapade Culturelle : Les secrets de ${country}`;
     const specialBadge: CapsuleSpecialBadge = {
       kind: 'visited_country',
-      label: isEn ? 'Momenty Passport' : 'Passeport Momenty',
+      label: isEn ? 'Travel Echo' : 'Écho de Voyage',
       highlight: country,
-      sublabel: isEn
-        ? `Special #${specialContext.capsuleNumber}`
-        : `Spécial n°${specialContext.capsuleNumber}`,
+      hidden: true,
     };
 
     const promptInstruction = isEn
-      ? `\nSPECIAL EDITION — "MOMENTY PASSPORT COUNTRY" (Capsule #${specialContext.capsuleNumber}):
-- Spotlight a country actually visited by the user according to Momenty Passport: "${country}".
-- Build all 5 steps around "${country}": an idiom or local wisdom connected to that culture, a memorable English word tied to travel/heritage, a fun geography/history logic puzzle about "${country}", true/false cultural myths vs facts, and a captivating real historical anecdote + Scrabble word tied to "${country}".`
-      : `\nÉDITION SPÉCIALE — « PASSEPORT MOMENTY : PAYS VISITÉ » (Capsule n°${specialContext.capsuleNumber}) :
-- Mets à l'honneur un pays réellement visité par l'utilisateur dans Passeport Momenty : « ${country} ».
-- Construis les 5 étapes autour de « ${country} » : une expression évocatrice liée au voyage ou à la culture locale, un mot juste lié à son héritage, un défi logique d'histoire/géographie sur « ${country} », 3 cartes Vrai/Piège sur des clichés ou faits culturels réels de ce pays, et une anecdote vraie + mot Scrabble enracinée dans « ${country} ».`;
+      ? `\nDISCREET PERSONAL TOUCH — VISITED COUNTRY (Capsule #${specialContext.capsuleNumber}):
+- Silently weave in a tribute to "${country}", a country the user has ALREADY visited.
+- DO NOT display any country list or app name; instead, slip in 1-2 warm, natural winks inside "tagline", "howToUse.tip", or "storyContext" (for example: "A little nod to your time in ${country}..." or "As you might already know from visiting ${country}...").
+- Anchor all 5 steps in "${country}": a cultural/travel-linked idiom, a vivid word tied to heritage, a clever history/geography logic puzzle about "${country}", true/false cultural facts vs myths, and a real surprising story + Scrabble word rooted in "${country}".`
+      : `\nCLIN D'ŒIL DISCRET — PAYS VISITÉ (Capsule n°${specialContext.capsuleNumber}) :
+- Cette capsule s'inspire secrètement d'un pays déjà visité par l'utilisateur : « ${country} ».
+- N'affiche jamais de liste de pays ni le nom d'une autre application ; glisse plutôt 1 à 2 clins d'œil complices et naturels dans "tagline", "howToUse.tip" ou "storyContext" (par exemple : « Petit clin d’œil à ton passage en ${country}… » ou « Comme tu le sais peut-être déjà depuis ta visite… »).
+- Ancre les 5 étapes dans « ${country} » : une expression évocatrice liée à la culture locale ou au voyage, un mot rare évocateur, un défi logique d'histoire/géographie sur « ${country} », 3 cartes Vrai/Piège sur des clichés ou faits réels de ce pays, et une anecdote vraie + mot Scrabble enracinée dans « ${country} ».`;
 
     return { themeOverride, specialBadge, promptInstruction };
   }

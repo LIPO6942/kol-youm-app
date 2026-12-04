@@ -43,8 +43,7 @@ import {
   mergeCompletedCapsules,
   mergeAndPersistCapsulesLocally,
 } from '@/lib/5amem/capsule-storage';
-import { selectSpecialCapsuleContext, extractVisitedCountries } from '@/lib/5amem/special-capsule-selector';
-import MomentyPassportModal from '@/components/5amem/momenty-passport-modal';
+import { selectSpecialCapsuleContext } from '@/lib/5amem/special-capsule-selector';
 import {
   createEmptyLetterReserveState,
   loadLocalLetterReserveState,
@@ -96,7 +95,6 @@ export default function AmemPage() {
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
   const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
-  const [isPassportModalOpen, setIsPassportModalOpen] = useState(false);
   const [reserveState, setReserveState] = useState<LetterReserveState>(() =>
     createEmptyLetterReserveState()
   );
@@ -499,18 +497,6 @@ export default function AmemPage() {
   const completedTodayCount =
     (completedByLang.fr ? 1 : 0) + (completedByLang.en ? 1 : 0);
 
-  const passportCountries = extractVisitedCountries(userProfile);
-
-  const handleSavePassportCountries = useCallback(
-    async (nextCountries: string[]) => {
-      if (!user?.uid || user.uid === 'guest') return;
-      await updateUserProfile({ momentyPassportCountries: nextCountries });
-      // Si la prochaine capsule est un palier x6, rafraîchir le cache non complété pour intégrer les pays
-      invalidateUncompletedIfNextIsSpecial();
-    },
-    [user?.uid, updateUserProfile, invalidateUncompletedIfNextIsSpecial]
-  );
-
   const bonusUnlocked = Boolean(
     (completedByLang.fr || completedByLang.en) && isBonusUnlockedForStreak(streak)
   );
@@ -546,23 +532,6 @@ export default function AmemPage() {
               {streak} j
             </span>
           </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsPassportModalOpen(true)}
-            title="Passeport Momenty (Pays visités)"
-            className="rounded-xl text-xs font-semibold gap-1.5 bg-white/70 dark:bg-white/5 backdrop-blur-xl border-slate-200/80 dark:border-white/15"
-          >
-            <Globe className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden md:inline">Pays</span>
-            {passportCountries.length > 0 && (
-              <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                {passportCountries.length}
-              </span>
-            )}
-          </Button>
 
           <Button
             type="button"
@@ -836,15 +805,6 @@ export default function AmemPage() {
       <CarnetSavoirsModal
         isOpen={isCarnetOpen}
         onOpenChange={setIsCarnetOpen}
-      />
-
-      {/* ── MODALE PASSEPORT MOMENTY (PAYS VISITÉS) ── */}
-      <MomentyPassportModal
-        isOpen={isPassportModalOpen}
-        onOpenChange={setIsPassportModalOpen}
-        countries={passportCountries}
-        canSave={Boolean(user?.uid && user.uid !== 'guest')}
-        onSaveCountries={handleSavePassportCountries}
       />
     </div>
   );
