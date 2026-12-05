@@ -27,12 +27,13 @@ import {
   Clapperboard,
   UtensilsCrossed,
   User,
-  Star,
+  ChevronRight,
 } from 'lucide-react';
 import type { CompletedCapsuleRecord, ExpressionLanguage, ReserveChallengeKind } from '@/lib/5amem/capsule-types';
 import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
 import { useToast } from '@/hooks/use-toast';
 import { toPng } from 'html-to-image';
+import CapsuleDetailModal from './capsule-detail-modal';
 
 interface CapsuleCompletedViewProps {
   record: CompletedCapsuleRecord;
@@ -59,6 +60,7 @@ export default function CapsuleCompletedView({
   const [copied, setCopied] = useState(false);
   const [isExportingImage, setIsExportingImage] = useState(false);
   const [countdown, setCountdown] = useState(getTimeUntilMidnight().formatted);
+  const [detailModalRecord, setDetailModalRecord] = useState<CompletedCapsuleRecord | null>(null);
   const souvenirCardRef = useRef<HTMLDivElement>(null);
 
   const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
@@ -186,55 +188,41 @@ Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Ré
               )}
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/10 text-left space-y-2.5 relative z-10 backdrop-blur-md">
-              <div className="flex items-start gap-2.5 text-xs">
-                <div className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Gem className="h-3.5 w-3.5" />
-                </div>
-                <div>
-                  <span className="font-headline font-black text-blue-700 dark:text-blue-300 text-sm">
-                    {record.rareWord.word}
-                  </span>
-                  <p className="text-slate-600 dark:text-slate-300 text-[11px] mt-0.5 leading-snug">
-                    {record.rareWord.definition}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 pt-2 border-t border-slate-900/10 dark:border-white/10 text-xs">
-                <div className="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <MessageCircle className="h-3.5 w-3.5" />
-                </div>
-                <div>
-                  <span className="font-semibold text-sky-700 dark:text-sky-300">
-                    « {record.expression.phrase} »
-                  </span>
-                  <p className="text-slate-600 dark:text-slate-300 text-[11px] mt-0.5 leading-snug">
-                    {record.expression.meaning}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-900/10 dark:border-white/10 text-xs">
-                <span className="text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <Puzzle className="h-3.5 w-3.5" />
-                  </span>
-                  <span>{isEn ? 'Key word unlocked' : 'Mot-clé débloqué'}</span>
+            <button
+              type="button"
+              onClick={() => setDetailModalRecord(record)}
+              className="w-full text-left p-3.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.08] border border-slate-900/[0.08] dark:border-white/10 space-y-2 relative z-10 backdrop-blur-md transition-colors cursor-pointer group"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-2 font-headline font-black text-blue-700 dark:text-blue-300 min-w-0 truncate">
+                  <Gem className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{record.rareWord.word}</span>
                 </span>
-                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider">
-                  {record.scrabbleWord}
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 group-hover:text-blue-600 dark:group-hover:text-blue-300">
+                  <span>{isEn ? 'Details' : 'Voir détails'}</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-200 pt-1.5 border-t border-slate-900/10 dark:border-white/10">
+                <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <MessageCircle className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span className="truncate">« {record.expression.phrase} »</span>
+                </span>
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider shrink-0 inline-flex items-center gap-1">
+                  <Puzzle className="h-3 w-3" />
+                  <span>{record.scrabbleWord}</span>
                 </span>
               </div>
 
               {record.revealedReward && (() => {
                 const rev = record.revealedReward;
                 const kindLabelMap: Record<ReserveChallengeKind, string> = {
-                  movie: isEn ? 'Film revealed' : 'Film révélé',
-                  series: isEn ? 'Series revealed' : 'Série révélée',
-                  documentary: isEn ? 'Documentary' : 'Docu révélé',
-                  dish: isEn ? 'Dish revealed' : 'Plat révélé',
-                  actor: isEn ? 'Actor revealed' : 'Acteur / Actrice',
+                  movie: 'Film',
+                  series: isEn ? 'Series' : 'Série',
+                  documentary: 'Docu',
+                  dish: isEn ? 'Dish' : 'Plat',
+                  actor: isEn ? 'Actor' : 'Acteur',
                 };
                 const RewardIcon =
                   rev.kind === 'dish'
@@ -247,41 +235,19 @@ Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Ré
                           ? User
                           : Film;
                 return (
-                  <div className="pt-2.5 mt-1 border-t border-amber-500/25 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                        <RewardIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span>{kindLabelMap[rev.kind] || 'Révélation'}</span>
-                      </span>
-                      {rev.rating && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                          <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
-                          <span>{rev.rating}/10</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm font-headline font-black text-slate-900 dark:text-white">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-amber-500/20 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-amber-700 dark:text-amber-300 shrink-0">
+                      <RewardIcon className="h-3.5 w-3.5" />
+                      <span>{kindLabelMap[rev.kind] || 'Révélation'}</span>
+                    </span>
+                    <span className="font-headline font-black text-slate-900 dark:text-white truncate">
                       {rev.title}
-                    </p>
-                    {rev.recommendedWorkTitle && (
-                      <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                        À voir : « {rev.recommendedWorkTitle} »
-                      </p>
-                    )}
-                    {rev.capsuleRelation && (
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                        {rev.capsuleRelation}
-                      </p>
-                    )}
-                    {rev.visitedCountryWink && (
-                      <p className="text-[11px] text-amber-800 dark:text-amber-200 italic leading-snug">
-                        {rev.visitedCountryWink}
-                      </p>
-                    )}
+                      {rev.recommendedWorkTitle ? ` • ${rev.recommendedWorkTitle}` : ''}
+                    </span>
                   </div>
                 );
               })()}
-            </div>
+            </button>
           </Card>
         </div>
 
@@ -444,6 +410,14 @@ Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Ré
           </div>
         </div>
       </motion.div>
+
+      <CapsuleDetailModal
+        record={detailModalRecord}
+        isOpen={Boolean(detailModalRecord)}
+        onOpenChange={(open) => {
+          if (!open) setDetailModalRecord(null);
+        }}
+      />
     </div>
   );
 }

@@ -11,9 +11,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Search, BookOpen, ExternalLink, Cloud } from 'lucide-react';
+import { Search, BookOpen, Cloud, ChevronRight, Sparkles } from 'lucide-react';
+import type { CompletedCapsuleRecord } from '@/lib/5amem/capsule-types';
 import { getCompletedCapsules, getRecordLanguage, mergeCompletedCapsules } from '@/lib/5amem/capsule-storage';
 import { useAuth } from '@/hooks/use-auth';
+import CapsuleDetailModal from './capsule-detail-modal';
 
 interface CarnetSavoirsModalProps {
   isOpen: boolean;
@@ -27,6 +29,9 @@ export default function CarnetSavoirsModal({
   const { user, userProfile } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'words' | 'expressions' | 'history'>('words');
+  const [selectedCapsuleDetail, setSelectedCapsuleDetail] = useState<CompletedCapsuleRecord | null>(
+    null
+  );
 
   const records = useMemo(() => {
     return mergeCompletedCapsules(
@@ -172,67 +177,50 @@ export default function CarnetSavoirsModal({
                   })}
                 </TabsContent>
 
-                <TabsContent value="history" className="mt-0 space-y-2.5">
+                <TabsContent value="history" className="mt-0 space-y-2">
                   {filteredRecords.map((r, idx) => {
                     const lang = getRecordLanguage(r);
                     return (
-                      <div
+                      <button
                         key={`hist_${r.date}_${lang}_${r.isBonus ? 'bonus' : 'main'}_${idx}`}
-                        className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 space-y-1.5 backdrop-blur-md"
+                        type="button"
+                        onClick={() => setSelectedCapsuleDetail(r)}
+                        className="w-full text-left p-3.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 hover:border-blue-500/45 hover:bg-white/90 dark:hover:bg-white/[0.08] transition-all backdrop-blur-md space-y-1.5 cursor-pointer group"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0 shrink-0">
                               {lang}
                             </Badge>
-                            <span className="font-bold text-xs text-blue-700 dark:text-blue-300 truncate">
+                            <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
                               {r.isBonus ? `Bonus • ${r.theme}` : r.theme}
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
-                            {r.date}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                            <span>{r.date}</span>
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-300 transition-colors" />
+                          </div>
                         </div>
-                        {r.tagline && (
-                          <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300">
+
+                        {r.tagline ? (
+                          <p className="text-xs italic font-serif text-slate-500 dark:text-slate-300 line-clamp-2">
                             « {r.tagline} »
                           </p>
+                        ) : (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {r.rareWord?.word} • {r.scrabbleWord}
+                          </p>
                         )}
-                        <div className="text-xs space-y-0.5 text-slate-700 dark:text-slate-200">
-                          <p>
-                            <strong className="text-blue-700 dark:text-blue-300">Mot :</strong>{' '}
-                            {r.rareWord?.word}
-                          </p>
-                          <p>
-                            <strong className="text-sky-700 dark:text-sky-300">Expression :</strong>{' '}
-                            « {r.expression?.phrase} »
-                          </p>
-                          <p>
-                            <strong className="text-emerald-700 dark:text-emerald-300">Mot-clé :</strong>{' '}
-                            {r.scrabbleWord}
-                          </p>
-                          {r.revealedReward && (
-                            <p className="text-amber-700 dark:text-amber-300 pt-0.5">
-                              <strong>Révélation Réserve :</strong> {r.revealedReward.title}
-                              {r.revealedReward.recommendedWorkTitle
-                                ? ` (à voir : ${r.revealedReward.recommendedWorkTitle})`
-                                : ''}
-                            </p>
-                          )}
-                        </div>
-                        {r.storyUrl && (
-                          <a
-                            href={r.storyUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline pt-1"
-                          >
-                            <BookOpen className="h-3 w-3" />
-                            <span>{lang === 'en' ? 'Read on Wikipedia' : 'Lire la suite sur Wikipédia'}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+
+                        {r.revealedReward && (
+                          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-full px-2 py-0.5">
+                            <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate max-w-[230px]">
+                              {r.revealedReward.title}
+                            </span>
+                          </div>
                         )}
-                      </div>
+                      </button>
                     );
                   })}
                 </TabsContent>
@@ -240,6 +228,14 @@ export default function CarnetSavoirsModal({
             )}
           </div>
         </Tabs>
+
+        <CapsuleDetailModal
+          record={selectedCapsuleDetail}
+          isOpen={Boolean(selectedCapsuleDetail)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedCapsuleDetail(null);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
