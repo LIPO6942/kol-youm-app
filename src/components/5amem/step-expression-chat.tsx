@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Globe,
   Lightbulb,
+  RotateCcw,
 } from 'lucide-react';
 import type { DailyExpression, Step1Variant } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
@@ -22,6 +23,7 @@ import WordRevealText from './word-reveal-text';
 interface StepExpressionChatProps {
   expression: DailyExpression;
   variant?: Step1Variant;
+  bannerImageUrl?: string;
   isSpeaking: boolean;
   onPronounce: () => void;
   onSolved: (firstTry: boolean) => void;
@@ -30,6 +32,7 @@ interface StepExpressionChatProps {
 export default function StepExpressionChat({
   expression,
   variant = 'fill_blank',
+  bannerImageUrl = '/images/5amem/step1-expression.jpg',
   isSpeaking,
   onPronounce,
   onSolved,
@@ -38,14 +41,41 @@ export default function StepExpressionChat({
   const [wrongAttempts, setWrongAttempts] = useState<string[]>([]);
   const [showDetails, setShowDetails] = useState(false);
   const [showFrenchHint, setShowFrenchHint] = useState(false);
+  const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step1-expression.jpg');
 
   const isEn = expression.language === 'en';
   const targetInDialogue = expression.dialogueTarget || expression.expression;
   const revealedMeaning = isEn ? expression.meaningEN || expression.meaningFR : expression.meaningFR;
+  const targetWordTokens = useMemo(
+    () => targetInDialogue.trim().split(/\s+/).filter(Boolean),
+    [targetInDialogue]
+  );
   const hasMeaningDistractors =
     Array.isArray(expression.meaningDistractors) && expression.meaningDistractors.length >= 1;
   const activeMode: Step1Variant =
-    variant === 'decode_situation' && hasMeaningDistractors ? 'decode_situation' : 'fill_blank';
+    variant === 'word_order' && targetWordTokens.length >= 2
+      ? 'word_order'
+      : variant === 'decode_situation' && hasMeaningDistractors
+        ? 'decode_situation'
+        : 'fill_blank';
+
+  const [pickedWordIndices, setPickedWordIndices] = useState<number[]>([]);
+  const [wordOrderFailedOnce, setWordOrderFailedOnce] = useState(false);
+
+  const shuffledTokens = useMemo(() => {
+    const tagged = targetWordTokens.map((text, origIdx) => ({ text, origIdx }));
+    const copy = [...tagged];
+    let seed = targetInDialogue.length * 7 + 3;
+    for (let i = copy.length - 1; i > 0; i--) {
+      seed = (seed * 31 + 17) % 997;
+      const j = seed % (i + 1);
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    if (copy.length >= 2 && copy.every((item, idx) => item.origIdx === idx)) {
+      [copy[0], copy[copy.length - 1]] = [copy[copy.length - 1], copy[0]];
+    }
+    return copy;
+  }, [targetWordTokens, targetInDialogue]);
 
   const correctAnswerValue = activeMode === 'decode_situation' ? revealedMeaning : targetInDialogue;
   const isSolved = selectedChoice === correctAnswerValue;
@@ -104,6 +134,26 @@ export default function StepExpressionChat({
     }
   };
 
+  const handlePickToken = (shuffledIdx: number) => {
+    if (isSolved || pickedWordIndices.includes(shuffledIdx)) return;
+    soundFX.playTileClick();
+    const nextPicked = [...pickedWordIndices, shuffledIdx];
+    setPickedWordIndices(nextPicked);
+
+    if (nextPicked.length === shuffledTokens.length) {
+      const assembled = nextPicked.map((idx) => shuffledTokens[idx].text).join(' ');
+      if (assembled.toLowerCase() === targetInDialogue.trim().toLowerCase()) {
+        setSelectedChoice(correctAnswerValue);
+        soundFX.playSuccess();
+        onSolved(!wordOrderFailedOnce);
+      } else {
+        setWordOrderFailedOnce(true);
+        soundFX.playError();
+        setTimeout(() => setPickedWordIndices([]), 500);
+      }
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -141,21 +191,26 @@ export default function StepExpressionChat({
       <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.4)] overflow-hidden">
         <div className="relative h-20 sm:h-24 w-full overflow-hidden">
           <img
-            src="/images/5amem/step1-expression.jpg"
+            src={bannerSrc}
             alt={isEn ? 'Dialogue and idiom' : 'Dialogue et expression'}
+            onError={() => setBannerSrc('/images/5amem/step1-expression.jpg')}
             className="w-full h-full object-cover object-center opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
           <div className="absolute bottom-2 left-4 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-700 dark:text-slate-200">
             <MessageCircle className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
             <span>
-              {activeMode === 'decode_situation'
+              {activeMode === 'word_order'
                 ? isEn
-                  ? 'Decode the meaning in context'
-                  : 'Trouvez le vrai sens dans le dialogue'
-                : isEn
-                  ? 'Complete the line in context'
-                  : 'Complétez la réplique en contexte'}
+                  ? 'Rebuild the idiom in order'
+                  : 'Reconstruisez l’expression dans l’ordre'
+                : activeMode === 'decode_situation'
+                  ? isEn
+                    ? 'Decode the meaning in context'
+                    : 'Trouvez le vrai sens dans le dialogue'
+                  : isEn
+                    ? 'Complete the line in context'
+                    : 'Complétez la réplique en contexte'}
             </span>
           </div>
         </div>
@@ -193,6 +248,10 @@ export default function StepExpressionChat({
                   >
                     {targetInDialogue}
                   </motion.span>
+                ) : activeMode === 'word_order' && pickedWordIndices.length > 0 ? (
+                  <span className="inline-block px-2 py-0.5 mx-0.5 rounded-lg border border-sky-500/45 bg-sky-500/10 text-sky-800 dark:text-sky-200 font-bold">
+                    {pickedWordIndices.map((idx) => shuffledTokens[idx].text).join(' ')} ...
+                  </span>
                 ) : (
                   <span className="inline-block px-2.5 py-0.5 mx-0.5 rounded-lg border border-dashed border-sky-500/60 bg-sky-500/10 text-sky-700 dark:text-sky-300 font-bold animate-pulse">
                     [ ? ]
@@ -210,13 +269,17 @@ export default function StepExpressionChat({
             <div className="pt-2 space-y-2 border-t border-slate-900/10 dark:border-white/10">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center flex-1">
-                  {activeMode === 'decode_situation'
+                  {activeMode === 'word_order'
                     ? isEn
-                      ? `What does "${expression.expression}" mean here?`
-                      : `Que signifie « ${expression.expression} » dans cette réplique ?`
-                    : isEn
-                      ? 'Which expression naturally fits this reply?'
-                      : 'Quelle expression complète naturellement cette phrase ?'}
+                      ? 'Tap the words in the right order to complete the reply:'
+                      : 'Touchez les mots dans le bon ordre pour compléter :'
+                    : activeMode === 'decode_situation'
+                      ? isEn
+                        ? `What does "${expression.expression}" mean here?`
+                        : `Que signifie « ${expression.expression} » dans cette réplique ?`
+                      : isEn
+                        ? 'Which expression naturally fits this reply?'
+                        : 'Quelle expression complète naturellement cette phrase ?'}
                 </p>
                 {isEn && expression.meaningFR && (
                   <button
@@ -233,34 +296,73 @@ export default function StepExpressionChat({
                   FR : {expression.meaningFR}
                 </p>
               )}
-              <div
-                className={cn(
-                  'flex flex-wrap justify-center gap-2',
-                  activeMode === 'decode_situation' && 'flex-col'
-                )}
-              >
-                {choices.map((choice) => {
-                  const isWrong = wrongAttempts.includes(choice);
-                  return (
-                    <motion.button
-                      key={choice}
-                      type="button"
-                      whileTap={{ scale: 0.95 }}
-                      disabled={isWrong}
-                      onClick={() => handlePickChoice(choice)}
-                      className={cn(
-                        'px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer backdrop-blur-md',
-                        activeMode === 'decode_situation' && 'text-left font-medium',
-                        isWrong
-                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-600/60 dark:text-rose-400/60 line-through cursor-not-allowed'
-                          : 'bg-white/75 dark:bg-white/[0.06] hover:bg-sky-500/15 border-slate-200/80 dark:border-white/15 hover:border-sky-500/45 text-slate-800 dark:text-slate-100 shadow-xs'
-                      )}
-                    >
-                      {choice}
-                    </motion.button>
-                  );
-                })}
-              </div>
+
+              {activeMode === 'word_order' ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {shuffledTokens.map((tok, sIdx) => {
+                      const isPicked = pickedWordIndices.includes(sIdx);
+                      return (
+                        <button
+                          key={`${tok.text}_${sIdx}`}
+                          type="button"
+                          disabled={isPicked}
+                          onClick={() => handlePickToken(sIdx)}
+                          className={cn(
+                            'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all',
+                            isPicked
+                              ? 'opacity-30 bg-slate-200/60 dark:bg-white/5 border-slate-300 dark:border-white/10 cursor-default'
+                              : 'bg-white/85 dark:bg-white/[0.08] hover:bg-sky-500/15 border-slate-200/80 dark:border-white/15 hover:border-sky-500/50 text-slate-900 dark:text-white cursor-pointer shadow-xs'
+                          )}
+                        >
+                          {tok.text}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {pickedWordIndices.length > 0 && (
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setPickedWordIndices([])}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>{isEn ? 'Reset order' : 'Recommencer'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  className={cn(
+                    'flex flex-wrap justify-center gap-2',
+                    activeMode === 'decode_situation' && 'flex-col'
+                  )}
+                >
+                  {choices.map((choice) => {
+                    const isWrong = wrongAttempts.includes(choice);
+                    return (
+                      <motion.button
+                        key={choice}
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        disabled={isWrong}
+                        onClick={() => handlePickChoice(choice)}
+                        className={cn(
+                          'px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer backdrop-blur-md',
+                          activeMode === 'decode_situation' && 'text-left font-medium',
+                          isWrong
+                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-600/60 dark:text-rose-400/60 line-through cursor-not-allowed'
+                            : 'bg-white/75 dark:bg-white/[0.06] hover:bg-sky-500/15 border-slate-200/80 dark:border-white/15 hover:border-sky-500/45 text-slate-800 dark:text-slate-100 shadow-xs'
+                        )}
+                      >
+                        {choice}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <AnimatePresence>

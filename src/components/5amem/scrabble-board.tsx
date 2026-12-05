@@ -8,7 +8,11 @@ import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
 import type { ExpressionLanguage, Step5Variant } from '@/lib/5amem/capsule-types';
-import { selectPrefilledIndices, buildLetterBlocks } from '@/lib/5amem/session-variants';
+import {
+  selectPrefilledIndices,
+  selectVowelLockedIndices,
+  buildLetterBlocks,
+} from '@/lib/5amem/session-variants';
 
 interface ScrabbleBoardProps {
   targetWord: string;
@@ -114,6 +118,7 @@ export default function ScrabbleBoard({
 
   // La version française impose strictement 1 lettre par tuile (jamais de blocs multi-lettres).
   const isBlocksMode = isEn && variant === 'letter_blocks' && cleanTarget.length >= 4;
+  const isVowelsLockedMode = variant === 'vowels_locked' && cleanTarget.length >= 4;
   const isPrefilledMode = variant === 'prefilled_slots' && cleanTarget.length >= 5;
 
   const { initialSlots, initialRackTiles, expectedSequence } = useMemo(() => {
@@ -136,7 +141,12 @@ export default function ScrabbleBoard({
       };
     }
 
-    const prefilledSet = new Set(isPrefilledMode ? selectPrefilledIndices(cleanTarget) : []);
+    const prefilledIndices = isVowelsLockedMode
+      ? selectVowelLockedIndices(cleanTarget)
+      : isPrefilledMode
+        ? selectPrefilledIndices(cleanTarget)
+        : [];
+    const prefilledSet = new Set(prefilledIndices);
     const slots: Array<TileItem | null> = new Array(cleanTarget.length).fill(null);
     const remainingTargetLetters: string[] = [];
 

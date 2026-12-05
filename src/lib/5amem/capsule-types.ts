@@ -135,12 +135,29 @@ export interface SpecialCapsuleContext {
   usedItemsToExclude?: string[];
 }
 
+export type CapsuleUniverse =
+  | 'country_culture'
+  | 'remarkable_figure'
+  | 'true_fact'
+  | 'science_invention'
+  | 'arts_culture'
+  | 'psychology_strategy';
+
 export interface DailyCapsule {
   id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
   language: ExpressionLanguage;
+  universe?: CapsuleUniverse;
   theme: string;
   tagline: string;
+  heroSearchTerm?: string;
+  heroImageUrl?: string;
+  stepImages?: {
+    step1?: string;
+    step2?: string;
+    step3?: string;
+    step4?: string;
+  };
   specialBadge?: CapsuleSpecialBadge;
   expression: DailyExpression;
   rareWord: DailyRareWord;
@@ -238,11 +255,15 @@ export interface LetterReserveState {
   updatedAt: number;
 }
 
-export type Step1Variant = 'fill_blank' | 'decode_situation';
-export type Step2Variant = 'guess_nuance' | 'guess_word_from_clue';
-export type Step3Variant = 'classic' | 'reverse_eliminate';
-export type Step4Variant = 'swipe_cards' | 'dossier_verdict';
-export type Step5Variant = 'classic_scrabble' | 'prefilled_slots' | 'letter_blocks';
+export type Step1Variant = 'fill_blank' | 'decode_situation' | 'word_order';
+export type Step2Variant = 'guess_nuance' | 'guess_word_from_clue' | 'missing_letters';
+export type Step3Variant = 'classic' | 'reverse_eliminate' | 'fifty_fifty_hint';
+export type Step4Variant = 'swipe_cards' | 'dossier_verdict' | 'rapid_mcq';
+export type Step5Variant =
+  | 'classic_scrabble'
+  | 'prefilled_slots'
+  | 'vowels_locked'
+  | 'letter_blocks';
 
 export interface CapsuleSessionVariants {
   step1: Step1Variant;
@@ -250,4 +271,6 @@ export interface CapsuleSessionVariants {
   step3: Step3Variant;
   step4: Step4Variant;
   step5: Step5Variant;
+  /** Ordre surprise des 4 premiers mini-jeux avant le Climax (5) */
+  stepOrder?: number[];
 }

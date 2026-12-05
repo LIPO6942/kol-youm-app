@@ -33,6 +33,7 @@ import {
   loadAndRotateSessionVariants,
   describeSessionVariants,
   resolveStep5VariantForLanguage,
+  normalizeStepOrder,
 } from '@/lib/5amem/session-variants';
 import {
   getTodayDateString,
@@ -104,6 +105,7 @@ export default function AmemPage() {
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
   const [isBonusTunnelOpen, setIsBonusTunnelOpen] = useState(false);
   const [isCarnetOpen, setIsCarnetOpen] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState<Record<string, boolean>>({});
   const [reserveState, setReserveState] = useState<LetterReserveState>(() =>
     createEmptyLetterReserveState()
   );
@@ -113,6 +115,7 @@ export default function AmemPage() {
     step3: 'classic',
     step4: 'swipe_cards',
     step5: 'classic_scrabble',
+    stepOrder: [1, 2, 3, 4, 5],
   });
   const tmdbFetchedCycleKeyRef = useRef<string | null>(null);
   const userProfileRef = useRef(userProfile);
@@ -717,8 +720,15 @@ export default function AmemPage() {
               <Card className="rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_40px_rgba(37,99,235,0.1)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
                 <div className="relative h-28 sm:h-32 w-full bg-slate-950 overflow-hidden">
                   <img
-                    src="/images/5amem/capsule-hero.jpg"
-                    alt="Capsule 5amem"
+                    src={
+                      heroImgFailed[currentCapsule.id]
+                        ? '/images/5amem/capsule-hero.jpg'
+                        : currentCapsule.heroImageUrl || '/images/5amem/capsule-hero.jpg'
+                    }
+                    onError={() =>
+                      setHeroImgFailed((prev) => ({ ...prev, [currentCapsule.id]: true }))
+                    }
+                    alt={currentCapsule.theme}
                     className="w-full h-full object-cover object-center opacity-90"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-transparent dark:from-slate-900 dark:via-slate-900/35" />
@@ -755,78 +765,108 @@ export default function AmemPage() {
                     </p>
                   </div>
 
-                  {/* Parcours visuel compact des 5 mini-jeux */}
+                  {/* Parcours visuel compact dans l'ordre surprise de la session */}
                   <div className="grid grid-cols-5 gap-1.5 pt-1">
-                    {[
-                      {
-                        icon: MessageCircle,
-                        label:
-                          sessionVariants.step1 === 'decode_situation'
-                            ? isEn
-                              ? 'Meaning'
-                              : 'Sens'
-                            : isEn
-                              ? 'Dialogue'
-                              : 'Chat',
-                        color: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
-                      },
-                      {
-                        icon: Gem,
-                        label:
-                          sessionVariants.step2 === 'guess_word_from_clue'
-                            ? isEn
-                              ? 'Word Hunt'
-                              : 'Mot caché'
-                            : isEn
-                              ? '3D Card'
-                              : 'Carte 3D',
-                        color: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
-                      },
-                      {
-                        icon: Brain,
-                        label:
-                          sessionVariants.step3 === 'reverse_eliminate'
-                            ? isEn
-                              ? 'Eliminate'
-                              : 'Élimin.'
-                            : 'Puzzle',
-                        color: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
-                      },
-                      {
-                        icon: Zap,
-                        label:
-                          sessionVariants.step4 === 'dossier_verdict'
-                            ? isEn
-                              ? 'Files'
-                              : 'Dossiers'
-                            : 'Swipe',
-                        color: 'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
-                      },
-                      {
-                        icon: Puzzle,
-                        label: (() => {
-                          const eff = resolveStep5VariantForLanguage(sessionVariants.step5, selectedLang);
-                          return eff === 'letter_blocks'
-                            ? isEn
-                              ? 'Blocks'
-                              : 'Scrabble'
-                            : eff === 'prefilled_slots'
+                    {normalizeStepOrder(sessionVariants.stepOrder).map((stepId) => {
+                      const eff5 = resolveStep5VariantForLanguage(
+                        sessionVariants.step5,
+                        selectedLang
+                      );
+                      const cardByStepId: Record<
+                        number,
+                        { icon: typeof MessageCircle; label: string; color: string }
+                      > = {
+                        1: {
+                          icon: MessageCircle,
+                          label:
+                            sessionVariants.step1 === 'word_order'
                               ? isEn
-                                ? 'Guided'
-                                : 'Guidé'
-                              : 'Scrabble';
-                        })(),
-                        color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-                      },
-                    ].map((step) => {
+                                ? 'Order'
+                                : 'Ordre'
+                              : sessionVariants.step1 === 'decode_situation'
+                                ? isEn
+                                  ? 'Meaning'
+                                  : 'Sens'
+                                : isEn
+                                  ? 'Dialogue'
+                                  : 'Chat',
+                          color:
+                            'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
+                        },
+                        2: {
+                          icon: Gem,
+                          label:
+                            sessionVariants.step2 === 'missing_letters'
+                              ? isEn
+                                ? 'Letters'
+                                : 'Lettres'
+                              : sessionVariants.step2 === 'guess_word_from_clue'
+                                ? isEn
+                                  ? 'Word Hunt'
+                                  : 'Mot caché'
+                                : isEn
+                                  ? '3D Card'
+                                  : 'Carte 3D',
+                          color:
+                            'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
+                        },
+                        3: {
+                          icon: Brain,
+                          label:
+                            sessionVariants.step3 === 'fifty_fifty_hint'
+                              ? '50/50'
+                              : sessionVariants.step3 === 'reverse_eliminate'
+                                ? isEn
+                                  ? 'Eliminate'
+                                  : 'Élimin.'
+                                : 'Puzzle',
+                          color:
+                            'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
+                        },
+                        4: {
+                          icon: Zap,
+                          label:
+                            sessionVariants.step4 === 'rapid_mcq'
+                              ? isEn
+                                ? 'Duel'
+                                : 'Mythes'
+                              : sessionVariants.step4 === 'dossier_verdict'
+                                ? isEn
+                                  ? 'Files'
+                                  : 'Dossiers'
+                                : 'Swipe',
+                          color:
+                            'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
+                        },
+                        5: {
+                          icon: Puzzle,
+                          label:
+                            eff5 === 'letter_blocks'
+                              ? isEn
+                                ? 'Blocks'
+                                : 'Scrabble'
+                              : eff5 === 'vowels_locked'
+                                ? isEn
+                                  ? 'Conson.'
+                                  : 'Conson.'
+                                : eff5 === 'prefilled_slots'
+                                  ? isEn
+                                    ? 'Guided'
+                                    : 'Guidé'
+                                  : 'Scrabble',
+                          color:
+                            'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                        },
+                      };
+                      const step = cardByStepId[stepId] || cardByStepId[5];
                       const Icon = step.icon;
                       return (
                         <div
-                          key={step.label}
+                          key={`${stepId}_${step.label}`}
                           className={`rounded-2xl border backdrop-blur-md p-2 flex flex-col items-center justify-center gap-1 ${step.color}`}
                         >
                           <Icon className="h-4 w-4" />
-                          <span className="text-[10px] font-bold text-slate-800 dark:text-slate-100 leading-none">
+                          <span className="text-[10px] font-bold text-slate-800 dark:text-slate-100 leading-none truncate max-w-full">
                             {step.label}
                           </span>
                         </div>

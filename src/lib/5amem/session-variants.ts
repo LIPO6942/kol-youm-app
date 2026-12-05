@@ -8,13 +8,62 @@ import type {
   Step5Variant,
 } from '@/lib/5amem/capsule-types';
 
-const LAST_VARIANTS_KEY = 'kolyoum_5amem_last_session_variants_v1';
+const LAST_VARIANTS_KEY = 'kolyoum_5amem_last_session_variants_v2';
 
-const STEP1_OPTIONS: Step1Variant[] = ['fill_blank', 'decode_situation'];
-const STEP2_OPTIONS: Step2Variant[] = ['guess_nuance', 'guess_word_from_clue'];
-const STEP3_OPTIONS: Step3Variant[] = ['classic', 'reverse_eliminate'];
-const STEP4_OPTIONS: Step4Variant[] = ['swipe_cards', 'dossier_verdict'];
-const STEP5_OPTIONS: Step5Variant[] = ['classic_scrabble', 'prefilled_slots', 'letter_blocks'];
+const STEP1_OPTIONS: Step1Variant[] = ['fill_blank', 'decode_situation', 'word_order'];
+const STEP2_OPTIONS: Step2Variant[] = ['guess_nuance', 'guess_word_from_clue', 'missing_letters'];
+const STEP3_OPTIONS: Step3Variant[] = ['classic', 'reverse_eliminate', 'fifty_fifty_hint'];
+const STEP4_OPTIONS: Step4Variant[] = ['swipe_cards', 'dossier_verdict', 'rapid_mcq'];
+const STEP5_OPTIONS: Step5Variant[] = [
+  'classic_scrabble',
+  'prefilled_slots',
+  'vowels_locked',
+  'letter_blocks',
+];
+
+export const HERO_LOCAL_POOL = [
+  '/images/5amem/capsule-hero.jpg',
+  '/images/5amem/anecdote-fallback.jpg',
+  '/images/5amem/trivia.png',
+  '/images/5amem/talla3.png',
+  '/images/5amem/daily_quiz.png',
+];
+
+export const STEP_BANNER_POOL = [
+  '/images/5amem/step1-expression.jpg',
+  '/images/5amem/step2-rareword.jpg',
+  '/images/5amem/step3-braingym.jpg',
+  '/images/5amem/step4-swipe.jpg',
+  '/images/5amem/anecdote-fallback.jpg',
+  '/images/5amem/trivia.png',
+  '/images/5amem/daily_quiz.png',
+];
+
+export function pickRotatedLocalImage(seed: string, pool: string[] = HERO_LOCAL_POOL): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash << 5) - hash + seed.charCodeAt(i);
+    hash |= 0;
+  }
+  return pool[Math.abs(hash) % pool.length];
+}
+
+function shuffleStepOrder(randomFn: () => number): number[] {
+  const base = [1, 2, 3, 4];
+  for (let i = base.length - 1; i > 0; i--) {
+    const j = Math.floor(randomFn() * (i + 1));
+    [base[i], base[j]] = [base[j], base[i]];
+  }
+  return [...base, 5];
+}
+
+export function normalizeStepOrder(stepOrder?: number[]): number[] {
+  if (!Array.isArray(stepOrder) || stepOrder.length !== 5) {
+    return [1, 2, 3, 4, 5];
+  }
+  const hasAll = [1, 2, 3, 4, 5].every((n) => stepOrder.includes(n));
+  return hasAll ? stepOrder : [1, 2, 3, 4, 5];
+}
 
 function pickOne<T>(items: T[], randomFn: () => number): T {
   return items[Math.floor(randomFn() * items.length) % items.length];
@@ -27,12 +76,14 @@ function areVariantsIdentical(a?: CapsuleSessionVariants | null, b?: CapsuleSess
     a.step2 === b.step2 &&
     a.step3 === b.step3 &&
     a.step4 === b.step4 &&
-    a.step5 === b.step5
+    a.step5 === b.step5 &&
+    JSON.stringify(normalizeStepOrder(a.stepOrder)) ===
+      JSON.stringify(normalizeStepOrder(b.stepOrder))
   );
 }
 
 /**
- * Tire une combinaison fraîche de mécaniques de jeu pour la session en cours,
+ * Tire une combinaison fraîche de mécaniques de jeu et un ordre surprise pour la session en cours,
  * en garantissant qu'elle diffère de la dernière connexion.
  */
 export function pickFreshSessionVariants(
@@ -45,20 +96,18 @@ export function pickFreshSessionVariants(
     step3: pickOne(STEP3_OPTIONS, randomFn),
     step4: pickOne(STEP4_OPTIONS, randomFn),
     step5: pickOne(STEP5_OPTIONS, randomFn),
+    stepOrder: shuffleStepOrder(randomFn),
   };
 
   if (previous && areVariantsIdentical(candidate, previous)) {
-    // Basculer au moins 2 étapes pour garantir un ressenti différent
     candidate = {
       ...candidate,
-      step1: previous.step1 === 'fill_blank' ? 'decode_situation' : 'fill_blank',
-      step4: previous.step4 === 'swipe_cards' ? 'dossier_verdict' : 'swipe_cards',
-      step5:
-        previous.step5 === 'classic_scrabble'
-          ? 'prefilled_slots'
-          : previous.step5 === 'prefilled_slots'
-            ? 'letter_blocks'
-            : 'classic_scrabble',
+      step1: STEP1_OPTIONS[(STEP1_OPTIONS.indexOf(previous.step1) + 1) % STEP1_OPTIONS.length],
+      step2: STEP2_OPTIONS[(STEP2_OPTIONS.indexOf(previous.step2) + 1) % STEP2_OPTIONS.length],
+      step3: STEP3_OPTIONS[(STEP3_OPTIONS.indexOf(previous.step3) + 1) % STEP3_OPTIONS.length],
+      step4: STEP4_OPTIONS[(STEP4_OPTIONS.indexOf(previous.step4) + 1) % STEP4_OPTIONS.length],
+      step5: STEP5_OPTIONS[(STEP5_OPTIONS.indexOf(previous.step5) + 1) % STEP5_OPTIONS.length],
+      stepOrder: shuffleStepOrder(() => (randomFn() + 0.37) % 1),
     };
   }
 
@@ -73,6 +122,7 @@ export function loadAndRotateSessionVariants(): CapsuleSessionVariants {
       step3: 'classic',
       step4: 'swipe_cards',
       step5: 'classic_scrabble',
+      stepOrder: [1, 2, 3, 4, 5],
     };
   }
 
@@ -98,7 +148,7 @@ export function resolveStep5VariantForLanguage(
   lang: ExpressionLanguage = 'fr'
 ): Step5Variant {
   if (lang === 'fr' && variant === 'letter_blocks') {
-    return 'classic_scrabble';
+    return 'vowels_locked';
   }
   return variant;
 }
@@ -109,46 +159,75 @@ export function describeSessionVariants(
 ): string {
   const isEn = lang === 'en';
   const effectiveStep5 = resolveStep5VariantForLanguage(variants.step5, lang);
-  const tags: string[] = [];
-  tags.push(
-    variants.step1 === 'decode_situation'
-      ? isEn
-        ? 'Meaning decode'
-        : 'Sens caché'
-      : isEn
-        ? 'Fill reply'
-        : 'Réplique à trous'
-  );
-  tags.push(
-    variants.step2 === 'guess_word_from_clue'
-      ? isEn
-        ? 'Word hunt'
-        : 'Deviner le mot'
-      : isEn
-        ? 'Word nuance'
-        : 'Nuance'
-  );
-  tags.push(
-    variants.step4 === 'dossier_verdict'
-      ? isEn
-        ? 'Fact files'
-        : 'Dossiers Réflexe'
-      : isEn
-        ? 'Swipe Reflex'
-        : 'Swipe Réflexe'
-  );
-  tags.push(
-    effectiveStep5 === 'letter_blocks'
+  const labelForStep = (stepId: number): string => {
+    if (stepId === 1) {
+      return variants.step1 === 'word_order'
+        ? isEn
+          ? 'Word build'
+          : 'Puzzle expression'
+        : variants.step1 === 'decode_situation'
+          ? isEn
+            ? 'Meaning decode'
+            : 'Sens caché'
+          : isEn
+            ? 'Fill reply'
+            : 'Réplique à trous';
+    }
+    if (stepId === 2) {
+      return variants.step2 === 'missing_letters'
+        ? isEn
+          ? 'Secret letters'
+          : 'Mot à compléter'
+        : variants.step2 === 'guess_word_from_clue'
+          ? isEn
+            ? 'Word hunt'
+            : 'Deviner le mot'
+          : isEn
+            ? 'Word nuance'
+            : 'Nuance';
+    }
+    if (stepId === 3) {
+      return variants.step3 === 'fifty_fifty_hint'
+        ? isEn
+          ? '50/50 Clue'
+          : 'Énigme 50/50'
+        : variants.step3 === 'reverse_eliminate'
+          ? isEn
+            ? 'Eliminate'
+            : 'Élimination'
+          : isEn
+            ? 'Logic puzzle'
+            : 'Logique';
+    }
+    if (stepId === 4) {
+      return variants.step4 === 'rapid_mcq'
+        ? isEn
+          ? 'Flash Myths'
+          : 'Mythes Express'
+        : variants.step4 === 'dossier_verdict'
+          ? isEn
+            ? 'Fact files'
+            : 'Dossiers Réflexe'
+          : isEn
+            ? 'Swipe Reflex'
+            : 'Swipe Réflexe';
+    }
+    return effectiveStep5 === 'letter_blocks'
       ? isEn
         ? 'Syllable blocks'
         : 'Scrabble'
-      : effectiveStep5 === 'prefilled_slots'
+      : effectiveStep5 === 'vowels_locked'
         ? isEn
-          ? 'Guided slots'
-          : 'Cases pré-remplies'
-        : 'Scrabble'
-  );
-  return tags.join(' • ');
+          ? 'Consonants'
+          : 'Consonnes Mystères'
+        : effectiveStep5 === 'prefilled_slots'
+          ? isEn
+            ? 'Guided slots'
+            : 'Cases pré-remplies'
+          : 'Scrabble';
+  };
+  const order = normalizeStepOrder(variants.stepOrder);
+  return order.map(labelForStep).join(' • ');
 }
 
 /**
@@ -160,6 +239,21 @@ export function selectPrefilledIndices(cleanTarget: string): number[] {
   if (len <= 4) return [0];
   if (len <= 6) return [0, Math.floor(len / 2)];
   return [0, Math.floor(len / 2)];
+}
+
+/**
+ * Pour la variante Step 5 "vowels_locked" (strictement 1 lettre par tuile),
+ * verrouille jusqu'à 2–3 voyelles pour varier la mécanique tout en laissant des consonnes à placer.
+ */
+export function selectVowelLockedIndices(cleanTarget: string): number[] {
+  const vowels = new Set(['A', 'E', 'I', 'O', 'U', 'Y']);
+  const vowelIndices: number[] = [];
+  for (let i = 0; i < cleanTarget.length; i++) {
+    if (vowels.has(cleanTarget[i])) vowelIndices.push(i);
+  }
+  const maxLocked = Math.max(1, cleanTarget.length - 3);
+  if (vowelIndices.length === 0) return [0];
+  return vowelIndices.slice(0, Math.min(3, maxLocked));
 }
 
 export interface LetterBlockTile {

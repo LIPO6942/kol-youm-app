@@ -30,6 +30,7 @@ import WordRevealText from './word-reveal-text';
 interface StepBrainGymPuzzleProps {
   brainGym: DailyBrainGym;
   variant?: Step3Variant;
+  bannerImageUrl?: string;
   language?: ExpressionLanguage;
   onSolved: (firstTry: boolean) => void;
 }
@@ -61,15 +62,30 @@ function renderOptionIcon(token: string | undefined, idx: number) {
 export default function StepBrainGymPuzzle({
   brainGym,
   variant = 'classic',
+  bannerImageUrl = '/images/5amem/step3-braingym.jpg',
   language = 'fr',
   onSolved,
 }: StepBrainGymPuzzleProps) {
   const isEn = language === 'en';
   const isOrderMode = brainGym.mechanic === 'order' && Array.isArray(brainGym.correctOrder);
   const isEliminationMode = !isOrderMode && variant === 'reverse_eliminate' && brainGym.options.length >= 2;
+  const isFiftyFiftyMode = !isOrderMode && variant === 'fifty_fifty_hint' && brainGym.options.length >= 3;
   const [selectedGridOption, setSelectedGridOption] = useState<number | null>(null);
   const [eliminatedIndices, setEliminatedIndices] = useState<number[]>([]);
   const [elimMistakes, setElimMistakes] = useState(false);
+  const [usedFiftyFifty, setUsedFiftyFifty] = useState(false);
+  const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step3-braingym.jpg');
+
+  const handleActivateFiftyFifty = () => {
+    if (usedFiftyFifty || selectedGridOption !== null) return;
+    soundFX.playTileClick();
+    const wrong = brainGym.options
+      .map((_, i) => i)
+      .filter((i) => i !== brainGym.correctIndex)
+      .slice(0, Math.min(2, brainGym.options.length - 2));
+    setEliminatedIndices(wrong);
+    setUsedFiftyFifty(true);
+  };
 
   const [orderSlots, setOrderSlots] = useState<(number | null)[]>(() =>
     new Array(brainGym.options.length).fill(null)
@@ -169,26 +185,44 @@ export default function StepBrainGymPuzzle({
               ? isEn
                 ? 'Eliminate Traps'
                 : 'Mode Élimination'
-              : isEn
-                ? 'Visual Grid'
-                : 'Grille visuelle'}
+              : isFiftyFiftyMode
+                ? isEn
+                  ? '50/50 Focus'
+                  : 'Énigme 50/50'
+                : isEn
+                  ? 'Visual Grid'
+                  : 'Grille visuelle'}
         </span>
       </div>
 
       <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(79,70,229,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
         <div className="relative h-20 sm:h-24 w-full overflow-hidden">
           <img
-            src="/images/5amem/step3-braingym.jpg"
+            src={bannerSrc}
             alt={isEn ? 'Logic puzzle' : 'Puzzle logique'}
+            onError={() => setBannerSrc('/images/5amem/step3-braingym.jpg')}
             className="w-full h-full object-cover object-center opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
         </div>
 
         <div className="p-4 sm:p-5 pt-2 space-y-3.5">
-          <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
-            <WordRevealText text={brainGym.prompt} wordDelayMs={32} />
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed flex-1">
+              <WordRevealText text={brainGym.prompt} wordDelayMs={32} />
+            </p>
+            {isFiftyFiftyMode && !isSolved && !usedFiftyFifty && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleActivateFiftyFifty}
+                className="shrink-0 h-7 px-2.5 text-[10px] font-bold rounded-full border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+              >
+                50/50
+              </Button>
+            )}
+          </div>
 
           {isEliminationMode && !isSolved && (
             <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
@@ -281,7 +315,12 @@ export default function StepBrainGymPuzzle({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div
+              className={cn(
+                'grid gap-2.5',
+                isFiftyFiftyMode ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'
+              )}
+            >
               {brainGym.options.map((opt, idx) => {
                 const isSelected = selectedGridOption === idx;
                 const isCorrect = idx === brainGym.correctIndex;

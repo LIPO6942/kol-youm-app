@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 interface StepSwipeQuizProps {
   flashQuiz: DailyFlashQuiz;
   variant?: Step4Variant;
+  bannerImageUrl?: string;
   language?: ExpressionLanguage;
   onAllSwiped: (scoreCount: number, totalCount: number) => void;
 }
@@ -25,11 +26,14 @@ interface StepSwipeQuizProps {
 export default function StepSwipeQuiz({
   flashQuiz,
   variant = 'swipe_cards',
+  bannerImageUrl = '/images/5amem/step4-swipe.jpg',
   language = 'fr',
   onAllSwiped,
 }: StepSwipeQuizProps) {
   const isEn = language === 'en';
   const isDossierMode = variant === 'dossier_verdict';
+  const isRapidMcqMode = variant === 'rapid_mcq';
+  const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step4-swipe.jpg');
 
   // État dédié au mode Dossiers Réflexe (jugement dans n'importe quel ordre avec lecture libre)
   const [dossierVerdicts, setDossierVerdicts] = useState<
@@ -143,9 +147,13 @@ export default function StepSwipeQuiz({
               ? isEn
                 ? 'Reflex • Open All 3 Case Files'
                 : 'Réflexe • Ouvrez les 3 dossiers'
-              : isEn
-                ? 'Reflex • Swipe True or Trap'
-                : 'Réflexe • Glissez Vrai ou Piège'}
+              : isRapidMcqMode
+                ? isEn
+                  ? 'Flash Duel • Myth or Reality'
+                  : 'Quiz Éclair • Mythe ou Réalité'
+                : isEn
+                  ? 'Reflex • Swipe True or Trap'
+                  : 'Réflexe • Glissez Vrai ou Piège'}
           </span>
         </Badge>
 
@@ -171,7 +179,87 @@ export default function StepSwipeQuiz({
         </div>
       </div>
 
-      {isDossierMode && !dossierCompleted ? (
+      {isRapidMcqMode && !isFinished && activeCard ? (
+        <Card className="rounded-3xl border border-white/80 dark:border-white/15 bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl shadow-[0_8px_32px_rgba(109,40,217,0.1)] overflow-hidden">
+          <div className="relative h-16 w-full overflow-hidden">
+            <img
+              src={bannerSrc}
+              alt={isEn ? 'Flash myths duel' : 'Duel Mythes'}
+              onError={() => setBannerSrc('/images/5amem/step4-swipe.jpg')}
+              className="w-full h-full object-cover object-center opacity-85"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/30" />
+            <span className="absolute bottom-1.5 left-4 text-[10px] font-black uppercase tracking-wider text-violet-700 dark:text-violet-300">
+              {isEn ? `Duel ${currentIndex + 1} / ${cards.length}` : `Duel ${currentIndex + 1} / ${cards.length}`}
+            </span>
+          </div>
+          <div className="p-4 sm:p-5 space-y-3.5">
+            <p className="text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">
+              {activeCard.statement}
+            </p>
+            {!lastFeedback ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleVote(false)}
+                  className="h-11 rounded-2xl border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-xs gap-1.5"
+                >
+                  <X className="h-4 w-4" />
+                  <span>{isEn ? 'Myth (False)' : 'Mythe (Faux)'}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleVote(true)}
+                  className="h-11 rounded-2xl border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-xs gap-1.5"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>{isEn ? 'Reality (True)' : 'Réalité (Vrai)'}</span>
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3 pt-1">
+                <div
+                  className={cn(
+                    'p-3 rounded-2xl border text-xs leading-relaxed',
+                    lastFeedback.isCorrect
+                      ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-900 dark:text-emerald-100'
+                      : 'bg-rose-500/10 border-rose-500/35 text-rose-900 dark:text-rose-100'
+                  )}
+                >
+                  <p className="font-bold mb-1">
+                    {lastFeedback.isCorrect
+                      ? isEn
+                        ? 'Spot on!'
+                        : 'Exact !'
+                      : isEn
+                        ? `Actually ${lastFeedback.correctIsTrue ? 'TRUE' : 'FALSE'}!`
+                        : `En réalité : ${lastFeedback.correctIsTrue ? 'VRAI' : 'FAUX'} !`}
+                  </p>
+                  <p>{lastFeedback.text}</p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={handleAdvanceCard}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold text-xs gap-1.5"
+                >
+                  <span>
+                    {currentIndex + 1 < cards.length
+                      ? isEn
+                        ? 'Next Duel'
+                        : 'Duel suivant'
+                      : isEn
+                        ? 'Finish Round'
+                        : 'Terminer la manche'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </Card>
+      ) : isDossierMode && !dossierCompleted ? (
         <div className="space-y-2.5">
           {cards.map((card, idx) => {
             const judged = dossierVerdicts[idx];
@@ -301,8 +389,9 @@ export default function StepSwipeQuiz({
                 >
                   <div className="relative h-14 w-full overflow-hidden shrink-0">
                     <img
-                      src="/images/5amem/step4-swipe.jpg"
+                      src={bannerSrc}
                       alt={isEn ? 'Reflex swipe test' : 'Test réflexe'}
+                      onError={() => setBannerSrc('/images/5amem/step4-swipe.jpg')}
                       className="w-full h-full object-cover object-center opacity-85"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/25 to-transparent dark:from-slate-900/95 dark:via-slate-900/25" />

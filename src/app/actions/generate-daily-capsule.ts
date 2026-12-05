@@ -6,10 +6,16 @@ import type {
   DailyRareWord,
   ExpressionLanguage,
   CapsuleSpecialBadge,
+  CapsuleUniverse,
   SpecialCapsuleContext,
   ReserveBridgeContext,
 } from '@/lib/5amem/capsule-types';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
+import {
+  HERO_LOCAL_POOL,
+  STEP_BANNER_POOL,
+  pickRotatedLocalImage,
+} from '@/lib/5amem/session-variants';
 
 const MOVIE_DISH_FALLBACKS = [
   { dish: 'Ramen', movie: 'Tampopo' },
@@ -183,34 +189,117 @@ function buildSpecialCapsuleMeta(
   return { themeOverride, specialBadge, promptInstruction };
 }
 
-const CAPSULE_THEMES_FR = [
-  "L'Art de l'Inattendu et des Découvertes",
-  'La Pensée Latérale et les Solutions Hors-Cadre',
-  "L'Éloquence et le Pouvoir des Mots Justes",
-  'Le Courage Stratégique et les Choix Décisifs',
-  'La Psychologie Humaine et les Biais Subtils',
-  "Les Secrets de l'Histoire et les Ruses Célèbres",
-  'La Lucidité Face aux Illusions',
-  "L'Audace et la Prise de Risque Calculée",
-  "La Résilience et l'Art du Rebond",
-  'Les Paradoxes du Temps et de la Mémoire',
-  'La Maîtrise des Émotions et la Sagesse Pratique',
-  "L'Intuition Scientifique et les Coups de Génie",
-];
+interface UniverseConfig {
+  universe: CapsuleUniverse;
+  themesFr: string[];
+  themesEn: string[];
+  directiveFr: string;
+  directiveEn: string;
+}
 
-const CAPSULE_THEMES_EN = [
-  'The Art of Happy Accidents and Breakthroughs',
-  'Lateral Thinking and Unconventional Solutions',
-  'Eloquence and the Precision of Language',
-  'Strategic Courage and Decisive Pivots',
-  'Human Psychology and Subtle Cognitive Biases',
-  'Hidden History and Brilliant Ruses',
-  'Clear Sight Against Illusions',
-  'Calculated Boldness and Asymmetric Bets',
-  'Resilience and the Art of Comebacks',
-  'Paradoxes of Time and Memory',
-  'Emotional Mastery and Practical Wisdom',
-  'Scientific Intuition and Eureka Moments',
+const CAPSULE_UNIVERSE_POOL: UniverseConfig[] = [
+  {
+    universe: 'country_culture',
+    themesFr: [
+      'Escales Insolites : Pays & Traditions Cachées',
+      'Géographie Vivante : Secrets d’un Territoire',
+      'Carnets du Monde : Coutumes & Merveilles Locales',
+    ],
+    themesEn: [
+      'Hidden Places: A Surprising Country & Its Culture',
+      'Living Geography: Local Secrets Around the World',
+      'Traveler Notes: Everyday Wonders from Abroad',
+    ],
+    directiveFr:
+      'UNIVERS PAYS & CULTURES : Choisis un vrai pays fascinant (Japon, Islande, Pérou, Maroc, Corée, Portugal, Géorgie, etc.) et ancre toute la capsule (expression, mot rare, énigme géographique/culturelle, vrai/faux sur les idées reçues du pays, et anecdote vraie + mot Scrabble) dans ce pays précis.',
+    directiveEn:
+      'COUNTRY & CULTURE UNIVERSE: Pick one fascinating real country (Japan, Iceland, Peru, Morocco, Italy, Norway, etc.) and anchor all 5 steps in that country (simple everyday idiom, useful word, geography/culture puzzle, fun true/false facts about the country, and a true local story).',
+  },
+  {
+    universe: 'remarkable_figure',
+    themesFr: [
+      'Destins Hors Norme : Figures & Audace',
+      'Portraits Oubliés : Génies & Explorateurs',
+      'L’Empreinte d’un Personnage Inclassable',
+    ],
+    themesEn: [
+      'Extraordinary Lives: Bold Minds in History',
+      'Unsung Pioneers: Explorers & Inventors',
+      'Profiles of Curiosity: People Who Changed the Game',
+    ],
+    directiveFr:
+      'UNIVERS PERSONNAGES : Mets à l’honneur un vrai personnage historique, scientifique, artiste ou explorateur captivant (ex : Ada Lovelace, Ibn Battuta, Hedy Lamarr, Shackleton, Frida Kahlo, Nikola Tesla, etc.) et tisse toutes les étapes autour de son parcours réel, de ses traits de caractère et d’une anecdote vraie.',
+    directiveEn:
+      'REMARKABLE FIGURE UNIVERSE: Spotlight one real captivating historical person, inventor, explorer, or artist (e.g. Ada Lovelace, Ibn Battuta, Hedy Lamarr, Ernest Shackleton, Marie Curie) and connect every step simply to their real life and a vivid story.',
+  },
+  {
+    universe: 'true_fact',
+    themesFr: [
+      'Faits Incroyables mais Vrais',
+      'Coïncidences & Énigmes de l’Histoire',
+      'Les Mystères Résolus de Notre Monde',
+    ],
+    themesEn: [
+      'Strange But True: Amazing Real Facts',
+      'History’s Greatest Surprises & Coincidences',
+      'Real-World Mysteries Solved',
+    ],
+    directiveFr:
+      'UNIVERS FAITS RÉELS & ÉNIGMES : Pars d’un fait divers historique hallucinant, d’un mystère naturel ou d’une coïncidence vraie peu connue, vérifiable historiquement, et relie les 5 étapes à la compréhension de ce fait étonnant.',
+    directiveEn:
+      'TRUE FACTS & MYSTERIES UNIVERSE: Start from one astonishing verified true event, natural wonder, or surprising historical coincidence, and connect all 5 simple steps to unraveling that real story.',
+  },
+  {
+    universe: 'science_invention',
+    themesFr: [
+      "L'Intuition Scientifique et les Coups de Génie",
+      "L'Art de l'Inattendu et des Découvertes",
+      'Secrets d’Inventions Qui Ont Changé Nos Vies',
+    ],
+    themesEn: [
+      'Everyday Inventions & Happy Accidents',
+      'Simple Science & Eureka Moments',
+      'How Small Ideas Built the Modern World',
+    ],
+    directiveFr:
+      'UNIVERS SCIENCE & INVENTIONS : Explore une découverte scientifique surprenante, l’origine inattendue d’un objet du quotidien ou un phénomène naturel fascinant.',
+    directiveEn:
+      'SCIENCE & INVENTIONS UNIVERSE: Explore one surprising scientific breakthrough or how an everyday invention started by pure luck.',
+  },
+  {
+    universe: 'arts_culture',
+    themesFr: [
+      'Secrets de Chefs-d’Œuvre, Musique & Architecture',
+      'Saveurs, Arts & Histoires de Création',
+      'Les Coulisses d’un Monument Culturel',
+    ],
+    themesEn: [
+      'Behind Great Art, Music & Food Traditions',
+      'Iconic Landmarks & Creative Stories',
+      'Hidden Stories of Everyday Culture',
+    ],
+    directiveFr:
+      'UNIVERS ARTS & GASTRONOMIE : Plonge dans l’histoire cachée d’un monument célèbre, d’un tableau, d’un instrument de musique ou d’une tradition culinaire authentique.',
+    directiveEn:
+      'ARTS & CULTURE UNIVERSE: Dive into the real backstory of a famous building, song, painting, or food tradition in clear A2-B1 English.',
+  },
+  {
+    universe: 'psychology_strategy',
+    themesFr: [
+      'La Psychologie Humaine et les Biais Subtils',
+      'La Pensée Latérale et les Solutions Hors-Cadre',
+      "L'Éloquence et le Pouvoir des Mots Justes",
+    ],
+    themesEn: [
+      'Smart Thinking & Everyday Habits',
+      'Lateral Thinking and Simple Solutions',
+      'Everyday Communication & Social Skills',
+    ],
+    directiveFr:
+      'UNIVERS PSYCHOLOGIE & STRATÉGIE : Décrypte un biais cognitif malin, une ruse célèbre ou l’art de communiquer avec finesse.',
+    directiveEn:
+      'MINDSET & STRATEGY UNIVERSE: Explore a clever everyday mindset trick, smart negotiation habit, or fun human behavior fact.',
+  },
 ];
 
 const DEFAULT_BADGES = ['search', 'zap', 'compass', 'gem'];
@@ -601,15 +690,65 @@ export async function generateDailyCapsuleAction(
   const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
   const reserveBridgeInstruction = buildReserveBridgeInstruction(reserveBridge, language);
 
+  const pickUniverseConfig = (): UniverseConfig => {
+    if (specialContext?.kind === 'visited_country') {
+      return CAPSULE_UNIVERSE_POOL.find((u) => u.universe === 'country_culture')!;
+    }
+    if (specialContext?.kind === 'user_dish' || specialContext?.kind === 'movie_dish') {
+      return CAPSULE_UNIVERSE_POOL.find((u) => u.universe === 'arts_culture')!;
+    }
+    return CAPSULE_UNIVERSE_POOL[Math.floor(Math.random() * CAPSULE_UNIVERSE_POOL.length)];
+  };
+
+  const chosenUniverseCfg = pickUniverseConfig();
+  const chosenUniverse = chosenUniverseCfg.universe;
+
   const enrichWithWiki = async (capsule: DailyCapsule): Promise<DailyCapsule> => {
     const wikiTerm = capsule.climax.wikiSearchTerm || capsule.climax.storyTitle;
-    const wikiMeta = await fetchWikipediaMeta(wikiTerm, language);
+    const heroTerm = capsule.heroSearchTerm || wikiTerm;
+    const [wikiMeta, heroMeta] = await Promise.all([
+      fetchWikipediaMeta(wikiTerm, language),
+      heroTerm && heroTerm !== wikiTerm ? fetchWikipediaMeta(heroTerm, language) : Promise.resolve(null),
+    ]);
+
+    const salt = `${dateStr}-${language}-${chosenUniverse}-${Math.floor(Math.random() * 1000)}`;
+    const rotatedHeroFallback = pickRotatedLocalImage(salt, HERO_LOCAL_POOL);
+    const resolvedHeroImg =
+      heroMeta?.imageUrl ||
+      wikiMeta?.imageUrl ||
+      capsule.heroImageUrl ||
+      rotatedHeroFallback;
+    const resolvedClimaxImg =
+      wikiMeta?.imageUrl ||
+      capsule.climax.imageUrl ||
+      pickRotatedLocalImage(`${salt}-climax`, HERO_LOCAL_POOL);
+
+    const step1Img =
+      capsule.stepImages?.step1 || pickRotatedLocalImage(`${salt}-s1`, STEP_BANNER_POOL);
+    const step2Img =
+      capsule.stepImages?.step2 || pickRotatedLocalImage(`${salt}-s2`, STEP_BANNER_POOL);
+    const step3Img =
+      capsule.stepImages?.step3 || pickRotatedLocalImage(`${salt}-s3`, STEP_BANNER_POOL);
+    const step4Img =
+      capsule.stepImages?.step4 ||
+      (wikiMeta?.imageUrl && wikiMeta.imageUrl !== resolvedHeroImg
+        ? wikiMeta.imageUrl
+        : pickRotatedLocalImage(`${salt}-s4`, STEP_BANNER_POOL));
+
     return {
       ...capsule,
       language,
+      universe: capsule.universe || chosenUniverse,
+      heroImageUrl: resolvedHeroImg,
+      stepImages: {
+        step1: step1Img,
+        step2: step2Img,
+        step3: step3Img,
+        step4: step4Img,
+      },
       climax: {
         ...capsule.climax,
-        imageUrl: wikiMeta?.imageUrl || capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg',
+        imageUrl: resolvedClimaxImg,
         imageCaption: capsule.climax.imageCaption || wikiMeta?.caption,
         storyUrl:
           wikiMeta?.articleUrl ||
@@ -641,17 +780,22 @@ export async function generateDailyCapsuleAction(
     };
   }
 
-  const themePool = language === 'en' ? CAPSULE_THEMES_EN : CAPSULE_THEMES_FR;
+  const themePool =
+    language === 'en' ? chosenUniverseCfg.themesEn : chosenUniverseCfg.themesFr;
   const chosenTheme =
     initialSpecialMeta.themeOverride ||
     themePool[Math.floor(Math.random() * themePool.length)];
+  const universeDirective =
+    !initialSpecialMeta.themeOverride
+      ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
+      : '';
   const preferOrderMechanic = Math.random() < 0.45;
   const recentExclusions = excludeWords.slice(-50).join(', ');
 
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
+Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
 
 CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
 1. EASY A2-B1 EVERYDAY ENGLISH ONLY (NEVER C1/C2 OR LITERARY!): Write short, simple, everyday sentences (max 10-14 words each!) that any French-speaking learner at A2-B1 level understands immediately on first read. Use common everyday words and short clean grammar. Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
@@ -688,6 +832,7 @@ Return strict JSON matching this schema:
 {
   "theme": "${chosenTheme}",
   "tagline": "Punchy English tagline (max 10 words)",
+  "heroSearchTerm": "Exact visual English Wikipedia page title representing this country, figure, or topic for the hero image",
   "expression": {
     "expression": "Canonical English idiom",
     "dialogueTarget": "exact conjugated form fitting the blank",
@@ -764,7 +909,7 @@ Return strict JSON matching this schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
 
 RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
@@ -799,6 +944,7 @@ Format JSON obligatoire :
 {
   "theme": "${chosenTheme}",
   "tagline": "Accroche courte en français (max 10 mots)",
+  "heroSearchTerm": "Titre exact d'un article Wikipédia en français très visuel illustrant ce pays, personnage ou fait du jour",
   "expression": {
     "expression": "Forme dictionnaire en français",
     "dialogueTarget": "Forme exacte conjuguée qui complète beforeBlank + ... + afterBlank",
@@ -952,12 +1098,17 @@ Format JSON obligatoire :
       id: `capsule-${dateStr}-${language}`,
       date: baseDate,
       language,
+      universe: chosenUniverse,
       theme: parsed.theme || chosenTheme,
       tagline:
         parsed.tagline ||
         (language === 'en'
           ? '4 minutes to sharpen your mind.'
           : '4 minutes pour affûter votre esprit.'),
+      heroSearchTerm:
+        typeof parsed.heroSearchTerm === 'string' && parsed.heroSearchTerm.trim()
+          ? parsed.heroSearchTerm.trim()
+          : undefined,
       specialBadge: resolvedSpecialMeta.specialBadge,
       expression: {
         ...parsed.expression,

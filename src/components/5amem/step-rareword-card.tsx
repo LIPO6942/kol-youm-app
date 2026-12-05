@@ -14,13 +14,23 @@ import WordRevealText from './word-reveal-text';
 interface StepRareWordCardProps {
   rareWord: DailyRareWord;
   variant?: Step2Variant;
+  bannerImageUrl?: string;
   language?: ExpressionLanguage;
   onSolved: (firstTry: boolean) => void;
+}
+
+function normalizeLetterUpper(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '');
 }
 
 export default function StepRareWordCard({
   rareWord,
   variant = 'guess_nuance',
+  bannerImageUrl = '/images/5amem/step2-rareword.jpg',
   language = 'fr',
   onSolved,
 }: StepRareWordCardProps) {
@@ -30,6 +40,9 @@ export default function StepRareWordCard({
   const [showEtymology, setShowEtymology] = useState(false);
   const [showFrenchAid, setShowFrenchAid] = useState(false);
   const [hasReported, setHasReported] = useState(false);
+  const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step2-rareword.jpg');
+  const [guessedLetters, setGuessedLetters] = useState<string[]>([]);
+  const [letterMistakes, setLetterMistakes] = useState(0);
 
   const isEn = language === 'en';
   const initialLetter = rareWord.word.trim().charAt(0).toUpperCase();
@@ -62,8 +75,75 @@ export default function StepRareWordCard({
     return rareWord.usageExample.replace(new RegExp(clean, 'gi'), '_____');
   }, [rareWord.word, rareWord.usageExample]);
 
+  const cleanNormalizedWord = useMemo(
+    () => normalizeLetterUpper(rareWord.word || ''),
+    [rareWord.word]
+  );
+
+  const revealedAnchorIndices = useMemo(() => {
+    const anchors = new Set<number>([0]);
+    if (cleanNormalizedWord.length >= 5) {
+      anchors.add(cleanNormalizedWord.length - 1);
+    }
+    if (cleanNormalizedWord.length >= 8) {
+      anchors.add(Math.floor(cleanNormalizedWord.length / 2));
+    }
+    return anchors;
+  }, [cleanNormalizedWord]);
+
+  const missingLetterPool = useMemo(() => {
+    const needed = new Set<string>();
+    for (let i = 0; i < cleanNormalizedWord.length; i++) {
+      if (!revealedAnchorIndices.has(i)) {
+        needed.add(cleanNormalizedWord[i]);
+      }
+    }
+    const decoys = ['R', 'N', 'T', 'S', 'L', 'M', 'A', 'E', 'O'];
+    const pool = Array.from(needed);
+    for (const d of decoys) {
+      if (pool.length >= Math.min(10, needed.size + 3)) break;
+      if (!pool.includes(d)) pool.push(d);
+    }
+    return pool.sort();
+  }, [cleanNormalizedWord, revealedAnchorIndices]);
+
   const activeMode: Step2Variant =
-    variant === 'guess_word_from_clue' ? 'guess_word_from_clue' : 'guess_nuance';
+    variant === 'missing_letters' && cleanNormalizedWord.length >= 4
+      ? 'missing_letters'
+      : variant === 'guess_word_from_clue'
+        ? 'guess_word_from_clue'
+        : 'guess_nuance';
+
+  const handlePickMysteryLetter = (letter: string) => {
+    if (guessedLetters.includes(letter)) return;
+    const nextGuessed = [...guessedLetters, letter];
+    setGuessedLetters(nextGuessed);
+
+    const isInWord = cleanNormalizedWord.split('').some(
+      (ch, idx) => !revealedAnchorIndices.has(idx) && ch === letter
+    );
+    if (isInWord) {
+      soundFX.playTileClick();
+    } else {
+      soundFX.playError();
+      setLetterMistakes((m) => m + 1);
+    }
+
+    const allFound = cleanNormalizedWord.split('').every(
+      (ch, idx) => revealedAnchorIndices.has(idx) || nextGuessed.includes(ch)
+    );
+    if (allFound) {
+      soundFX.playSuccess();
+      if (!hasReported) {
+        setHasReported(true);
+        onSolved(letterMistakes === 0 && isInWord);
+      }
+      setTimeout(() => {
+        soundFX.playTileClick();
+        setIsFlipped(true);
+      }, 650);
+    }
+  };
 
   const handleWordGuessSelect = (wordChoice: string) => {
     if (selectedWordGuess !== null) return;
@@ -151,8 +231,9 @@ export default function StepRareWordCard({
             <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(37,99,235,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] relative overflow-hidden">
               <div className="relative h-20 sm:h-24 w-full overflow-hidden">
                 <img
-                  src="/images/5amem/step2-rareword.jpg"
+                  src={bannerSrc}
                   alt={isEn ? 'Word of the day' : 'Mot rare du jour'}
+                  onError={() => setBannerSrc('/images/5amem/step2-rareword.jpg')}
                   className="w-full h-full object-cover object-center opacity-90"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
@@ -189,7 +270,32 @@ export default function StepRareWordCard({
                     </p>
                   )}
 
-                  {activeMode === 'guess_word_from_clue' ? (
+                  {activeMode === 'missing_letters' ? (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap justify-center gap-1 py-1">
+                        {cleanNormalizedWord.split('').map((ch, idx) => {
+                          const isShown =
+                            revealedAnchorIndices.has(idx) || guessedLetters.includes(ch);
+                          return (
+                            <span
+                              key={idx}
+                              className={cn(
+                                'w-7 h-9 rounded-lg border font-headline font-black text-sm flex items-center justify-center transition-all',
+                                isShown
+                                  ? 'bg-blue-600/15 border-blue-500/45 text-blue-800 dark:text-blue-200'
+                                  : 'bg-white/60 dark:bg-white/[0.04] border-dashed border-slate-400/60 text-transparent'
+                              )}
+                            >
+                              {isShown ? ch : '_'}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
+                        {rareWord.definition}
+                      </p>
+                    </div>
+                  ) : activeMode === 'guess_word_from_clue' ? (
                     <div className="space-y-1.5">
                       <h2 className="text-2xl sm:text-3xl font-headline font-black tracking-widest text-blue-600/80 dark:text-blue-300/80">
                         [ ??? ]
@@ -208,7 +314,43 @@ export default function StepRareWordCard({
                   )}
                 </div>
 
-                {activeMode === 'guess_word_from_clue' ? (
+                {activeMode === 'missing_letters' ? (
+                  <div className="space-y-2 pt-2 border-t border-slate-900/10 dark:border-white/10">
+                    <p className="text-xs font-semibold text-center text-slate-800 dark:text-slate-100">
+                      {isEn
+                        ? 'Tap the missing letters to uncover today’s word:'
+                        : 'Touchez les lettres manquantes pour révéler le mot du jour :'}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {missingLetterPool.map((letter) => {
+                        const alreadyPicked = guessedLetters.includes(letter);
+                        const isHit =
+                          alreadyPicked &&
+                          cleanNormalizedWord
+                            .split('')
+                            .some((ch, idx) => !revealedAnchorIndices.has(idx) && ch === letter);
+                        return (
+                          <button
+                            key={letter}
+                            type="button"
+                            disabled={alreadyPicked}
+                            onClick={() => handlePickMysteryLetter(letter)}
+                            className={cn(
+                              'w-9 h-9 rounded-xl font-headline font-black text-xs border transition-all cursor-pointer',
+                              !alreadyPicked
+                                ? 'bg-white/85 dark:bg-slate-800 border-slate-200 dark:border-white/15 hover:border-blue-500 text-slate-900 dark:text-white shadow-xs'
+                                : isHit
+                                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-rose-500/10 border-rose-500/30 text-rose-500/60 line-through opacity-55'
+                            )}
+                          >
+                            {letter}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : activeMode === 'guess_word_from_clue' ? (
                   <div className="space-y-2 pt-2 border-t border-slate-900/10 dark:border-white/10">
                     <p className="text-xs font-semibold text-center text-slate-800 dark:text-slate-100">
                       {isEn

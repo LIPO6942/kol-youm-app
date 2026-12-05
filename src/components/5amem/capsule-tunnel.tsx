@@ -38,7 +38,10 @@ import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
 import WordRevealText from './word-reveal-text';
 import { soundFX } from '@/lib/5amem/sound-fx';
-import { resolveStep5VariantForLanguage } from '@/lib/5amem/session-variants';
+import {
+  resolveStep5VariantForLanguage,
+  normalizeStepOrder,
+} from '@/lib/5amem/session-variants';
 import { saveCompletedCapsule } from '@/lib/5amem/capsule-storage';
 import { saveCompletedCapsuleToFirestore } from '@/lib/firebase/firestore';
 import { useAuth } from '@/hooks/use-auth';
@@ -76,8 +79,15 @@ export default function CapsuleTunnel({
     step3: 'classic',
     step4: 'swipe_cards',
     step5: 'classic_scrabble',
+    stepOrder: [1, 2, 3, 4, 5],
   };
 
+  const orderedStepIds = normalizeStepOrder(variants.stepOrder);
+  const orderedMeta = orderedStepIds.map(
+    (id) => STEPS_META.find((s) => s.id === id) || STEPS_META[0]
+  );
+
+  // currentStep = index 1..5 dans orderedStepIds (1 = 1re étape de la session)
   const [currentStep, setCurrentStep] = useState(1);
   const [maxStepReached, setMaxStepReached] = useState(1);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -200,12 +210,15 @@ export default function CapsuleTunnel({
     onComplete(record);
   };
 
-  const currentMeta = STEPS_META[currentStep - 1];
+  const activeGameId = orderedStepIds[currentStep - 1] ?? 5;
+  const nextGameId = orderedStepIds[currentStep];
+  const nextGameMeta = STEPS_META.find((s) => s.id === nextGameId);
+  const currentMeta = orderedMeta[currentStep - 1] || STEPS_META[0];
   const canContinue =
-    (currentStep === 1 && step1Done) ||
-    (currentStep === 2 && step2Done) ||
-    (currentStep === 3 && step3Done) ||
-    (currentStep === 4 && step4Done);
+    (activeGameId === 1 && step1Done) ||
+    (activeGameId === 2 && step2Done) ||
+    (activeGameId === 3 && step3Done) ||
+    (activeGameId === 4 && step4Done);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/80 dark:bg-slate-950/85 backdrop-blur-2xl flex flex-col justify-between overflow-hidden">
@@ -238,17 +251,18 @@ export default function CapsuleTunnel({
             className="absolute left-4 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-sky-500 via-blue-600 to-emerald-500 rounded-full transition-all duration-500"
             style={{ width: `${((currentStep - 1) / (STEPS_META.length - 1)) * 88}%` }}
           />
-          {STEPS_META.map((step) => {
+          {orderedMeta.map((step, posIdx) => {
+            const positionNumber = posIdx + 1;
             const Icon = step.icon;
-            const isCompleted = step.id < currentStep;
-            const isCurrent = step.id === currentStep;
-            const isUnlocked = step.id <= maxStepReached;
+            const isCompleted = positionNumber < currentStep;
+            const isCurrent = positionNumber === currentStep;
+            const isUnlocked = positionNumber <= maxStepReached;
             return (
               <button
-                key={step.id}
+                key={`${step.id}_${positionNumber}`}
                 type="button"
                 disabled={!isUnlocked}
-                onClick={() => handleJumpToStep(step.id)}
+                onClick={() => handleJumpToStep(positionNumber)}
                 className={cn(
                   'relative z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300 border backdrop-blur-md',
                   isCompleted
@@ -292,7 +306,7 @@ export default function CapsuleTunnel({
       <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3 max-w-xl mx-auto w-full flex flex-col">
         <div className="w-full my-auto py-1">
           <AnimatePresence mode="wait">
-          {currentStep === 1 && (
+          {activeGameId === 1 && (
             <motion.div
               key="step_1"
               initial={{ opacity: 0, x: 24 }}
@@ -303,6 +317,7 @@ export default function CapsuleTunnel({
               <StepExpressionChat
                 expression={capsule.expression}
                 variant={variants.step1}
+                bannerImageUrl={capsule.stepImages?.step1}
                 isSpeaking={isSpeaking}
                 onPronounce={handlePronounce}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
@@ -310,7 +325,7 @@ export default function CapsuleTunnel({
             </motion.div>
           )}
 
-          {currentStep === 2 && (
+          {activeGameId === 2 && (
             <motion.div
               key="step_2"
               initial={{ opacity: 0, x: 24 }}
@@ -321,13 +336,14 @@ export default function CapsuleTunnel({
               <StepRareWordCard
                 rareWord={capsule.rareWord}
                 variant={variants.step2}
+                bannerImageUrl={capsule.stepImages?.step2}
                 language={lang}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
               />
             </motion.div>
           )}
 
-          {currentStep === 3 && (
+          {activeGameId === 3 && (
             <motion.div
               key="step_3"
               initial={{ opacity: 0, x: 24 }}
@@ -338,13 +354,14 @@ export default function CapsuleTunnel({
               <StepBrainGymPuzzle
                 brainGym={capsule.brainGym}
                 variant={variants.step3}
+                bannerImageUrl={capsule.stepImages?.step3}
                 language={lang}
                 onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
               />
             </motion.div>
           )}
 
-          {currentStep === 4 && (
+          {activeGameId === 4 && (
             <motion.div
               key="step_4"
               initial={{ opacity: 0, x: 24 }}
@@ -355,6 +372,7 @@ export default function CapsuleTunnel({
               <StepSwipeQuiz
                 flashQuiz={capsule.flashQuiz}
                 variant={variants.step4}
+                bannerImageUrl={capsule.stepImages?.step4}
                 language={lang}
                 onAllSwiped={(correctCount, totalCount) => {
                   const isGood = correctCount >= Math.ceil(totalCount / 2);
@@ -365,7 +383,7 @@ export default function CapsuleTunnel({
             </motion.div>
           )}
 
-          {currentStep === 5 && (
+          {activeGameId === 5 && (
             <motion.div
               key="step_5"
               initial={{ opacity: 0, x: 24 }}
@@ -569,21 +587,13 @@ export default function CapsuleTunnel({
                 ? isEn
                   ? 'Complete the challenge above'
                   : 'Complétez le défi ci-dessus'
-                : currentStep === 1
-                ? isEn
-                  ? 'Discover the rare word'
-                  : 'Découvrir le mot rare'
-                : currentStep === 2
-                ? isEn
-                  ? 'Go to puzzle'
-                  : 'Passer au puzzle'
-                : currentStep === 3
-                ? isEn
-                  ? 'Start reflex round'
-                  : 'Lancer le réflexe'
-                : isEn
-                ? 'Open final story'
-                : 'Ouvrir l’histoire finale'}
+                : nextGameId === 5
+                  ? isEn
+                    ? 'Open final story'
+                    : 'Ouvrir l’histoire finale'
+                  : isEn
+                    ? `Next: ${nextGameMeta?.labelEn || 'Challenge'}`
+                    : `Suivant : ${nextGameMeta?.labelFr || 'Défi'}`}
             </span>
             <ArrowRight className="h-4 w-4" />
           </Button>
