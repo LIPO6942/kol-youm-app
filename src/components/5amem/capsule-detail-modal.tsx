@@ -59,13 +59,17 @@ export default function CapsuleDetailModal({
 
   const lang: ExpressionLanguage = getRecordLanguage(record);
   const isEn = lang === 'en';
+  const quoteText = record.tagline?.trim() || record.storyTitle?.trim();
   const reward = record.revealedReward;
   const rewardMeta = reward ? REWARD_META[reward.kind] || REWARD_META.movie : null;
   const RewardIcon = rewardMeta ? rewardMeta.icon : Film;
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto p-5 rounded-3xl bg-white/92 dark:bg-slate-900/90 backdrop-blur-2xl border border-white/80 dark:border-white/15 shadow-2xl space-y-3">
+      <DialogContent
+        overlayClassName="z-[155] bg-slate-900/35 backdrop-blur-sm"
+        className="z-[160] max-w-md max-h-[85vh] overflow-y-auto p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-2xl space-y-3"
+      >
         <DialogHeader className="text-left space-y-2">
           <div className="flex items-center gap-1.5 flex-wrap pr-6">
             <Badge variant="outline" className="text-[10px] uppercase font-bold gap-1">
@@ -97,9 +101,9 @@ export default function CapsuleDetailModal({
           </DialogTitle>
           <DialogDescription asChild>
             <div>
-              {record.tagline ? (
+              {quoteText ? (
                 <p className="text-xs italic font-serif text-slate-500 dark:text-slate-300">
-                  « {record.tagline} »
+                  « {quoteText} »
                 </p>
               ) : (
                 <span className="sr-only">Détails de la capsule du {record.date}</span>
@@ -148,7 +152,7 @@ export default function CapsuleDetailModal({
                 {record.scrabbleWord}
               </span>
             </div>
-            {record.storyTitle && (
+            {record.storyTitle && record.storyTitle !== quoteText && (
               <p className="text-slate-700 dark:text-slate-200 font-medium">
                 {record.storyTitle}
               </p>

@@ -179,7 +179,7 @@ export default function CapsuleTunnel({
       completedAt: Date.now(),
       language: lang,
       theme: capsule.theme,
-      tagline: capsule.tagline,
+      tagline: capsule.tagline?.trim() || capsule.climax.storyTitle,
       rareWord: {
         word: capsule.rareWord.word,
         definition: capsule.rareWord.definition,
@@ -294,12 +294,17 @@ export default function CapsuleTunnel({
       </header>
 
       {/* ── BANDEAU THÈME ── */}
-      <div className="relative z-10 py-1 px-4 text-center shrink-0 flex flex-col items-center gap-1">
+      <div className="relative z-10 py-1 px-4 text-center shrink-0 flex flex-col items-center gap-0.5">
         {capsule.specialBadge && <SpecialBadgePill badge={capsule.specialBadge} compact />}
         <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 tracking-wider uppercase flex items-center justify-center gap-1.5">
           <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
           <span>{isBonus ? `${isEn ? 'Bonus Capsule' : 'Capsule Bonus'} • ${capsule.theme}` : capsule.theme}</span>
         </p>
+        {capsule.tagline && (
+          <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300 line-clamp-1">
+            « {capsule.tagline} »
+          </p>
+        )}
       </div>
 
       {/* ── CONTENU CENTRAL ── */}

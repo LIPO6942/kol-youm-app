@@ -370,7 +370,7 @@ export default function ScrabbleBoard({
         <motion.div
           initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl px-3 py-2 bg-emerald-500/[0.1] dark:bg-emerald-500/12 border border-emerald-500/35 flex items-start gap-2.5 backdrop-blur-md"
+          className="rounded-xl px-3 py-2 bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/35 flex items-start gap-2.5 backdrop-blur-md"
         >
           <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
           <div className="space-y-0.5 text-[11px] leading-snug">
@@ -538,7 +538,7 @@ export default function ScrabbleBoard({
               className={cn(
                 'text-xs rounded-xl backdrop-blur-md gap-1.5 h-8',
                 hintStep === 1
-                  ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20'
                   : 'bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10'
               )}
             >

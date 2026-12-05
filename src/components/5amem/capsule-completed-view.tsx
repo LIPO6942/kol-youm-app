@@ -66,6 +66,7 @@ export default function CapsuleCompletedView({
   const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
   const isEn = lang === 'en';
   const otherLang: ExpressionLanguage = isEn ? 'fr' : 'en';
+  const quoteText = record.tagline?.trim() || record.storyTitle?.trim();
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -77,7 +78,7 @@ export default function CapsuleCompletedView({
   const handleShareText = async () => {
     const shareText = `Capsule 5amem (${lang.toUpperCase()}) • Kol Youm
 Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
-Thème : ${record.theme}${record.tagline ? `\n« ${record.tagline} »` : ''}
+Thème : ${record.theme}${quoteText ? `\n« ${quoteText} »` : ''}
 Mot : "${record.rareWord.word}"
 Expression : "${record.expression.phrase}"
 Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Réserve : ${record.revealedReward.title}` : ''}`;
@@ -181,9 +182,9 @@ Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Ré
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {record.theme} • {record.date}
               </p>
-              {record.tagline && (
+              {quoteText && (
                 <p className="text-xs text-slate-500 dark:text-slate-300 italic font-serif pt-0.5">
-                  « {record.tagline} »
+                  « {quoteText} »
                 </p>
               )}
             </div>

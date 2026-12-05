@@ -340,7 +340,7 @@ export default function LetterReserveCard({
                   {progressiveHints.slice(0, revealedHintCount).map((hint, idx) => (
                     <div
                       key={idx}
-                      className="px-3 py-2 rounded-xl bg-amber-500/12 border border-amber-500/30 text-xs text-slate-800 dark:text-slate-100 flex items-start gap-2"
+                      className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-slate-800 dark:text-slate-100 flex items-start gap-2"
                     >
                       <Lightbulb className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
                       <div>
@@ -429,7 +429,7 @@ export default function LetterReserveCard({
                     size="sm"
                     disabled={revealedHintCount >= 3}
                     onClick={handleShowNextHint}
-                    className="text-xs rounded-xl bg-amber-500/12 border-amber-500/35 text-amber-800 dark:text-amber-200 h-8 gap-1.5 font-bold"
+                    className="text-xs rounded-xl bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-200 h-8 gap-1.5 font-bold"
                   >
                     <Lightbulb className="h-3.5 w-3.5" />
                     <span>
@@ -526,7 +526,7 @@ export default function LetterReserveCard({
                 </div>
               )}
 
-              <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-500/30 text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
                 {pending.actionPrompt}
               </div>
 

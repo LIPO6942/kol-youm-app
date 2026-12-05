@@ -831,7 +831,7 @@ CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
 Return strict JSON matching this schema:
 {
   "theme": "${chosenTheme}",
-  "tagline": "Punchy English tagline (max 10 words)",
+  "tagline": "Evocative short quote or literary subtitle tied to today's story/subject (max 10 words, never a generic slogan)",
   "heroSearchTerm": "Exact visual English Wikipedia page title representing this country, figure, or topic for the hero image",
   "expression": {
     "expression": "Canonical English idiom",
@@ -943,7 +943,7 @@ RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 Format JSON obligatoire :
 {
   "theme": "${chosenTheme}",
-  "tagline": "Accroche courte en français (max 10 mots)",
+  "tagline": "Citation ou sous-titre évocateur lié à l'anecdote du jour (max 10 mots, ex: « L'incendie qui ne fit que des curieux », jamais un slogan générique)",
   "heroSearchTerm": "Titre exact d'un article Wikipédia en français très visuel illustrant ce pays, personnage ou fait du jour",
   "expression": {
     "expression": "Forme dictionnaire en français",
@@ -1101,7 +1101,8 @@ Format JSON obligatoire :
       universe: chosenUniverse,
       theme: parsed.theme || chosenTheme,
       tagline:
-        parsed.tagline ||
+        (typeof parsed.tagline === 'string' && parsed.tagline.trim()) ||
+        (typeof parsed.climax?.storyTitle === 'string' && parsed.climax.storyTitle.trim()) ||
         (language === 'en'
           ? '4 minutes to sharpen your mind.'
           : '4 minutes pour affûter votre esprit.'),

@@ -56,8 +56,9 @@ export default function CarnetSavoirsModal({
   }, [records, searchQuery]);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-4 sm:p-6 rounded-3xl bg-white/85 dark:bg-slate-900/80 backdrop-blur-2xl border border-white/80 dark:border-white/15 shadow-2xl">
+    <>
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-4 sm:p-6 rounded-3xl bg-white/90 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-white/80 dark:border-white/15 shadow-2xl">
         <DialogHeader className="text-left space-y-1">
           <DialogTitle className="text-xl font-headline font-black flex items-center gap-2 text-slate-900 dark:text-white">
             <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />
@@ -145,6 +146,11 @@ export default function CarnetSavoirsModal({
                         <span className="text-[10px] text-indigo-600 dark:text-indigo-300 font-medium block pt-0.5">
                           Thème : {r.theme}
                         </span>
+                        {(r.tagline || r.storyTitle) && (
+                          <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300 line-clamp-1">
+                            « {r.tagline || r.storyTitle} »
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -172,6 +178,11 @@ export default function CarnetSavoirsModal({
                         <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono block pt-0.5">
                           {r.date} • {r.theme}
                         </span>
+                        {(r.tagline || r.storyTitle) && (
+                          <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300 line-clamp-1">
+                            « {r.tagline || r.storyTitle} »
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -202,9 +213,9 @@ export default function CarnetSavoirsModal({
                           </div>
                         </div>
 
-                        {r.tagline ? (
-                          <p className="text-xs italic font-serif text-slate-500 dark:text-slate-300 line-clamp-2">
-                            « {r.tagline} »
+                        {(r.tagline || r.storyTitle) ? (
+                          <p className="text-xs italic font-serif text-slate-600 dark:text-slate-300 line-clamp-2">
+                            « {r.tagline || r.storyTitle} »
                           </p>
                         ) : (
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -228,15 +239,16 @@ export default function CarnetSavoirsModal({
             )}
           </div>
         </Tabs>
-
-        <CapsuleDetailModal
-          record={selectedCapsuleDetail}
-          isOpen={Boolean(selectedCapsuleDetail)}
-          onOpenChange={(open) => {
-            if (!open) setSelectedCapsuleDetail(null);
-          }}
-        />
       </DialogContent>
     </Dialog>
+
+      <CapsuleDetailModal
+        record={selectedCapsuleDetail}
+        isOpen={Boolean(selectedCapsuleDetail)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedCapsuleDetail(null);
+        }}
+      />
+    </>
   );
 }
