@@ -149,11 +149,35 @@ export interface DailyCapsule {
   climax: DailyScrabbleClimax;
 }
 
+export type ReserveChallengeKind = 'movie' | 'series' | 'documentary' | 'dish' | 'actor';
+
+export interface RevealedCapsuleRewardSummary {
+  kind: ReserveChallengeKind;
+  title: string;
+  subtitle?: string;
+  countryOrOrigin?: string;
+  country?: string;
+  visitedCountryWink?: string;
+  recommendedWorkTitle?: string;
+  recommendedWorkKind?: 'movie' | 'series';
+  capsuleRelation?: string;
+  posterUrl?: string | null;
+  rating?: number;
+}
+
+export interface ReserveBridgeContext {
+  kind: ReserveChallengeKind;
+  country?: string;
+  countryOrOrigin?: string;
+  isVisitedCountry?: boolean;
+}
+
 export interface CompletedCapsuleRecord {
   date: string; // 'YYYY-MM-DD'
   completedAt: number; // timestamp
   language?: ExpressionLanguage;
   theme: string;
+  tagline?: string; // Quote courte affichée sous le titre de la capsule
   rareWord: {
     word: string;
     definition: string;
@@ -172,9 +196,8 @@ export interface CompletedCapsuleRecord {
   isBonus?: boolean;
   specialKind?: CapsuleSpecialKind;
   specialReference?: string;
+  revealedReward?: RevealedCapsuleRewardSummary;
 }
-
-export type ReserveChallengeKind = 'movie' | 'dish';
 
 export interface ReserveChallengeItem {
   id: string;
@@ -185,10 +208,17 @@ export interface ReserveChallengeItem {
   subtitle?: string;
   description: string;
   actionPrompt: string;
+  hints?: string[];
   rating?: number;
   year?: number | null;
   posterUrl?: string | null;
   countryOrOrigin?: string;
+  country?: string;
+  recommendedWorkTitle?: string;
+  recommendedWorkKind?: 'movie' | 'series';
+  recommendedWorkSubtitle?: string;
+  capsuleRelation?: string;
+  visitedCountryWink?: string;
 }
 
 export interface UnlockedReserveReward extends ReserveChallengeItem {

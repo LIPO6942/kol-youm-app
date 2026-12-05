@@ -44,7 +44,9 @@ export default function CarnetSavoirsModal({
         r.rareWord?.definition?.toLowerCase().includes(q) ||
         r.expression?.phrase?.toLowerCase().includes(q) ||
         r.expression?.meaning?.toLowerCase().includes(q) ||
-        r.theme?.toLowerCase().includes(q)
+        r.theme?.toLowerCase().includes(q) ||
+        r.tagline?.toLowerCase().includes(q) ||
+        r.revealedReward?.title?.toLowerCase().includes(q)
     );
   }, [records, searchQuery]);
 
@@ -191,6 +193,11 @@ export default function CarnetSavoirsModal({
                             {r.date}
                           </span>
                         </div>
+                        {r.tagline && (
+                          <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300">
+                            « {r.tagline} »
+                          </p>
+                        )}
                         <div className="text-xs space-y-0.5 text-slate-700 dark:text-slate-200">
                           <p>
                             <strong className="text-blue-700 dark:text-blue-300">Mot :</strong>{' '}
@@ -204,6 +211,14 @@ export default function CarnetSavoirsModal({
                             <strong className="text-emerald-700 dark:text-emerald-300">Mot-clé :</strong>{' '}
                             {r.scrabbleWord}
                           </p>
+                          {r.revealedReward && (
+                            <p className="text-amber-700 dark:text-amber-300 pt-0.5">
+                              <strong>Révélation Réserve :</strong> {r.revealedReward.title}
+                              {r.revealedReward.recommendedWorkTitle
+                                ? ` (à voir : ${r.revealedReward.recommendedWorkTitle})`
+                                : ''}
+                            </p>
+                          )}
                         </div>
                         {r.storyUrl && (
                           <a

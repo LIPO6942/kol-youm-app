@@ -7,6 +7,7 @@ import type {
   ExpressionLanguage,
   CapsuleSpecialBadge,
   SpecialCapsuleContext,
+  ReserveBridgeContext,
 } from '@/lib/5amem/capsule-types';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
 
@@ -416,13 +417,55 @@ function normalizeFlashQuiz(raw: any, language: ExpressionLanguage): any {
   };
 }
 
+function buildReserveBridgeInstruction(
+  reserveBridge: ReserveBridgeContext | undefined,
+  language: ExpressionLanguage
+): string {
+  if (!reserveBridge) return '';
+  const isEn = language === 'en';
+  const domainLabel =
+    reserveBridge.kind === 'dish'
+      ? isEn
+        ? 'culinary curiosity and flavors'
+        : 'gastronomie, saveurs et art de la table'
+      : reserveBridge.kind === 'documentary'
+        ? isEn
+          ? 'true-story investigation and real-world discovery'
+          : 'documentaire, enquête réelle et découverte du monde'
+        : reserveBridge.kind === 'actor'
+          ? isEn
+            ? 'charisma, performance craft, and storytelling'
+            : 'jeu d’acteur, charisme et coulisses du septième art'
+          : reserveBridge.kind === 'series'
+            ? isEn
+              ? 'long-form storytelling and memorable characters'
+              : 'récits en série, tension narrative et personnages marquants'
+            : isEn
+              ? 'cinema mood and visual storytelling'
+              : 'cinéma, mise en scène et regard visuel';
+
+  const countryPart = reserveBridge.country
+    ? isEn
+      ? reserveBridge.isVisitedCountry
+        ? ` Also echo the culture or atmosphere of "${reserveBridge.country}" (a country the user already visited — feel free to add 1 short natural wink like "As you may remember from visiting ${reserveBridge.country}..." WITHOUT mentioning any movie/dish/actor title or app name).`
+        : ` Also echo a subtle cultural detail or curiosity linked to "${reserveBridge.country}" (WITHOUT mentioning any specific title or list).`
+      : reserveBridge.isVisitedCountry
+        ? ` Glisse également un discret écho culturel à « ${reserveBridge.country} » (pays déjà visité par l'utilisateur — tu peux ajouter une touche complice du style « Puisque tu as déjà visité ${reserveBridge.country}, tu as peut-être déjà remarqué que… » sans jamais citer de titre ni de nom d'application).`
+        : ` Glisse également une touche culturelle ou géographique liée à « ${reserveBridge.country} » (sans jamais dévoiler de titre précis).`
+    : '';
+
+  return isEn
+    ? `\nTHEMATIC BRIDGE (SUBTLE, NO SPOILERS): Connect the atmosphere or one detail naturally to ${domainLabel}.${countryPart}`
+    : `\nPONT THÉMATIQUE DISCRET (ZÉRO SPOILER) : Relie subtilement l'ambiance ou un détail à ${domainLabel}.${countryPart}`;
+}
+
 function buildRealisticExtraLetters(
   rawExtras: unknown,
   targetWord: string,
   language: ExpressionLanguage,
   reserveHintLetters: string[] = []
 ): string[] {
-  const desirableCount = language === 'en' ? 3 : targetWord.length >= 8 ? 4 : 5;
+  const desirableCount = language === 'en' ? 2 : targetWord.length >= 8 ? 4 : 5;
   const rareLetters = new Set(['X', 'K', 'Z', 'Q', 'W']);
   const commonPool =
     language === 'en'
@@ -550,11 +593,13 @@ export async function generateDailyCapsuleAction(
   clientGroqKey?: string,
   language: ExpressionLanguage = 'fr',
   specialContext?: SpecialCapsuleContext,
-  reserveHintLetters: string[] = []
+  reserveHintLetters: string[] = [],
+  reserveBridge?: ReserveBridgeContext
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
   const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
+  const reserveBridgeInstruction = buildReserveBridgeInstruction(reserveBridge, language);
 
   const enrichWithWiki = async (capsule: DailyCapsule): Promise<DailyCapsule> => {
     const wikiTerm = capsule.climax.wikiSearchTerm || capsule.climax.storyTitle;
@@ -606,38 +651,38 @@ export async function generateDailyCapsuleAction(
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design an ultra-cohesive, factual, visual 5-step English Capsule around the theme: "${chosenTheme}".${initialSpecialMeta.promptInstruction}
+Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
 
-CRITICAL LANGUAGE, DIFFICULTY & GRAMMAR RULES:
-1. FRIENDLY B1-B2 INTERMEDIATE ENGLISH (NOT C2/ARCANE!): Keep every sentence clear, natural, concise, and enjoyable for an international French-speaking learner improving their English! Avoid obscure academic jargon or overly complex grammar. (Provide helpful French translations ONLY inside "meaningFR" and "equivalentFR".)
-2. Step 1 (Everyday Useful English Idiom):
-   - "expression": popular, practical B1-B2 idiom (e.g. "Break the ice", "Once in a blue moon", "Hit the nail on the head", "A blessing in disguise").
-   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's short reply (max 14 words).
-   - "distractorExpressions": 2 clearly different wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget".
-   - "meaningDistractors": 2 plausible but clearly wrong 1-sentence English explanations of what the idiom might mean.
+CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
+1. EASY A2-B1 EVERYDAY ENGLISH ONLY (NEVER C1/C2 OR LITERARY!): Write short, simple, everyday sentences (max 10-14 words each!) that any French-speaking learner at A2-B1 level understands immediately on first read. Use common everyday words and short clean grammar. Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
+2. Step 1 (Super Common Everyday English Idiom):
+   - "expression": very common, friendly A2-B1 idiom used in daily life, movies, or travel (e.g. "Break the ice", "Piece of cake", "Once in a blue moon", "Under the weather", "In the same boat").
+   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's short reply (max 12 words).
+   - "distractorExpressions": 2 clearly different wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget" — make sure wrong choices are noticeably different in meaning, never tricky look-alikes.
+   - "meaningDistractors": 2 clearly distinct wrong 1-sentence English explanations so the user can spot the true meaning easily from context.
    - Split speakerB cleanly into "text", "beforeBlank", and "afterBlank" around "dialogueTarget".
-3. Step 2 (Accessible Expressive English Word):
-   - Choose a memorable, useful intermediate (B1-B2) word (e.g. "Resilient", "Pivot", "Spark", "Foresight", "Candid", "Momentum") — NEVER obscure dictionary trivia! Keep "definition" simple and clear.
-   - Fill "meaningFR" with a concise French translation AND "distractorWords" with 2 other real English words of the same grammatical type.
-   - In "nuanceQuestion", provide "correctChoice" (1 accurate choice) and "wrongChoices" (2 clearly distinct wrong choices). The server will shuffle them.
-4. Step 3 (Brain Gym - ZERO INDEX CALCULATION):
-   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as an array of 4 short clear English steps ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 (first) to step 4 (last). NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single true/odd-one-out answer text) and "wrongOptions" (3 clear distractors). Make sure the facts are 100% historically/scientifically true and easy to follow. NEVER cite array indices like (0), (1) in the explanation!'}
+3. Step 2 (Practical B1 Vocabulary Word):
+   - Choose a helpful, everyday English word (4 to 8 letters, e.g. "Spark", "Calm", "Clue", "Boost", "Steady", "Skill", "Guide", "Bold") — NEVER rare academic or dictionary trivia! Keep "definition" short and super clear (max 12 words).
+   - Fill "meaningFR" with an exact friendly French translation AND "distractorWords" with 2 noticeably different English words of the same type.
+   - In "nuanceQuestion", provide "correctChoice" (1 obvious accurate choice) and "wrongChoices" (2 clearly different wrong choices). The server will shuffle them.
+4. Step 3 (Easy Brain Gym - ZERO INDEX CALCULATION):
+   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as 4 short, super-clear English steps (max 9 words each) ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 to step 4. NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single clearly true/odd-one-out answer) and "wrongOptions" (3 clearly different distractors). Keep facts simple, fun, and verifiable. NEVER cite array indices like (0), (1) in the explanation!'}
    - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
-5. Step 4 (Swipe Reflex):
-   - 3 short, clear factual English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
-   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or WHY it is a trap in 1-2 simple, concrete sentences (12-30 words). NEVER output empty praise like "Correct!", "Spot on!", or "Trap!" alone without explaining why.
-6. Step 5 (Contextualized Story & Easy-Fun Scrabble):
-   - NEVER drop an anecdote out of nowhere! Provide "storyContext" (1 clear framing sentence setting the era, place, stakes, AND explicit link to "${chosenTheme}").
+5. Step 4 (Easy Swipe Reflex):
+   - 3 short, easy-to-read English true/false statements in "swipeCards" ({ statement, isTrue, feedback }, max 14 words per statement).
+   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or false in 1-2 simple A2-B1 sentences (12-25 words). NEVER output empty praise like "Correct!" or "Trap!" alone.
+6. Step 5 (Simple Story & Approachable 4-7 Letter Scrabble):
+   - Provide "storyContext" (1 short, easy sentence setting the era, place, and link to "${chosenTheme}").
    - "wikiSearchTerm": exact English Wikipedia page title.
-   - "storyText": 2 short, clear sentences continuing naturally from "storyContext" and stopping cleanly on the missing target word ("...").
-   - "targetWord": UPPERCASE English word (5 to 8 letters ONLY, A-Z) that is well-known, engaging, and approachable (avoid obscure 10-letter Latinate words and NEVER pick the same word as Step 2's rareWord).
+   - "storyText": 2 short, easy sentences continuing naturally from "storyContext" and stopping right before the missing word ("...").
+   - "targetWord": UPPERCASE common concrete English word (**4 to 7 letters ONLY**, A-Z, e.g. "LIGHT", "BRIDGE", "COMPASS", "SIGNAL", "MIRROR", "TICKET") — easy to recognize and fun to assemble! NEVER reuse Step 2's word.
    - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", "mysteryClue", or "secondaryClue".
-   - "mysteryClue": a clear, playful clue without root leaks.
-   - "secondaryClue": a second helpful angle (e.g., everyday comparison or simple origin) shown when the user asks for a second hint.
-   - "wordExplanation": clear, simple 1-2 sentence explanation of what "targetWord" means and how to use it (shown when the user taps the solved word).
-   - "extraLetters": 3 realistic common decoy letters (e.g. ["E", "T", "R"]).
+   - "mysteryClue": a clear, concrete clue in simple A2-B1 English (no abstract poetry).
+   - "secondaryClue": a second super helpful angle (concrete everyday example or simple origin) shown when the user asks for a second hint.
+   - "wordExplanation": clear, simple 1-2 sentence explanation of what "targetWord" means.
+   - "extraLetters": strictly 2 simple decoy letters (e.g. ["E", "T"]).
 7. Never reuse these already-learned words: [${recentExclusions}].
-8. NEVER present an answer, myth, or fact in any step without explaining WHY it holds true.
+8. NEVER present an answer or fact without a simple, friendly explanation.
 
 Return strict JSON matching this schema:
 {
@@ -719,7 +764,7 @@ Return strict JSON matching this schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${initialSpecialMeta.promptInstruction}
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
 
 RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
@@ -846,7 +891,7 @@ Format JSON obligatoire :
             role: 'user',
             content:
               language === 'en'
-                ? `Generate today's approachable B1-B2 English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}". Reply ONLY with valid JSON.`
+                ? `Generate today's easy A2-B1 English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}". Keep English super clear and natural, targetWord 4-7 letters, extraLetters 2 letters. Reply ONLY with valid JSON.`
                 : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}". Réponds UNIQUEMENT en JSON valide.`,
           },
         ],

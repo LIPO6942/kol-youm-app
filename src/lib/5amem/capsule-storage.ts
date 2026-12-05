@@ -1,4 +1,8 @@
-import type { CompletedCapsuleRecord, ExpressionLanguage } from './capsule-types';
+import type {
+  CompletedCapsuleRecord,
+  ExpressionLanguage,
+  RevealedCapsuleRewardSummary,
+} from './capsule-types';
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
@@ -280,6 +284,8 @@ export function mergeCompletedCapsules(
       map.set(key, {
         ...other,
         ...winner,
+        tagline: winner.tagline || other.tagline,
+        revealedReward: winner.revealedReward || other.revealedReward,
         language: getRecordLanguage(winner),
         isBonus: Boolean(winner.isBonus),
         streak: Math.max(Number(winner.streak) || 1, Number(other.streak) || 1),
@@ -358,4 +364,39 @@ export function mergeAndPersistCapsulesLocally(
     mergedFavorites,
     needsCloudUpload: hasNewCapsulesForCloud || hasNewFavoritesForCloud,
   };
+}
+
+/**
+ * Associe la révélation (film, série, docu, plat ou acteur) directement à l'enregistrement
+ * de la capsule complétée afin de l'afficher durablement avec la capsule et dans le Carnet.
+ */
+export function attachRevealedRewardToCompletedCapsule(params: {
+  date: string;
+  language: ExpressionLanguage;
+  isBonus?: boolean;
+  reward: RevealedCapsuleRewardSummary;
+}): CompletedCapsuleRecord | null {
+  if (typeof window === 'undefined') return null;
+  const { date, language, isBonus = false, reward } = params;
+  const all = getCompletedCapsules();
+  const targetIdx = all.findIndex(
+    (c) =>
+      c.date === date &&
+      Boolean(c.isBonus) === Boolean(isBonus) &&
+      getRecordLanguage(c) === language
+  );
+  if (targetIdx === -1) return null;
+
+  const updatedRecord: CompletedCapsuleRecord = {
+    ...all[targetIdx],
+    revealedReward: reward,
+  };
+  const nextAll = [...all];
+  nextAll[targetIdx] = updatedRecord;
+  try {
+    localStorage.setItem(COMPLETED_CAPSULES_KEY, JSON.stringify(nextAll));
+  } catch (err) {
+    console.warn('[Capsule Storage] Erreur attachement révélation:', err);
+  }
+  return updatedRecord;
 }

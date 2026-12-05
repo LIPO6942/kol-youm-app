@@ -112,13 +112,15 @@ export default function ScrabbleBoard({
     return normalizeAsciiLetters(targetWord || '');
   }, [targetWord]);
 
-  const isBlocksMode = variant === 'letter_blocks' && cleanTarget.length >= 4;
+  // La version française impose strictement 1 lettre par tuile (jamais de blocs multi-lettres).
+  const isBlocksMode = isEn && variant === 'letter_blocks' && cleanTarget.length >= 4;
   const isPrefilledMode = variant === 'prefilled_slots' && cleanTarget.length >= 5;
 
   const { initialSlots, initialRackTiles, expectedSequence } = useMemo(() => {
-    const cleanExtras = (Array.isArray(extraLetters) ? extraLetters : [])
+    const rawCleanExtras = (Array.isArray(extraLetters) ? extraLetters : [])
       .map((l) => normalizeAsciiLetters(String(l || '')).charAt(0))
       .filter((ch) => ch.length === 1);
+    const cleanExtras = isEn ? rawCleanExtras.slice(0, 2) : rawCleanExtras;
 
     if (isBlocksMode) {
       const { targetBlocks, shuffledTiles } = buildLetterBlocks(cleanTarget, cleanExtras);

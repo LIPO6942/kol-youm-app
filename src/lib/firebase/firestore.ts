@@ -377,7 +377,7 @@ export async function updateUserProfile(uid: string, data: Partial<Omit<UserProf
         if (key === 'fullBodyPhotoUrl' || key === 'closeupPhotoUrl') {
             localData[key] = (data as any)[key];
         } else {
-            if (key === 'seenMovieTitles' || key === 'rejectedMovieTitles' || key === 'moviesToWatch' || key === 'seenKhroujSuggestions' || key === 'wardrobe' || key === 'places' || key === 'cinemaTheaters' || key === 'brainAttempts' || key === 'seenQuestions' || key === 'seenTalla3Challenges' || key === 'triviaFeedback') {
+            if (key === 'seenMovieTitles' || key === 'rejectedMovieTitles' || key === 'moviesToWatch' || key === 'seenSeriesTitles' || key === 'rejectedSeriesTitles' || key === 'seriesToWatch' || key === 'seenKhroujSuggestions' || key === 'wardrobe' || key === 'places' || key === 'cinemaTheaters' || key === 'brainAttempts' || key === 'seenQuestions' || key === 'seenTalla3Challenges' || key === 'triviaFeedback') {
                 firestoreData[key] = arrayUnion(...(data as any)[key]);
             } else {
                 firestoreData[key] = (data as any)[key];

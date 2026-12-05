@@ -335,6 +335,11 @@ export default function StepRareWordCard({
                 <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
                   <WordRevealText text={rareWord.definition} wordDelayMs={38} />
                 </p>
+                {isEn && rareWord.meaningFR && (
+                  <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 mt-1.5 pt-1.5 border-t border-blue-500/15">
+                    FR : {rareWord.meaningFR}
+                  </p>
+                )}
               </div>
 
               <div className="p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/10">

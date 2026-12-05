@@ -38,6 +38,7 @@ import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
 import WordRevealText from './word-reveal-text';
 import { soundFX } from '@/lib/5amem/sound-fx';
+import { resolveStep5VariantForLanguage } from '@/lib/5amem/session-variants';
 import { saveCompletedCapsule } from '@/lib/5amem/capsule-storage';
 import { saveCompletedCapsuleToFirestore } from '@/lib/firebase/firestore';
 import { useAuth } from '@/hooks/use-auth';
@@ -168,6 +169,7 @@ export default function CapsuleTunnel({
       completedAt: Date.now(),
       language: lang,
       theme: capsule.theme,
+      tagline: capsule.tagline,
       rareWord: {
         word: capsule.rareWord.word,
         definition: capsule.rareWord.definition,
@@ -489,7 +491,7 @@ export default function CapsuleTunnel({
                     extraLetters={capsule.climax.extraLetters}
                     mysteryClue={capsule.climax.mysteryClue}
                     secondaryClue={capsule.climax.secondaryClue}
-                    variant={variants.step5}
+                    variant={resolveStep5VariantForLanguage(variants.step5, lang)}
                     language={lang}
                     onSuccess={handleScrabbleSolved}
                     onWordTap={() => setShowWordExplanation((prev) => !prev)}

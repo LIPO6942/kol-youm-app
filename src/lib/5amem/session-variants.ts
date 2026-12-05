@@ -90,11 +90,25 @@ export function loadAndRotateSessionVariants(): CapsuleSessionVariants {
   return fresh;
 }
 
+/**
+ * Garantit qu'en version française chaque tuile Scrabble ne porte qu'une seule lettre.
+ */
+export function resolveStep5VariantForLanguage(
+  variant: Step5Variant,
+  lang: ExpressionLanguage = 'fr'
+): Step5Variant {
+  if (lang === 'fr' && variant === 'letter_blocks') {
+    return 'classic_scrabble';
+  }
+  return variant;
+}
+
 export function describeSessionVariants(
   variants: CapsuleSessionVariants,
   lang: ExpressionLanguage = 'fr'
 ): string {
   const isEn = lang === 'en';
+  const effectiveStep5 = resolveStep5VariantForLanguage(variants.step5, lang);
   const tags: string[] = [];
   tags.push(
     variants.step1 === 'decode_situation'
@@ -124,11 +138,11 @@ export function describeSessionVariants(
         : 'Swipe Réflexe'
   );
   tags.push(
-    variants.step5 === 'letter_blocks'
+    effectiveStep5 === 'letter_blocks'
       ? isEn
         ? 'Syllable blocks'
-        : 'Blocs mystère'
-      : variants.step5 === 'prefilled_slots'
+        : 'Scrabble'
+      : effectiveStep5 === 'prefilled_slots'
         ? isEn
           ? 'Guided slots'
           : 'Cases pré-remplies'

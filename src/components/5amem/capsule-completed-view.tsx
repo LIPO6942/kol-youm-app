@@ -22,8 +22,14 @@ import {
   Sparkles,
   Globe,
   ArrowRight,
+  Film,
+  Tv,
+  Clapperboard,
+  UtensilsCrossed,
+  User,
+  Star,
 } from 'lucide-react';
-import type { CompletedCapsuleRecord, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type { CompletedCapsuleRecord, ExpressionLanguage, ReserveChallengeKind } from '@/lib/5amem/capsule-types';
 import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
 import { useToast } from '@/hooks/use-toast';
 import { toPng } from 'html-to-image';
@@ -69,10 +75,10 @@ export default function CapsuleCompletedView({
   const handleShareText = async () => {
     const shareText = `Capsule 5amem (${lang.toUpperCase()}) • Kol Youm
 Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
-Thème : ${record.theme}
+Thème : ${record.theme}${record.tagline ? `\n« ${record.tagline} »` : ''}
 Mot : "${record.rareWord.word}"
 Expression : "${record.expression.phrase}"
-Mot clé : "${record.scrabbleWord}"`;
+Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Réserve : ${record.revealedReward.title}` : ''}`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -173,6 +179,11 @@ Mot clé : "${record.scrabbleWord}"`;
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {record.theme} • {record.date}
               </p>
+              {record.tagline && (
+                <p className="text-xs text-slate-500 dark:text-slate-300 italic font-serif pt-0.5">
+                  « {record.tagline} »
+                </p>
+              )}
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/10 text-left space-y-2.5 relative z-10 backdrop-blur-md">
@@ -215,6 +226,61 @@ Mot clé : "${record.scrabbleWord}"`;
                   {record.scrabbleWord}
                 </span>
               </div>
+
+              {record.revealedReward && (() => {
+                const rev = record.revealedReward;
+                const kindLabelMap: Record<ReserveChallengeKind, string> = {
+                  movie: isEn ? 'Film revealed' : 'Film révélé',
+                  series: isEn ? 'Series revealed' : 'Série révélée',
+                  documentary: isEn ? 'Documentary' : 'Docu révélé',
+                  dish: isEn ? 'Dish revealed' : 'Plat révélé',
+                  actor: isEn ? 'Actor revealed' : 'Acteur / Actrice',
+                };
+                const RewardIcon =
+                  rev.kind === 'dish'
+                    ? UtensilsCrossed
+                    : rev.kind === 'series'
+                      ? Tv
+                      : rev.kind === 'documentary'
+                        ? Clapperboard
+                        : rev.kind === 'actor'
+                          ? User
+                          : Film;
+                return (
+                  <div className="pt-2.5 mt-1 border-t border-amber-500/25 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                        <RewardIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span>{kindLabelMap[rev.kind] || 'Révélation'}</span>
+                      </span>
+                      {rev.rating && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+                          <span>{rev.rating}/10</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-headline font-black text-slate-900 dark:text-white">
+                      {rev.title}
+                    </p>
+                    {rev.recommendedWorkTitle && (
+                      <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                        À voir : « {rev.recommendedWorkTitle} »
+                      </p>
+                    )}
+                    {rev.capsuleRelation && (
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                        {rev.capsuleRelation}
+                      </p>
+                    )}
+                    {rev.visitedCountryWink && (
+                      <p className="text-[11px] text-amber-800 dark:text-amber-200 italic leading-snug">
+                        {rev.visitedCountryWink}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </Card>
         </div>
