@@ -2210,13 +2210,13 @@ export default function DecisionMaker() {
     return (
       <div className="flex flex-col h-full min-h-0 min-w-0 w-full space-y-3">
         {/* Top Stats Banner */}
-        <div className="grid grid-cols-3 gap-2 px-1 pt-1">
-          <div className="bg-primary/5 border border-primary/15 rounded-2xl p-2.5 flex flex-col items-center justify-center text-center">
+        <div className="grid grid-cols-3 gap-2 px-0.5">
+          <div className="bg-primary/5 border border-primary/15 rounded-2xl p-2 flex flex-col items-center justify-center text-center">
             <span className="text-lg font-black text-primary leading-none">{nonKharjetVisits.length}</span>
             <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-tight mt-0.5">Total</span>
           </div>
 
-          <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-2.5 flex flex-col items-center justify-center text-center">
+          <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-2 flex flex-col items-center justify-center text-center">
             <span className="text-lg font-black text-slate-700 dark:text-slate-200 leading-none">{uniquePlacesTotal}</span>
             <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-tight mt-0.5">Lieux</span>
           </div>
@@ -2225,7 +2225,7 @@ export default function DecisionMaker() {
             type="button"
             onClick={() => setOnlyMomenty(!onlyMomenty)}
             className={cn(
-              "rounded-2xl p-2.5 flex flex-col items-center justify-center text-center transition-all duration-300 border cursor-pointer group",
+              "rounded-2xl p-2 flex flex-col items-center justify-center text-center transition-all duration-300 border cursor-pointer group",
               onlyMomenty
                 ? "bg-gradient-to-br from-amber-500/20 via-pink-500/20 to-purple-500/20 border-pink-500/50 shadow-md shadow-pink-500/10 ring-2 ring-pink-500/30"
                 : "bg-pink-50/60 dark:bg-pink-950/30 border-pink-200/80 dark:border-pink-900 hover:bg-pink-100/60"
@@ -2401,8 +2401,8 @@ export default function DecisionMaker() {
         </div>
 
         {/* Main List of Visits */}
-        <ScrollArea className="h-[52vh] w-full min-w-0">
-          <div className="space-y-2.5 pb-6 pr-2.5 min-w-0 w-full">
+        <ScrollArea className="h-[46vh] sm:h-[52vh] w-full min-w-0">
+          <div className="space-y-2 pb-4 pr-2 min-w-0 w-full">
             {sortedVisits.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center gap-3 text-muted-foreground">
                 <div className="h-12 w-12 bg-muted/40 rounded-full flex items-center justify-center">
@@ -2433,22 +2433,24 @@ export default function DecisionMaker() {
                   <div
                     key={visit.id}
                     className={cn(
-                      "group flex items-start gap-3 p-3 rounded-2xl border transition-all duration-300 relative overflow-hidden",
+                      "group flex items-start gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border transition-all duration-300 relative overflow-hidden",
                       isMomenty
                         ? "bg-card/70 border-pink-200/50 dark:border-pink-900/40 hover:border-pink-400 hover:shadow-md hover:bg-white dark:hover:bg-card"
                         : "bg-card/50 hover:bg-white dark:hover:bg-card hover:shadow-md hover:border-primary/20"
                     )}
                   >
                     {/* Category Icon Badge */}
-                    <div className={cn("h-10 w-10 rounded-2xl flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-105 mt-0.5", cat.bgClass)}>
-                      <cat.icon className={cn("h-5 w-5", cat.colorClass)} />
+                    <div className={cn("h-9 w-9 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-105 mt-0.5", cat.bgClass)}>
+                      <cat.icon className={cn("h-4 w-4 sm:h-5 sm:w-5", cat.colorClass)} />
                     </div>
 
                     {/* Visit Info */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                        <p className="font-bold text-sm sm:text-base text-foreground/90 group-hover:text-primary transition-colors leading-tight break-words flex items-center gap-1.5 flex-wrap">
-                          <span>{visit.placeName}</span>
+                      <div className="flex items-start justify-between gap-1.5 min-w-0">
+                        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-sm sm:text-base text-foreground/90 group-hover:text-primary transition-colors leading-tight break-words">
+                            {visit.placeName}
+                          </span>
                           {closedPlacesMap[visit.placeName?.trim()?.toLowerCase()] && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/30 text-[9px] font-bold text-amber-700 dark:text-amber-300">
                               <span className="line-through text-muted-foreground/70">Fermé</span>
@@ -2462,7 +2464,7 @@ export default function DecisionMaker() {
                               href={getMomentyLink(visit)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500/15 via-rose-500/15 to-purple-500/15 border border-pink-400/30 hover:border-pink-500/60 text-[9px] font-extrabold text-pink-700 dark:text-pink-300 hover:bg-pink-500/20 transition-colors shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500/15 via-rose-500/15 to-purple-500/15 border border-pink-400/30 hover:border-pink-500/60 text-[9px] font-extrabold text-pink-700 dark:text-pink-300 hover:bg-pink-500/20 transition-colors shadow-2xs shrink-0"
                               onClick={(e) => e.stopPropagation()}
                               title="Voir cette publication sur Momenty"
                             >
@@ -2471,12 +2473,30 @@ export default function DecisionMaker() {
                               <ExternalLink className="h-2.5 w-2.5 ml-0.5" />
                             </Link>
                           )}
-                        </p>
+                        </div>
+
+                        {/* Safe Delete Button aligned on title row so remaining rows keep full width */}
+                        <div className="shrink-0 -mr-1 -mt-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive hover:bg-destructive/10 rounded-lg"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              if (!user) return;
+                              await deleteVisitLog(user.uid, visit.id, { placeName: visit.placeName, date: visit.date });
+                              toast({ title: "Visite supprimée" });
+                            }}
+                            title="Supprimer cette visite"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
 
                       {/* Category and Orders */}
-                      <div className="flex flex-wrap items-center gap-2 mt-1">
-                        <span className={cn("text-xs font-bold", cat.colorClass)}>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span className={cn("text-xs font-bold shrink-0", cat.colorClass)}>
                           {cat.label}
                         </span>
 
@@ -2499,42 +2519,25 @@ export default function DecisionMaker() {
 
                       {/* Free-text note for Kharjet */}
                       {visit.note && (
-                        <p className="mt-1.5 text-[10px] text-sky-700 dark:text-sky-400 italic flex items-start gap-1 bg-sky-50/70 dark:bg-sky-950/40 rounded-lg px-2 py-1 border border-sky-200/60 dark:border-sky-800/50 leading-relaxed">
+                        <p className="mt-1 text-[10px] text-sky-700 dark:text-sky-400 italic flex items-start gap-1 bg-sky-50/70 dark:bg-sky-950/40 rounded-lg px-2 py-1 border border-sky-200/60 dark:border-sky-800/50 leading-relaxed">
                           <span className="flex-shrink-0 mt-px">📝</span>
                           <span>{visit.note}</span>
                         </p>
                       )}
 
                       {/* Date & Time display */}
-                      <div className="flex items-center gap-2 mt-1.5 text-[11px] text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-primary/70" />
-                          <span className="font-semibold text-foreground/80">{getDayName(visit.date)}</span> {new Date(visit.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      <div className="flex items-center gap-1.5 mt-1 text-[11px] text-muted-foreground whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3 w-3 text-primary/70 shrink-0" />
+                          <span className="font-semibold text-foreground/80">{getDayName(visit.date)}</span>
+                          <span>{new Date(visit.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                         </span>
                         <span>•</span>
-                        <span className="flex items-center gap-1 font-mono text-[10px]">
-                          <Clock className="h-2.5 w-2.5 text-muted-foreground/70" />
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px]">
+                          <Clock className="h-2.5 w-2.5 text-muted-foreground/70 shrink-0" />
                           {new Date(visit.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                    </div>
-
-                    {/* Safe Delete Button — always visible on mobile/touch, hover-reveal on desktop */}
-                    <div className="shrink-0 self-start opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:bg-destructive/10 rounded-xl"
-                        onClick={async (e) => {
-                          e.stopPropagation();
-                          if (!user) return;
-                          await deleteVisitLog(user.uid, visit.id, { placeName: visit.placeName, date: visit.date });
-                          toast({ title: "Visite supprimée" });
-                        }}
-                        title="Supprimer cette visite"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
                     </div>
                   </div>
                 );
@@ -3487,8 +3490,8 @@ export default function DecisionMaker() {
                 </CardContent>
               </Card>
             </DialogTrigger>
-            <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:w-full sm:max-w-xl rounded-3xl max-h-[88vh] overflow-hidden grid grid-cols-1 grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
-              <div className="bg-gradient-to-br from-primary/15 via-primary/5 to-background p-5 sm:p-6 pb-4 relative overflow-hidden border-b">
+            <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:w-full sm:max-w-xl rounded-3xl max-h-[82vh] sm:max-h-[85vh] overflow-hidden grid grid-cols-1 grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
+              <div className="bg-gradient-to-br from-primary/15 via-primary/5 to-background p-4 sm:p-5 pb-3 relative overflow-hidden border-b">
                 <div className="absolute right-[-10px] top-[-10px] opacity-10 rotate-12 pointer-events-none">
                   <History className="h-28 w-28 text-primary" />
                 </div>
