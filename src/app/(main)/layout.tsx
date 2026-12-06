@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { usePathname } from 'next/navigation';
 import BottomNav from '@/components/bottom-nav';
 import { WrapUpTrigger } from '@/components/wrapup/WrapUpTrigger';
+import VisitFollowupPrompt from '@/components/khrouj/visit-followup-prompt';
 import { Loader2, Settings, Shirt } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -87,6 +88,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       {userProfile && (
         <Suspense fallback={null}>
           <WrapUpTrigger userProfile={userProfile} />
+          <VisitFollowupPrompt />
         </Suspense>
       )}
     </div>

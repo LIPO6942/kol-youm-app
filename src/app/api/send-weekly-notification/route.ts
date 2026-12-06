@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initializeApp, getApps, getApp, cert } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { buildSundayNotificationForUser, SundayNotificationPayload } from '@/lib/sunday-notification-utils';
+import {
+    buildSundayNotificationForUser,
+    getRealWatchlistCandidates,
+    SundayNotificationPayload,
+} from '@/lib/sunday-notification-utils';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -259,25 +263,38 @@ async function sendTestNotificationToUser(userId: string, delaySeconds: number =
         ? userData.fcmTokens.filter(Boolean)
         : (userData.fcmToken ? [userData.fcmToken] : []);
 
-    const notif: SundayNotificationPayload = await buildSundayNotificationForUser({
+    const notifInput = {
         moviesToWatch: userData.moviesToWatch,
         seriesToWatch: userData.seriesToWatch,
         seenMovieTitles: userData.seenMovieTitles,
         seenMoviesData: userData.seenMoviesData,
+        seenMovieHistory: userData.seenMovieHistory,
+        seenSeriesTitles: userData.seenSeriesTitles,
+        seenSeriesData: userData.seenSeriesData,
+        seenSeriesHistory: userData.seenSeriesHistory,
+        rejectedMovieTitles: userData.rejectedMovieTitles,
+        rejectedSeriesTitles: userData.rejectedSeriesTitles,
+        movieCategories: userData.movieCategories,
+        seriesCategories: userData.seriesCategories,
+        movieRankings: userData.movieRankings,
+        seriesRankings: userData.seriesRankings,
+        visits: userData.visits,
         customSagas: userData.customSagas,
         completedSagas: userData.completedSagas,
         lastSuggestedMovie: userData.lastSuggestedMovie,
         lastNotificationType: userData.lastNotificationType,
         forceMovie: true,
-    });
+    };
+    const realWatchlist = getRealWatchlistCandidates(notifInput);
+    const notif: SundayNotificationPayload = await buildSundayNotificationForUser(notifInput);
 
     if (userTokens.length === 0) {
         return NextResponse.json({
             success: true,
             warning: 'Notification générée avec succès, mais aucun token FCM trouvé. Activez les notifications dans les paramètres de l\'app.',
             notification: notif,
-            moviesCount: (userData.moviesToWatch || []).length,
-            seriesCount: (userData.seriesToWatch || []).length,
+            moviesCount: realWatchlist.movies.length,
+            seriesCount: realWatchlist.series.length,
             tokensCount: 0,
         });
     }
@@ -359,8 +376,8 @@ async function sendTestNotificationToUser(userId: string, delaySeconds: number =
             : `Notification test du dimanche envoyée !`,
         notification: notif,
         chosenTitle: notif.suggestedMovieTitle || notif.title,
-        moviesCount: (userData.moviesToWatch || []).length,
-        seriesCount: (userData.seriesToWatch || []).length,
+        moviesCount: realWatchlist.movies.length,
+        seriesCount: realWatchlist.series.length,
         tokensCount: userTokens.length,
         delayApplied: delaySeconds,
         fcmResult: {
@@ -444,6 +461,17 @@ async function sendWeeklyNotifications() {
                     seriesToWatch: group.userData.seriesToWatch,
                     seenMovieTitles: group.userData.seenMovieTitles,
                     seenMoviesData: group.userData.seenMoviesData,
+                    seenMovieHistory: group.userData.seenMovieHistory,
+                    seenSeriesTitles: group.userData.seenSeriesTitles,
+                    seenSeriesData: group.userData.seenSeriesData,
+                    seenSeriesHistory: group.userData.seenSeriesHistory,
+                    rejectedMovieTitles: group.userData.rejectedMovieTitles,
+                    rejectedSeriesTitles: group.userData.rejectedSeriesTitles,
+                    movieCategories: group.userData.movieCategories,
+                    seriesCategories: group.userData.seriesCategories,
+                    movieRankings: group.userData.movieRankings,
+                    seriesRankings: group.userData.seriesRankings,
+                    visits: group.userData.visits,
                     customSagas: group.userData.customSagas,
                     completedSagas: group.userData.completedSagas,
                     lastSuggestedMovie: group.userData.lastSuggestedMovie,

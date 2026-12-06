@@ -2996,11 +2996,20 @@ export function MovieListSheet({ trigger, title, description, listType, type = '
         toast({ title: `"${movie.title}" ajouté aux vus.` });
       }
 
-      // If we are moving from a watchlist, remove it from there
-      if (userProfile?.moviesToWatch?.includes(movie.title)) {
-        await removeMovieFromList(user.uid, 'moviesToWatch', movie.title);
-      } else if (userProfile?.seriesToWatch?.includes(movie.title)) {
-        await removeMovieFromList(user.uid, 'seriesToWatch', movie.title);
+      // If we are moving from a watchlist, remove any matching case/apostrophe variant
+      const normTitle = (s?: string) => (s || '').toLowerCase().trim().replace(/['’`]/g, "'");
+      const targetNorm = normTitle(movie.title);
+      const matchingMovieWatchlist = (userProfile?.moviesToWatch || []).filter(
+        (t: string) => normTitle(t) === targetNorm
+      );
+      const matchingSeriesWatchlist = (userProfile?.seriesToWatch || []).filter(
+        (t: string) => normTitle(t) === targetNorm
+      );
+      for (const variant of matchingMovieWatchlist) {
+        await removeMovieFromList(user.uid, 'moviesToWatch', variant);
+      }
+      for (const variant of matchingSeriesWatchlist) {
+        await removeMovieFromList(user.uid, 'seriesToWatch', variant);
       }
     } catch (error) {
       console.error('Error in handleAddMovieManually:', error);

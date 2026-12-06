@@ -332,11 +332,151 @@ export interface SundayNotificationUserData {
   seriesToWatch?: any[];
   seenMovieTitles?: string[];
   seenMoviesData?: any[];
+  seenMovieHistory?: any[];
+  seenSeriesTitles?: string[];
+  seenSeriesData?: any[];
+  seenSeriesHistory?: any[];
+  rejectedMovieTitles?: string[];
+  rejectedSeriesTitles?: string[];
+  movieCategories?: Record<string, string>;
+  seriesCategories?: Record<string, string>;
+  movieRankings?: Record<string, { rankedTitles?: string[]; initialRankedTitles?: string[]; newlyAddedTitles?: string[] }>;
+  seriesRankings?: Record<string, { rankedTitles?: string[]; initialRankedTitles?: string[]; newlyAddedTitles?: string[] }>;
+  visits?: Array<{ category?: string; orderedItem?: string }>;
   customSagas?: Record<string, { id?: string; name?: string; movieTitles?: string[]; posterUrl?: string }>;
   completedSagas?: Record<string, boolean>;
   lastSuggestedMovie?: string;
   lastNotificationType?: 'movie' | '5amem';
   forceMovie?: boolean;
+}
+
+export function normalizeMediaTitleForFilter(raw?: any): string {
+  return String(raw || '')
+    .toLowerCase()
+    .trim()
+    .replace(/['’`]/g, "'")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+function isTestMediaTitle(raw?: string): boolean {
+  const norm = normalizeMediaTitleForFilter(raw);
+  return !norm || norm.startsWith('test') || norm.includes('titre de test');
+}
+
+function addTitlesToSet(target: Set<string>, items: unknown) {
+  if (!Array.isArray(items)) return;
+  for (const item of items) {
+    const raw =
+      typeof item === 'string'
+        ? item
+        : item && typeof item === 'object'
+          ? (item as any).title || (item as any).name || (item as any).orderedItem
+          : '';
+    const norm = normalizeMediaTitleForFilter(raw);
+    if (norm) target.add(norm);
+  }
+}
+
+export function getRealWatchlistCandidates(userData: SundayNotificationUserData): {
+  movies: { title: string; mediaType: 'movie'; existingPoster?: string }[];
+  series: { title: string; mediaType: 'tv'; existingPoster?: string }[];
+} {
+  const excludedMovieSet = new Set<string>();
+  addTitlesToSet(excludedMovieSet, userData.seenMovieTitles);
+  addTitlesToSet(excludedMovieSet, userData.seenMoviesData);
+  addTitlesToSet(excludedMovieSet, userData.seenMovieHistory);
+  addTitlesToSet(excludedMovieSet, userData.rejectedMovieTitles);
+  if (Array.isArray(userData.visits)) {
+    for (const v of userData.visits) {
+      if (v?.category === 'Cinéma' && v?.orderedItem) {
+        const norm = normalizeMediaTitleForFilter(v.orderedItem);
+        if (norm) excludedMovieSet.add(norm);
+      }
+    }
+  }
+  if (userData.movieCategories && typeof userData.movieCategories === 'object') {
+    Object.keys(userData.movieCategories).forEach((k) => {
+      const norm = normalizeMediaTitleForFilter(k);
+      if (norm) excludedMovieSet.add(norm);
+    });
+  }
+  if (userData.movieRankings && typeof userData.movieRankings === 'object') {
+    Object.values(userData.movieRankings).forEach((r) => {
+      addTitlesToSet(excludedMovieSet, r?.rankedTitles);
+      addTitlesToSet(excludedMovieSet, r?.initialRankedTitles);
+      addTitlesToSet(excludedMovieSet, r?.newlyAddedTitles);
+    });
+  }
+
+  const excludedSeriesSet = new Set<string>();
+  addTitlesToSet(excludedSeriesSet, userData.seenSeriesTitles);
+  addTitlesToSet(excludedSeriesSet, userData.seenSeriesData);
+  addTitlesToSet(excludedSeriesSet, userData.seenSeriesHistory);
+  addTitlesToSet(excludedSeriesSet, userData.rejectedSeriesTitles);
+  if (userData.seriesCategories && typeof userData.seriesCategories === 'object') {
+    Object.keys(userData.seriesCategories).forEach((k) => {
+      const norm = normalizeMediaTitleForFilter(k);
+      if (norm) excludedSeriesSet.add(norm);
+    });
+  }
+  if (userData.seriesRankings && typeof userData.seriesRankings === 'object') {
+    Object.values(userData.seriesRankings).forEach((r) => {
+      addTitlesToSet(excludedSeriesSet, r?.rankedTitles);
+      addTitlesToSet(excludedSeriesSet, r?.initialRankedTitles);
+      addTitlesToSet(excludedSeriesSet, r?.newlyAddedTitles);
+    });
+  }
+
+  const normalizeList = <T extends 'movie' | 'tv'>(
+    raw: any,
+    defaultMediaType: T,
+    excludedSet: Set<string>
+  ): { title: string; mediaType: T; existingPoster?: string }[] => {
+    if (!Array.isArray(raw)) return [];
+    const seenInWatchlist = new Set<string>();
+    const results: { title: string; mediaType: T; existingPoster?: string }[] = [];
+
+    for (const item of raw) {
+      let title = '';
+      let existingPoster: string | undefined = undefined;
+
+      if (typeof item === 'string') {
+        title = item.trim();
+      } else if (item && typeof item === 'object') {
+        title =
+          typeof item.title === 'string'
+            ? item.title.trim()
+            : typeof item.name === 'string'
+              ? item.name.trim()
+              : '';
+        if (item.posterUrl && typeof item.posterUrl === 'string') {
+          existingPoster = item.posterUrl;
+        } else if (item.poster_path && typeof item.poster_path === 'string') {
+          existingPoster = item.poster_path.startsWith('http')
+            ? item.poster_path
+            : `https://image.tmdb.org/t/p/w500${item.poster_path}`;
+        } else if (item.image && typeof item.image === 'string') {
+          existingPoster = item.image;
+        }
+      }
+
+      const norm = normalizeMediaTitleForFilter(title);
+      if (!norm || isTestMediaTitle(title) || excludedSet.has(norm) || seenInWatchlist.has(norm)) {
+        continue;
+      }
+      seenInWatchlist.add(norm);
+      results.push({ title, mediaType: defaultMediaType, existingPoster });
+    }
+
+    return results;
+  };
+
+  return {
+    movies: normalizeList(userData.moviesToWatch, 'movie', excludedMovieSet),
+    series: normalizeList(userData.seriesToWatch, 'tv', excludedSeriesSet),
+  };
 }
 
 interface NearCompleteSaga {
@@ -351,14 +491,26 @@ function findNearCompleteSaga(userData: SundayNotificationUserData): NearComplet
   if (!customSagas || typeof customSagas !== 'object') return null;
 
   const seenSet = new Set<string>();
-  if (Array.isArray(userData.seenMovieTitles)) {
-    userData.seenMovieTitles.forEach((t) => {
-      if (typeof t === 'string' && t.trim()) seenSet.add(t.toLowerCase().trim());
+  addTitlesToSet(seenSet, userData.seenMovieTitles);
+  addTitlesToSet(seenSet, userData.seenMoviesData);
+  addTitlesToSet(seenSet, userData.seenMovieHistory);
+  if (Array.isArray(userData.visits)) {
+    for (const v of userData.visits) {
+      if (v?.category === 'Cinéma' && v?.orderedItem) {
+        const norm = normalizeMediaTitleForFilter(v.orderedItem);
+        if (norm) seenSet.add(norm);
+      }
+    }
+  }
+  if (userData.movieCategories && typeof userData.movieCategories === 'object') {
+    Object.keys(userData.movieCategories).forEach((k) => {
+      const norm = normalizeMediaTitleForFilter(k);
+      if (norm) seenSet.add(norm);
     });
   }
-  if (Array.isArray(userData.seenMoviesData)) {
-    userData.seenMoviesData.forEach((m) => {
-      if (m?.title && typeof m.title === 'string') seenSet.add(m.title.toLowerCase().trim());
+  if (userData.movieRankings && typeof userData.movieRankings === 'object') {
+    Object.values(userData.movieRankings).forEach((r) => {
+      addTitlesToSet(seenSet, r?.rankedTitles);
     });
   }
 
@@ -368,7 +520,7 @@ function findNearCompleteSaga(userData: SundayNotificationUserData): NearComplet
     const titles = Array.isArray(saga.movieTitles) ? saga.movieTitles.filter((t) => typeof t === 'string' && t.trim()) : [];
     if (titles.length < 2) continue;
 
-    const remaining = titles.filter((t) => !seenSet.has(t.toLowerCase().trim()));
+    const remaining = titles.filter((t) => !seenSet.has(normalizeMediaTitleForFilter(t)));
     const seenCount = titles.length - remaining.length;
 
     if (seenCount >= 1 && remaining.length === 1) {
@@ -403,36 +555,7 @@ function findNearCompleteSaga(userData: SundayNotificationUserData): NearComplet
 export async function buildSundayNotificationForUser(
   userData: SundayNotificationUserData
 ): Promise<SundayNotificationPayload> {
-  const normalizeList = (raw: any): { title: string; mediaType: 'movie' | 'tv'; existingPoster?: string }[] => {
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .map(item => {
-        let title = '';
-        let mediaType: 'movie' | 'tv' = 'movie';
-        let existingPoster: string | undefined = undefined;
-
-        if (typeof item === 'string') {
-          title = item.trim();
-        } else if (item && typeof item === 'object') {
-          title = typeof item.title === 'string' ? item.title.trim() : (typeof item.name === 'string' ? item.name.trim() : '');
-          if (item.type === 'tv' || item.mediaType === 'tv') {
-            mediaType = 'tv';
-          }
-          if (item.posterUrl && typeof item.posterUrl === 'string') {
-            existingPoster = item.posterUrl;
-          } else if (item.poster_path && typeof item.poster_path === 'string') {
-            existingPoster = item.poster_path.startsWith('http') ? item.poster_path : `https://image.tmdb.org/t/p/w500${item.poster_path}`;
-          } else if (item.image && typeof item.image === 'string') {
-            existingPoster = item.image;
-          }
-        }
-        return { title, mediaType, existingPoster };
-      })
-      .filter(item => item.title.length > 0 && !item.title.toLowerCase().startsWith('test') && !item.title.toLowerCase().includes('titre de test'));
-  };
-
-  const movies = normalizeList(userData.moviesToWatch).map(m => ({ ...m, mediaType: 'movie' as const }));
-  const series = normalizeList(userData.seriesToWatch).map(s => ({ ...s, mediaType: 'tv' as const }));
+  const { movies, series } = getRealWatchlistCandidates(userData);
 
   // Priorité intelligente : vérifier s'il ne reste qu'1 seul film pour boucler une saga !
   const nearSaga = findNearCompleteSaga(userData);

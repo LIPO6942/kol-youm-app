@@ -47,6 +47,8 @@ export type VisitLog = {
     country?: string; // Pays visité (ex: envoyé par Momenty / Passeport Momenty)
     source?: 'momenty' | 'app';
     isPending?: boolean;
+    awaitingOrderFollowup?: boolean;
+    orderFollowupNotified?: boolean;
     possibleCategories?: string[];
     momentyUrl?: string;
     momentyImageUrl?: string;
@@ -1081,11 +1083,23 @@ export async function addSeenSeriesWithDate(
 
     // ── Firestore sync in background (doesn't block UI) ──────────────────────
     if (uid && uid !== 'guest') {
+        const seriesWatchlistVariants = Array.from(
+            new Set([
+                series.title,
+                ...(localProfile?.seriesToWatch || []).filter((t: string) => cleanStr(t) === norm),
+            ])
+        );
+        const seriesRejectedVariants = Array.from(
+            new Set([
+                series.title,
+                ...(localProfile?.rejectedSeriesTitles || []).filter((t: string) => cleanStr(t) === norm),
+            ])
+        );
         const firestorePayload: Record<string, any> = {
-            seriesToWatch: arrayRemove(series.title),
+            seriesToWatch: arrayRemove(...seriesWatchlistVariants),
             seenSeriesTitles: arrayUnion(series.title),
             seenSeriesData: arrayUnion(seenSeries),
-            rejectedSeriesTitles: arrayRemove(series.title),
+            rejectedSeriesTitles: arrayRemove(...seriesRejectedVariants),
         };
         if (series.category) {
             firestorePayload[`seriesCategories.${norm}`] = series.category;
@@ -1256,12 +1270,24 @@ export async function addSeenMovieWithDate(
 
     // ── Firestore sync in background (doesn't block UI) ──────────────────────
     if (uid && uid !== 'guest') {
+        const movieWatchlistVariants = Array.from(
+            new Set([
+                movie.title,
+                ...(localProfile?.moviesToWatch || []).filter((t: string) => cleanStr(t) === norm),
+            ])
+        );
+        const movieRejectedVariants = Array.from(
+            new Set([
+                movie.title,
+                ...(localProfile?.rejectedMovieTitles || []).filter((t: string) => cleanStr(t) === norm),
+            ])
+        );
         const firestorePayload: Record<string, any> = {
-            moviesToWatch: arrayRemove(movie.title),
+            moviesToWatch: arrayRemove(...movieWatchlistVariants),
             seenMovieTitles: arrayUnion(movie.title),
             seenMoviesData: arrayUnion(seenMovie),
             // Remove from rejected list on Firestore too
-            rejectedMovieTitles: arrayRemove(movie.title),
+            rejectedMovieTitles: arrayRemove(...movieRejectedVariants),
         };
         if (movie.category) {
             firestorePayload[`movieCategories.${norm}`] = movie.category;
@@ -1870,7 +1896,15 @@ export async function addVisitLog(uid: string, visit: Omit<VisitLog, 'id'>) {
 export async function updateVisitLog(
     uid: string, 
     visitId: string, 
-    updates: { date?: number; orderedItem?: string; isPending?: boolean; category?: string; placeName?: string },
+    updates: {
+        date?: number;
+        orderedItem?: string;
+        isPending?: boolean;
+        awaitingOrderFollowup?: boolean;
+        orderFollowupNotified?: boolean;
+        category?: string;
+        placeName?: string;
+    },
     fallback?: { placeName?: string; date?: number }
 ) {
     if (!uid || uid === 'guest') return;

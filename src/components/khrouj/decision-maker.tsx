@@ -621,6 +621,13 @@ export default function DecisionMaker() {
     if (!user) return;
     try {
       const cleanedName = cleanPlaceName(suggestion.placeName);
+      const categoryLabel = selectedCategory?.label || 'Autre';
+      const needsOrderFollowup = ['Café', 'Restaurant', 'Fast Food', 'Brunch', 'Cinéma'].includes(categoryLabel);
+      const matchedPlace = allPlaces.find(
+        (p) =>
+          p.name.toLowerCase() === cleanedName.toLowerCase() &&
+          p.category.toLowerCase() === categoryLabel.toLowerCase()
+      );
       const visitStats = calculatePlaceVisitStats({
         placeName: cleanedName,
         userVisits: userProfile?.visits || [],
@@ -629,14 +636,25 @@ export default function DecisionMaker() {
       });
       await addVisitLog(user.uid, {
         placeName: cleanedName,
-        category: selectedCategory?.label || 'Autre',
-        date: Date.now()
+        category: categoryLabel,
+        date: Date.now(),
+        ...(matchedPlace?.zone ? { zone: matchedPlace.zone } : {}),
+        source: 'app',
+        ...(needsOrderFollowup ? { awaitingOrderFollowup: true } : {}),
       });
       toast({
         title: "✨ Visite enregistrée !",
-        description: <PlaceVisitToastContent stats={visitStats} />,
+        description: (
+          <div className="space-y-1">
+            <PlaceVisitToastContent stats={visitStats} />
+            {needsOrderFollowup && (
+              <p className="text-[11px] opacity-85">
+                On te demandera dans 2h ce que tu y as pris pour enrichir ton carnet.
+              </p>
+            )}
+          </div>
+        ),
         duration: 7000,
-
       });
       // Redirect to Maps
       window.open(suggestion.googleMapsUrl, '_blank', 'noopener,noreferrer');
@@ -1903,9 +1921,20 @@ export default function DecisionMaker() {
     const handleSaveVisit = async (visitId: string) => {
       if (!user) return;
 
-      const updates: { date?: number; orderedItem?: string; isPending?: boolean; category?: string; placeName?: string } = {};
+      const updates: {
+        date?: number;
+        orderedItem?: string;
+        isPending?: boolean;
+        awaitingOrderFollowup?: boolean;
+        category?: string;
+        placeName?: string;
+      } = {};
       if (editedDate) updates.date = new Date(editedDate).getTime();
-      updates.orderedItem = editedDish.trim() || undefined;
+      const trimmedDish = editedDish.trim();
+      updates.orderedItem = trimmedDish || undefined;
+      if (trimmedDish) {
+        updates.awaitingOrderFollowup = false;
+      }
 
       await updateVisitLog(user.uid, visitId, updates, { placeName });
 
@@ -2416,7 +2445,7 @@ export default function DecisionMaker() {
                     </div>
 
                     {/* Visit Info */}
-                    <div className="flex-1 min-w-0 pr-6">
+                    <div className="flex-1 min-w-0 pr-10">
                       <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                         <p className="font-bold text-sm sm:text-base text-foreground/90 group-hover:text-primary transition-colors leading-tight break-words flex items-center gap-1.5 flex-wrap">
                           <span>{visit.placeName}</span>
@@ -2451,7 +2480,7 @@ export default function DecisionMaker() {
                           {cat.label}
                         </span>
 
-                        {visit.orderedItem && (
+                        {visit.orderedItem ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted/60 text-muted-foreground text-[11px] font-medium max-w-full truncate">
                             {visit.category === 'Cinéma' ? (
                               <Film className="h-3 w-3 text-violet-600 shrink-0" />
@@ -2460,7 +2489,12 @@ export default function DecisionMaker() {
                             )}
                             <span className="truncate">{visit.orderedItem}</span>
                           </span>
-                        )}
+                        ) : visit.awaitingOrderFollowup ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+                            <Clock className="h-2.5 w-2.5 shrink-0" />
+                            <span>Commande à noter (2h après)</span>
+                          </span>
+                        ) : null}
                       </div>
 
                       {/* Free-text note for Kharjet */}
@@ -2485,8 +2519,8 @@ export default function DecisionMaker() {
                       </div>
                     </div>
 
-                    {/* Safe Delete Button */}
-                    <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                    {/* Safe Delete Button — always visible on mobile/touch, hover-reveal on desktop */}
+                    <div className="absolute right-2 top-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                       <Button
                         variant="ghost"
                         size="icon"

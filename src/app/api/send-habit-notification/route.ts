@@ -163,6 +163,7 @@ async function sendHabitNotifications(type: string) {
      const messages: any[] = [];
      const now = Date.now();
      const invalidTokens: { userId: string; token: string }[] = [];
+     const followupMarkedByUser: { userId: string; visits: any[] }[] = [];
      
      const processedTokens = new Set<string>();
      
@@ -173,7 +174,43 @@ async function sendHabitNotifications(type: string) {
          const visits = data.visits || [];
          const frequencies = getVisitFrequencies(visits);
          
-         let notificationToSent = null;
+         let notificationToSent: { title: string; body: string; url?: string; tag?: string; notifType?: string } | null = null;
+
+         // Priorité le soir (type !== 'morning') : relancer une visite "J'y vais !" faite il y a >= 2h sans plat renseigné
+         if (type !== 'morning') {
+             const twoHoursMs = 2 * 60 * 60 * 1000;
+             const twentyFourHoursMs = 24 * 60 * 60 * 1000;
+             const dueVisitIndex = Array.isArray(visits)
+                 ? visits.findIndex((v: any) => {
+                     if (!v?.awaitingOrderFollowup || v?.orderFollowupNotified) return false;
+                     if (typeof v?.orderedItem === 'string' && v.orderedItem.trim().length > 0) return false;
+                     const elapsed = now - Number(v?.date || 0);
+                     return elapsed >= twoHoursMs && elapsed <= twentyFourHoursMs;
+                 })
+                 : -1;
+
+             if (dueVisitIndex !== -1) {
+                 const targetVisit = visits[dueVisitIndex];
+                 const isCinema = targetVisit.category === 'Cinéma';
+                 notificationToSent = {
+                     title: isCinema
+                         ? `🎬 Quel film à ${targetVisit.placeName} ?`
+                         : `🍽️ Qu'as-tu pris chez ${targetVisit.placeName} ?`,
+                     body: isCinema
+                         ? 'Note le film vu pour enrichir ton profil Tfarrej & Khrouj !'
+                         : 'Tu y es passé tout à l\'heure. Ajoute ce que tu as pris !',
+                     url: '/khrouj',
+                     tag: 'visit-order-followup',
+                     notifType: 'visit_followup',
+                 };
+                 const nextVisits = visits.map((v: any, idx: number) =>
+                     idx === dueVisitIndex ? { ...v, orderFollowupNotified: true } : v
+                 );
+                 followupMarkedByUser.push({ userId: doc.id, visits: nextVisits });
+             }
+         }
+
+         if (!notificationToSent) {
 
          for (const f of frequencies) {
              // Exclure formellement Kharjet de tout envoi de notification
@@ -198,7 +235,12 @@ async function sendHabitNotifications(type: string) {
              }
          }
 
+         }
+
          if (notificationToSent) {
+             const notifUrl = notificationToSent.url || '/';
+             const notifTag = notificationToSent.tag || 'habit-reminder';
+             const notifType = notificationToSent.notifType || 'habit';
              // Récupérer TOUS les tokens de cet utilisateur (PWA + navigateur)
              const userTokens: string[] = [];
              if (Array.isArray(data.fcmTokens) && data.fcmTokens.length > 0) {
@@ -213,13 +255,16 @@ async function sendHabitNotifications(type: string) {
                  messages.push({
                      token,
                      userId: doc.id,
-                     notification: notificationToSent,
+                     notification: {
+                         title: notificationToSent!.title,
+                         body: notificationToSent!.body,
+                     },
                      data: {
-                         url: '/',
-                         title: notificationToSent.title,
-                         body: notificationToSent.body,
-                         tag: 'habit-reminder',
-                         type: 'habit'
+                         url: notifUrl,
+                         title: notificationToSent!.title,
+                         body: notificationToSent!.body,
+                         tag: notifTag,
+                         type: notifType
                      },
                      webpush: {
                           headers: {
@@ -229,10 +274,10 @@ async function sendHabitNotifications(type: string) {
                           notification: {
                               icon: '/icons/icon-192x192.png',  // icône dans le drawer
                               badge: '/icons/badge-96x96.png',  // icône barre de statut (monochrome)
-                              tag: 'habit-reminder',
+                              tag: notifTag,
                               renotify: false,
                           },
-                          fcmOptions: { link: '/' },
+                          fcmOptions: { link: notifUrl },
                      }
                  });
              });
@@ -269,6 +314,17 @@ async function sendHabitNotifications(type: string) {
      } catch (err) {
          console.error('[Send Habit Notification] Erreur envoi batch:', err);
          return NextResponse.json({ success: false, error: 'Erreur lors de l\'envoi batch' }, { status: 500 });
+     }
+
+     // Marquer les visites relancées pour ne pas renvoyer la notification de suivi deux fois
+     for (const item of followupMarkedByUser) {
+         try {
+             await db.collection('users').doc(item.userId).update({
+                 visits: item.visits,
+             });
+         } catch (e) {
+             console.warn(`[Send Habit Notification] Erreur marquage orderFollowupNotified pour user ${item.userId}:`, e);
+         }
      }
 
      // Nettoyage des tokens invalides (ne désactive PAS notificationsEnabled du profil utilisateur)
