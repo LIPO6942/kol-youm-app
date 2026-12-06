@@ -3909,7 +3909,13 @@ export default function DecisionMaker() {
             {(stats.weekendHQ || stats.passportStats.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {stats.weekendHQ && <WeekendHQCard hq={stats.weekendHQ} />}
-                {stats.passportStats.length > 0 && <CulinaryPassport stats={stats.passportStats} />}
+                {stats.passportStats.length > 0 && (
+                  <CulinaryPassport
+                    stats={stats.passportStats}
+                    visits={userProfile?.visits || []}
+                    customDishRules={userProfile?.customDishRules || {}}
+                  />
+                )}
               </div>
             )}
           </div>

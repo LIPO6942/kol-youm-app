@@ -1,9 +1,14 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { CategoryStat } from '@/lib/khrouj-stats-utils';
+import {
+    CategoryStat,
+    getCulinaryPassport,
+    type PassportPlaceCategoryFilter,
+} from '@/lib/khrouj-stats-utils';
+import type { VisitLog } from '@/lib/firebase/firestore';
 import { 
     Globe, 
     ArrowRight,
@@ -24,7 +29,8 @@ import {
     X,
     Sparkles,
     Plane,
-    Check
+    Check,
+    Sandwich
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -32,6 +38,8 @@ import { cn } from "@/lib/utils";
 
 interface CulinaryPassportProps {
     stats: CategoryStat[];
+    visits?: VisitLog[];
+    customDishRules?: Record<string, string>;
 }
 
 const COLORS = ['#f97316', '#f59e0b', '#8b5cf6', '#ec4899', '#3b82f6', '#06b6d4', '#10b981', '#f43f5e'];
@@ -125,11 +133,12 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
 
     if (!open || stats.length === 0) return null;
 
-    const s = stats[currentIdx];
+    const safeIdx = Math.min(currentIdx, Math.max(0, stats.length - 1));
+    const s = stats[safeIdx];
     const flag = CUISINE_FLAGS[s.category] || '🍽️';
-    const color = COLORS[currentIdx % COLORS.length];
-    const isFirst = currentIdx === 0;
-    const isLast = currentIdx === stats.length - 1;
+    const color = COLORS[safeIdx % COLORS.length];
+    const isFirst = safeIdx === 0;
+    const isLast = safeIdx === stats.length - 1;
 
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -169,7 +178,7 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
 
                     {/* Index counter */}
                     <div className="absolute top-4 left-4 text-[10px] font-black text-white/80 uppercase tracking-widest bg-black/20 px-2.5 py-0.5 rounded-full backdrop-blur-sm">
-                        {currentIdx + 1} / {stats.length}
+                        {safeIdx + 1} / {stats.length}
                     </div>
 
                     {/* Big flag */}
@@ -229,9 +238,22 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
                                             <p className="font-bold text-sm text-foreground truncate">
                                                 {place.name}
                                             </p>
-                                            <div className="flex items-center gap-1.5 mt-0.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                                                 <Star className="h-2.5 w-2.5 text-amber-500 fill-amber-500 shrink-0" />
                                                 <span className="text-[10px] font-semibold text-muted-foreground">{place.count} {place.count > 1 ? 'escales' : 'escale'}</span>
+                                                {place.placeCategories?.map((pCat) => (
+                                                    <span
+                                                        key={pCat}
+                                                        className={cn(
+                                                            "text-[9px] font-bold px-1.5 py-0.2 rounded-full border",
+                                                            pCat.toLowerCase().includes('fast')
+                                                                ? "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25"
+                                                                : "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25"
+                                                        )}
+                                                    >
+                                                        {pCat}
+                                                    </span>
+                                                ))}
                                             </div>
                                             {place.specialties.length > 0 && (
                                                 <p className="text-[9px] text-primary font-bold italic truncate mt-0.5">
@@ -257,7 +279,7 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
                 {/* Footer navigation */}
                 <div className="p-4 bg-muted/20 border-t border-border/60 flex items-center justify-between gap-2">
                     <button
-                        onClick={() => goTo(currentIdx - 1)}
+                        onClick={() => goTo(safeIdx - 1)}
                         disabled={isFirst}
                         aria-label="Cuisine précédente"
                         className={cn(
@@ -279,7 +301,7 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
                                 aria-label={`Aller à la page ${i + 1}`}
                                 className={cn(
                                     "rounded-full transition-all duration-300 shrink-0",
-                                    i === currentIdx
+                                    i === safeIdx
                                         ? "h-2 w-6 bg-primary"
                                         : "h-2 w-2 bg-muted-foreground/20 hover:bg-primary/50"
                                 )}
@@ -288,7 +310,7 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
                     </div>
 
                     <button
-                        onClick={() => goTo(currentIdx + 1)}
+                        onClick={() => goTo(safeIdx + 1)}
                         disabled={isLast}
                         aria-label="Cuisine suivante"
                         className={cn(
@@ -307,9 +329,37 @@ function CollectionCarousel({ stats, open, onClose }: { stats: CategoryStat[], o
 }
 
 // ── Main Culinary Passport Component ──────────────────────────────────────────
-export function CulinaryPassport({ stats }: CulinaryPassportProps) {
+export function CulinaryPassport({ stats, visits, customDishRules }: CulinaryPassportProps) {
+    const [placeFilter, setPlaceFilter] = useState<PassportPlaceCategoryFilter>('all');
     const [activeCategory, setActiveCategory] = useState<CategoryStat | null>(null);
     const [isCollectionOpen, setIsCollectionOpen] = useState(false);
+
+    const restaurantStats = useMemo(
+        () => (visits ? getCulinaryPassport(visits, customDishRules || {}, 'Restaurant') : []),
+        [visits, customDishRules]
+    );
+    const fastFoodStats = useMemo(
+        () => (visits ? getCulinaryPassport(visits, customDishRules || {}, 'Fast Food') : []),
+        [visits, customDishRules]
+    );
+
+    const activeStats = useMemo(() => {
+        if (!visits || placeFilter === 'all') return stats;
+        return placeFilter === 'Restaurant' ? restaurantStats : fastFoodStats;
+    }, [visits, placeFilter, stats, restaurantStats, fastFoodStats]);
+
+    const restaurantEscales = useMemo(
+        () => restaurantStats.reduce((sum, s) => sum + s.count, 0),
+        [restaurantStats]
+    );
+    const fastFoodEscales = useMemo(
+        () => fastFoodStats.reduce((sum, s) => sum + s.count, 0),
+        [fastFoodStats]
+    );
+    const totalEscales = useMemo(
+        () => stats.reduce((sum, s) => sum + s.count, 0),
+        [stats]
+    );
 
     const getExplorerRank = (count: number) => {
         if (count >= 8) return { label: "Légende Gastronomique", icon: Crown, color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10 border-amber-500/30" };
@@ -318,9 +368,9 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
         return { label: "Novice Culinaire", icon: MapPin, color: "text-slate-600 dark:text-slate-400", bg: "bg-slate-500/10 border-slate-500/30" };
     };
 
-    const rank = getExplorerRank(stats.length);
-    const chartData = stats.filter(s => s.percentage > 0);
-    const missingInsight = stats.slice(0, 5).find(s => s.daysSinceLastVisit > 10);
+    const rank = getExplorerRank(activeStats.length);
+    const chartData = activeStats.filter(s => s.percentage > 0);
+    const missingInsight = activeStats.slice(0, 5).find(s => s.daysSinceLastVisit > 10);
 
     if (stats.length === 0) return null;
 
@@ -352,7 +402,7 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                                     </div>
                                     <span className="text-[11px] text-muted-foreground font-medium hidden sm:inline">•</span>
                                     <span className="text-[11px] text-muted-foreground font-medium hidden sm:inline">
-                                        {stats.length} culture{stats.length > 1 ? 's' : ''} explorée{stats.length > 1 ? 's' : ''}
+                                        {activeStats.length} culture{activeStats.length > 1 ? 's' : ''} explorée{activeStats.length > 1 ? 's' : ''}
                                     </span>
                                 </div>
                             </div>
@@ -361,21 +411,96 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                         {/* Quick action button in header */}
                         <div className="flex items-center justify-between sm:justify-end gap-2 pt-1 sm:pt-0">
                             <span className="text-[11px] text-muted-foreground font-medium sm:hidden">
-                                {stats.length} culture{stats.length > 1 ? 's' : ''} explorée{stats.length > 1 ? 's' : ''}
+                                {activeStats.length} culture{activeStats.length > 1 ? 's' : ''} explorée{activeStats.length > 1 ? 's' : ''}
                             </span>
-                            <button
-                                onClick={() => setIsCollectionOpen(true)}
-                                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-primary/10 hover:bg-primary/15 text-primary transition-all active:scale-95 border border-primary/20"
-                            >
-                                <Plane className="h-3.5 w-3.5" />
-                                <span>Voir Collection</span>
-                            </button>
+                            {activeStats.length > 0 && (
+                                <button
+                                    onClick={() => setIsCollectionOpen(true)}
+                                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-primary/10 hover:bg-primary/15 text-primary transition-all active:scale-95 border border-primary/20"
+                                >
+                                    <Plane className="h-3.5 w-3.5" />
+                                    <span>Voir Collection</span>
+                                </button>
+                            )}
                         </div>
                     </div>
+
+                    {/* Filtre Restaurant vs Fast Food */}
+                    {visits && (
+                        <div className="grid grid-cols-3 gap-1.5 mt-3.5 p-1 rounded-2xl bg-background/70 dark:bg-slate-900/60 border border-border/60">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPlaceFilter('all');
+                                    setActiveCategory(null);
+                                }}
+                                className={cn(
+                                    "flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer",
+                                    placeFilter === 'all'
+                                        ? "bg-primary text-primary-foreground shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                                )}
+                            >
+                                <Globe className="h-3 w-3 shrink-0" />
+                                <span>Tout</span>
+                                <span className={cn("text-[9px] px-1 rounded-full", placeFilter === 'all' ? "bg-white/20 text-white" : "bg-muted text-muted-foreground")}>
+                                    {totalEscales}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPlaceFilter('Restaurant');
+                                    setActiveCategory(null);
+                                }}
+                                className={cn(
+                                    "flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer",
+                                    placeFilter === 'Restaurant'
+                                        ? "bg-red-600 text-white shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                                )}
+                            >
+                                <Pizza className="h-3 w-3 shrink-0" />
+                                <span className="truncate">Restaurant</span>
+                                <span className={cn("text-[9px] px-1 rounded-full", placeFilter === 'Restaurant' ? "bg-white/20 text-white" : "bg-muted text-muted-foreground")}>
+                                    {restaurantEscales}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPlaceFilter('Fast Food');
+                                    setActiveCategory(null);
+                                }}
+                                className={cn(
+                                    "flex items-center justify-center gap-1 py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer",
+                                    placeFilter === 'Fast Food'
+                                        ? "bg-orange-500 text-white shadow-sm"
+                                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                                )}
+                            >
+                                <Sandwich className="h-3 w-3 shrink-0" />
+                                <span className="truncate">Fast Food</span>
+                                <span className={cn("text-[9px] px-1 rounded-full", placeFilter === 'Fast Food' ? "bg-white/20 text-white" : "bg-muted text-muted-foreground")}>
+                                    {fastFoodEscales}
+                                </span>
+                            </button>
+                        </div>
+                    )}
                 </CardHeader>
 
                 <CardContent className="p-0">
-                    {/* Modern 2-Column Split */}
+                    {activeStats.length === 0 ? (
+                        <div className="p-8 text-center space-y-2">
+                            <UtensilsCrossed className="h-8 w-8 mx-auto text-muted-foreground/30" />
+                            <p className="text-xs font-bold text-muted-foreground">
+                                Aucune escale {placeFilter !== 'all' ? `en catégorie ${placeFilter}` : ''} enregistrée pour le moment.
+                            </p>
+                        </div>
+                    ) : (
+                    /* Modern 2-Column Split */
                     <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border/60">
                         {/* Left: Interactive Gastronomy Donut */}
                         <div className="p-5 flex flex-col items-center justify-center relative overflow-hidden bg-gradient-to-b from-card to-muted/20">
@@ -454,7 +579,7 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                {stats.slice(0, 4).map((s, idx) => {
+                                {activeStats.slice(0, 4).map((s, idx) => {
                                     const flag = CUISINE_FLAGS[s.category] || '🍽️';
                                     const color = COLORS[idx % COLORS.length];
                                     return (
@@ -494,7 +619,7 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                             {/* Quick open all stamps */}
                             <div className="pt-2 flex items-center justify-between border-t border-border/40">
                                 <div className="flex items-center gap-1">
-                                    {stats.map((_, i) => (
+                                    {activeStats.map((_, i) => (
                                         <div 
                                             key={i} 
                                             className={cn(
@@ -508,11 +633,12 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                                     onClick={() => setIsCollectionOpen(true)}
                                     className="text-[10px] font-black text-primary uppercase tracking-widest flex items-center gap-1 hover:gap-1.5 transition-all outline-none"
                                 >
-                                    Feuilleter tout ({stats.length}) <ArrowRight className="h-3 w-3" />
+                                    Feuilleter tout ({activeStats.length}) <ArrowRight className="h-3 w-3" />
                                 </button>
                             </div>
                         </div>
                     </div>
+                    )}
                 </CardContent>
             </Card>
 
@@ -532,7 +658,7 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                                 </DialogTitle>
                             </div>
                             <DialogDescription className="text-white/90 text-xs sm:text-sm font-medium">
-                                Vos meilleures escales pour savourer la cuisine {activeCategory?.category}.
+                                Vos meilleures escales {placeFilter !== 'all' ? `(${placeFilter}) ` : ''}pour savourer la cuisine {activeCategory?.category}.
                             </DialogDescription>
                         </DialogHeader>
                     </div>
@@ -557,9 +683,22 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
                                         </div>
                                         <div className="min-w-0">
                                             <p className="font-bold text-sm text-foreground truncate">{place.name}</p>
-                                            <div className="flex items-center gap-1.5 mt-0.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                                                 <Star className="h-2.5 w-2.5 text-amber-500 fill-amber-500 shrink-0" />
                                                 <span className="text-[10px] font-semibold text-muted-foreground">{place.count} {place.count > 1 ? 'escales' : 'escale'}</span>
+                                                {place.placeCategories?.map((pCat) => (
+                                                    <span
+                                                        key={pCat}
+                                                        className={cn(
+                                                            "text-[9px] font-bold px-1.5 py-0.2 rounded-full border",
+                                                            pCat.toLowerCase().includes('fast')
+                                                                ? "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25"
+                                                                : "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25"
+                                                        )}
+                                                    >
+                                                        {pCat}
+                                                    </span>
+                                                ))}
                                             </div>
                                             {place.specialties.length > 0 && (
                                                 <p className="text-[9px] text-primary font-bold italic truncate mt-0.5">
@@ -590,7 +729,7 @@ export function CulinaryPassport({ stats }: CulinaryPassportProps) {
 
             {/* Swipeable Collection Carousel */}
             <CollectionCarousel
-                stats={stats}
+                stats={activeStats}
                 open={isCollectionOpen}
                 onClose={() => setIsCollectionOpen(false)}
             />

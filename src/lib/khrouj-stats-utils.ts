@@ -9,11 +9,13 @@ export type WeekendHQResult = {
     lastVisitDate: number;
 } | null;
 
+export type PassportPlaceCategoryFilter = 'all' | 'Restaurant' | 'Fast Food';
+
 export type CategoryStat = {
     category: string;
     count: number;
     percentage: number;
-    topPlaces: { name: string; count: number; specialties: string[] }[];
+    topPlaces: { name: string; count: number; specialties: string[]; placeCategories?: string[] }[];
     lastVisit: number;
     // For insights
     daysSinceLastVisit: number;
@@ -543,18 +545,39 @@ export function getWeekendHQ(visits: VisitLog[] = []): WeekendHQResult {
 }
 
 
-export function getCulinaryPassport(visits: VisitLog[] = [], customDishRules: Record<string, string> = {}): CategoryStat[] {
+export function matchesPassportCategoryFilter(
+    visitCategory: string | undefined,
+    filter: PassportPlaceCategoryFilter = 'all'
+): boolean {
+    if (filter === 'all') return true;
+    const normCat = normalize(visitCategory || '');
+    if (filter === 'Fast Food') {
+        return normCat.includes('fast food') || normCat.includes('fast-food') || normCat.includes('fastfood');
+    }
+    if (filter === 'Restaurant') {
+        return normCat.includes('restaurant') && !normCat.includes('fast');
+    }
+    return true;
+}
+
+export function getCulinaryPassport(
+    visits: VisitLog[] = [],
+    customDishRules: Record<string, string> = {},
+    categoryFilter: PassportPlaceCategoryFilter = 'all'
+): CategoryStat[] {
     if (!visits.length) return [];
 
     const cuisineStats: Record<string, {
         count: number;
-        places: Record<string, { count: number; items: Record<string, number> }>;
+        places: Record<string, { count: number; items: Record<string, number>; categories: Set<string> }>;
         lastVisit: number
     }> = {};
 
     let totalCategorized = 0;
 
     visits.forEach(visit => {
+        if (!matchesPassportCategoryFilter(visit.category, categoryFilter)) return;
+
         // Detect Cuisine/Nation
         const cuisine = detectCuisine(visit, customDishRules);
 
@@ -567,10 +590,13 @@ export function getCulinaryPassport(visits: VisitLog[] = [], customDishRules: Re
         cuisineStats[cuisine].count += 1;
 
         if (!cuisineStats[cuisine].places[visit.placeName]) {
-            cuisineStats[cuisine].places[visit.placeName] = { count: 0, items: {} };
+            cuisineStats[cuisine].places[visit.placeName] = { count: 0, items: {}, categories: new Set() };
         }
 
         cuisineStats[cuisine].places[visit.placeName].count += 1;
+        if (visit.category) {
+            cuisineStats[cuisine].places[visit.placeName].categories.add(visit.category);
+        }
 
         const primaryItemText = visit.orderedItem || visit.dishName || (visit as any).description || '';
         if (primaryItemText) {
@@ -603,7 +629,8 @@ export function getCulinaryPassport(visits: VisitLog[] = [], customDishRules: Re
                 return {
                     name,
                     count: placeData.count,
-                    specialties
+                    specialties,
+                    placeCategories: Array.from(placeData.categories),
                 };
             });
 
