@@ -2087,6 +2087,9 @@ export default function DecisionMaker() {
     const [selectedPeriod, setSelectedPeriod] = useState<string>('all');
     const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'name'>('newest');
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+    const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
+    const [visitToDelete, setVisitToDelete] = useState<VisitLog | null>(null);
+    const [isDeletingVisit, setIsDeletingVisit] = useState(false);
 
     const [isRestoring, setIsRestoring] = React.useState(false);
     const [restoreResult, setRestoreResult] = React.useState<{ visits: number; places: number; movies: number } | null>(null);
@@ -2428,15 +2431,18 @@ export default function DecisionMaker() {
                   label: visit.category || 'Autre'
                 };
                 const isMomenty = isMomentyVisit(visit);
+                const isSelected = selectedVisitId === visit.id;
 
                 return (
                   <div
                     key={visit.id}
+                    onClick={() => setSelectedVisitId(prev => (prev === visit.id ? null : visit.id))}
                     className={cn(
-                      "group flex items-start gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border transition-all duration-300 relative overflow-hidden",
+                      "group flex items-start gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border transition-all duration-200 relative overflow-hidden cursor-pointer",
                       isMomenty
                         ? "bg-card/70 border-pink-200/50 dark:border-pink-900/40 hover:border-pink-400 hover:shadow-md hover:bg-white dark:hover:bg-card"
-                        : "bg-card/50 hover:bg-white dark:hover:bg-card hover:shadow-md hover:border-primary/20"
+                        : "bg-card/50 hover:bg-white dark:hover:bg-card hover:shadow-md hover:border-primary/20",
+                      isSelected && "ring-1 ring-primary/35 border-primary/40 bg-white dark:bg-card shadow-sm"
                     )}
                   >
                     {/* Category Icon Badge */}
@@ -2475,23 +2481,23 @@ export default function DecisionMaker() {
                           )}
                         </div>
 
-                        {/* Safe Delete Button aligned on title row so remaining rows keep full width */}
-                        <div className="shrink-0 -mr-1 -mt-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-destructive hover:bg-destructive/10 rounded-lg"
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              if (!user) return;
-                              await deleteVisitLog(user.uid, visit.id, { placeName: visit.placeName, date: visit.date });
-                              toast({ title: "Visite supprimée" });
-                            }}
-                            title="Supprimer cette visite"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+                        {/* Delete button revealed only when user taps/clicks the row */}
+                        {isSelected && (
+                          <div className="shrink-0 -mr-1 -mt-0.5 animate-in fade-in-0 zoom-in-95 duration-150">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-destructive bg-destructive/10 hover:bg-destructive/20 rounded-lg"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setVisitToDelete(visit);
+                              }}
+                              title="Supprimer cette visite"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        )}
                       </div>
 
                       {/* Category and Orders */}
@@ -2545,6 +2551,69 @@ export default function DecisionMaker() {
             )}
           </div>
         </ScrollArea>
+
+        <Dialog
+          open={Boolean(visitToDelete)}
+          onOpenChange={(open) => {
+            if (!open && !isDeletingVisit) setVisitToDelete(null);
+          }}
+        >
+          <DialogContent
+            overlayClassName="z-[165] bg-slate-900/35 backdrop-blur-sm"
+            className="z-[170] w-[calc(100vw-2rem)] max-w-sm rounded-3xl p-5 bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/15 shadow-2xl"
+          >
+            <DialogHeader className="text-left space-y-1.5">
+              <DialogTitle className="text-lg font-headline font-bold flex items-center gap-2 text-destructive">
+                <Trash2 className="h-4 w-4 shrink-0" />
+                <span>Supprimer cette visite ?</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Voulez-vous vraiment supprimer votre visite à{' '}
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {visitToDelete?.placeName}
+                </span>
+                {visitToDelete?.date
+                  ? ` du ${new Date(visitToDelete.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                  : ''}{' '}
+                ? Cette action est irréversible.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="flex-row gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isDeletingVisit}
+                onClick={() => setVisitToDelete(null)}
+                className="flex-1 rounded-xl"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isDeletingVisit}
+                onClick={async () => {
+                  if (!user || !visitToDelete) return;
+                  setIsDeletingVisit(true);
+                  try {
+                    await deleteVisitLog(user.uid, visitToDelete.id, {
+                      placeName: visitToDelete.placeName,
+                      date: visitToDelete.date,
+                    });
+                    toast({ title: "Visite supprimée" });
+                    setSelectedVisitId(null);
+                    setVisitToDelete(null);
+                  } finally {
+                    setIsDeletingVisit(false);
+                  }
+                }}
+                className="flex-1 rounded-xl font-bold"
+              >
+                {isDeletingVisit ? 'Suppression...' : 'Supprimer'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   };
