@@ -2208,7 +2208,7 @@ export default function DecisionMaker() {
     };
 
     return (
-      <div className="flex flex-col h-full space-y-3">
+      <div className="flex flex-col h-full min-h-0 min-w-0 w-full space-y-3">
         {/* Top Stats Banner */}
         <div className="grid grid-cols-3 gap-2 px-1 pt-1">
           <div className="bg-primary/5 border border-primary/15 rounded-2xl p-2.5 flex flex-col items-center justify-center text-center">
@@ -2243,8 +2243,8 @@ export default function DecisionMaker() {
         </div>
 
         {/* Search Bar and Quick Actions */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
+        <div className="flex items-center gap-2 min-w-0 w-full">
+          <div className="relative flex-1 min-w-0">
             <Search className={cn("absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 transition-colors duration-200", isSearchFocused ? "text-primary" : "text-muted-foreground/60")} />
             <Input
               placeholder="Rechercher un lieu, un plat..."
@@ -2284,8 +2284,8 @@ export default function DecisionMaker() {
         </div>
 
         {/* Categories Horizontal Scrollbar - Native smooth horizontal scroll */}
-        <div className="relative w-full">
-          <div className="flex gap-1.5 overflow-x-auto pb-1.5 pt-0.5 scrollbar-none touch-pan-x scroll-smooth -mx-1 px-1">
+        <div className="relative w-full min-w-0 overflow-hidden">
+          <div className="flex gap-1.5 overflow-x-auto pb-1.5 pt-0.5 scrollbar-none touch-pan-x scroll-smooth">
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
@@ -2401,8 +2401,8 @@ export default function DecisionMaker() {
         </div>
 
         {/* Main List of Visits */}
-        <ScrollArea className="h-[55vh] -mx-6 px-6">
-          <div className="space-y-2.5 pb-6">
+        <ScrollArea className="h-[52vh] w-full min-w-0">
+          <div className="space-y-2.5 pb-6 pr-2.5 min-w-0 w-full">
             {sortedVisits.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center gap-3 text-muted-foreground">
                 <div className="h-12 w-12 bg-muted/40 rounded-full flex items-center justify-center">
@@ -2445,7 +2445,7 @@ export default function DecisionMaker() {
                     </div>
 
                     {/* Visit Info */}
-                    <div className="flex-1 min-w-0 pr-10">
+                    <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                         <p className="font-bold text-sm sm:text-base text-foreground/90 group-hover:text-primary transition-colors leading-tight break-words flex items-center gap-1.5 flex-wrap">
                           <span>{visit.placeName}</span>
@@ -2520,7 +2520,7 @@ export default function DecisionMaker() {
                     </div>
 
                     {/* Safe Delete Button — always visible on mobile/touch, hover-reveal on desktop */}
-                    <div className="absolute right-2 top-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                    <div className="shrink-0 self-start opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                       <Button
                         variant="ghost"
                         size="icon"
@@ -3487,7 +3487,7 @@ export default function DecisionMaker() {
                 </CardContent>
               </Card>
             </DialogTrigger>
-            <DialogContent className="max-w-lg sm:max-w-xl w-[95%] rounded-3xl max-h-[88vh] overflow-hidden grid grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
+            <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:w-full sm:max-w-xl rounded-3xl max-h-[88vh] overflow-hidden grid grid-cols-1 grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
               <div className="bg-gradient-to-br from-primary/15 via-primary/5 to-background p-5 sm:p-6 pb-4 relative overflow-hidden border-b">
                 <div className="absolute right-[-10px] top-[-10px] opacity-10 rotate-12 pointer-events-none">
                   <History className="h-28 w-28 text-primary" />
@@ -3509,7 +3509,7 @@ export default function DecisionMaker() {
                 </DialogHeader>
               </div>
 
-              <div className="p-4 sm:p-5 pt-3 overflow-hidden">
+              <div className="p-4 sm:p-5 pt-3 overflow-hidden min-w-0 w-full flex flex-col">
                 <GlobalHistoryList />
               </div>
             </DialogContent>
