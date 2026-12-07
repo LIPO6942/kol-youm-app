@@ -775,6 +775,7 @@ export default function DecisionMaker() {
       'Libanais/Oriental': { keywords: ['libanais', 'chawarma', 'shawarma', 'falafel', 'kebab', 'kabab', 'kabeb', 'kebeb', 'taouk', 'chich taouk', ...ORIENTAL_PRIORITY_DISH_KEYWORDS, 'mchakkel', 'mchakel', 'tahina', 'tahini', 'tahine', 'arayes', 'manakish', 'manouche'], emoji: '🥙' },
       'Salade/Bowl': { keywords: ['salade', 'healthy', 'bowl'], emoji: '🥗' },
       'Plat Tunisien': { keywords: ['fricassé', 'ojja', 'kammounia', 'brik', 'couscous', 'tunisien', 'mloukhia'], emoji: '🇹🇳' },
+      'Plat Marocain': { keywords: ['msemen', 'msamen', 'mssamen', 'msammen', 'msemmen', 'msamemn', 'pastilla', 'rfissa', 'harira', 'tanjia', 'tagine', 'baghrir', 'batbout', 'chebakia', 'briouate', 'marocain', 'marocaine'], emoji: '🇲🇦' },
     };
 
     // QG du Mois Logic (Last 30 days)

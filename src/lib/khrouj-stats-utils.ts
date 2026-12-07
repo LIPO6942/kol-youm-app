@@ -79,6 +79,9 @@ export function getDishEmoji(text: string): string {
     if (t.includes('maqloub') || t.includes('makloub') || t.includes('maklob')) return '🥙';
     if (t.includes('chapati') || t.includes('chappati')) return '🥪';
     if (t.includes('mlawi') || t.includes('melaoui') || t.includes('mlewi')) return '🌯';
+    if (t.includes('msemen') || t.includes('msamen') || t.includes('mssamen') || t.includes('msammen') || t.includes('msemmen') || t.includes('msamemn') || t.includes('baghrir') || t.includes('batbout') || t.includes('harcha')) return '🫓';
+    if (t.includes('pastilla') || t.includes('bastilla')) return '🥧';
+    if (t.includes('harira') || t.includes('tagine') || t.includes('tanjia')) return '🍲';
 
     // Tunisian Specialties
     if (t.includes('fricassé') || t.includes('fricasse')) return '🥪';
@@ -249,6 +252,7 @@ export const CUISINE_META: Record<string, CuisineMetaInfo> = {
     'Coréen': { flag: '🇰🇷', color: '#6366f1', gradStart: '#818cf8', gradEnd: '#4338ca', gradient: 'from-indigo-600 via-blue-600 to-cyan-500' },
     'Grec': { flag: '🇬🇷', color: '#0284c7', gradStart: '#38bdf8', gradEnd: '#0369a1', gradient: 'from-sky-600 via-cyan-600 to-blue-500' },
     'Vietnamien': { flag: '🇻🇳', color: '#10b981', gradStart: '#6ee7b7', gradEnd: '#047857', gradient: 'from-emerald-600 via-green-600 to-teal-500' },
+    'Marocain': { flag: '🇲🇦', color: '#b91c1c', gradStart: '#ef4444', gradEnd: '#15803d', gradient: 'from-red-700 via-rose-700 to-emerald-700' },
 };
 
 export const CUISINE_OPTIONS: string[] = Object.keys(CUISINE_META);
@@ -515,6 +519,26 @@ const CUISINE_KEYWORD_GROUPS: Record<string, CuisineKeywordGroup> = {
         ],
         origins: ['vietnamien', 'vietnamienne', 'vietnamese', 'vietnam', 'saigon', 'hanoi'],
     },
+    'Marocain': {
+        dishes: [
+            'msemen', 'msemens', 'msamen', 'msamens', 'mssamen', 'mssamens', 'msammen', 'msammens',
+            'msemmen', 'mssemmen', 'mesemen', 'messemen', 'mesamen', 'messamen',
+            'msamemn', 'mssamemn', 'msemem', 'msamn', 'msemn', 'msamne', 'msemne', 'msemna', 'msamna',
+            'm semen', 'm samen', 'm ssamen', 'مسمن',
+            'rghaif', 'rghayef', 'reghaif',
+            'pastilla', 'bastilla', 'pastila', 'bastila', 'bistilla',
+            'rfissa', 'trid', 'seffa', 'medfouna marocaine',
+            'harira', 'hrira', 'bissara', 'bessara',
+            'tanjia', 'tangia', 'tagine', 'tagines',
+            'tajine marocain', 'tajine pruneaux', 'tajine citron', 'tajine kefta', 'tajine olives',
+            'couscous marocain', 'couscous tfaya', 'tfaya', 'couscous sept legumes',
+            'zaalouk', 'zalouk', 'taktouka', 'briouate', 'briouates', 'briwat',
+            'baghrir', 'beghrir', 'batbout', 'harcha', 'mrouzia', 'khlii', 'khli3', 'maakouda', 'makouda',
+            'chebakia', 'chebbakia', 'sellou', 'sfouf', 'kaab el ghazal', 'cornes de gazelle', 'corne de gazelle', 'ghriba',
+            'the marocain', 'atay',
+        ],
+        origins: ['marocain', 'marocaine', 'moroccan', 'maroc', 'morocco', 'marrakech', 'casablanca', 'fes', 'tanger'],
+    },
 };
 
 interface PreparedKeyword {
@@ -624,6 +648,12 @@ export function detectDishCuisine(
     // 2. Priorité explicite pour sojok / maajouka / maajou9a et leurs dérivés
     if (matchesOrientalPriorityDish(rawDishText)) {
         return 'Oriental';
+    }
+
+    // 2b. Détection souple pour msemen / msamen / mssamen / msamemn et toutes variantes orthographiques (quel que soit le mot qui suit)
+    const collapsedMsemenTokens = normSearch.replace(/\bm\s+s/g, 'ms').split(' ').filter(Boolean);
+    if (collapsedMsemenTokens.some((tok) => /^m+e?s+[ae]+m+[ae]*[mn]+[ae]?s?$/.test(tok))) {
+        return 'Marocain';
     }
 
     // 3. Multi-word dish phrases exact/singular match (ex: "ravioli chinois", "cordon bleu", "pad thai")
