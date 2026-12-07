@@ -232,6 +232,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         });
         return;
       }
+      if (e.type === 'kolyoum_custom_dish_rules_updated' && detail?.customDishRules) {
+        setUserProfile(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            customDishRules: detail.customDishRules,
+          };
+        });
+        return;
+      }
       if (detail?.ranking && detail?.monthKey) {
         const isTv = detail.mediaType === 'tv';
         setUserProfile(prev => {
@@ -266,6 +276,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     window.addEventListener('kolyoum_visit_deleted', handleRankingUpdate);
     window.addEventListener('kolyoum_visit_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_5amem_updated', handleRankingUpdate);
+    window.addEventListener('kolyoum_custom_dish_rules_updated', handleRankingUpdate);
     return () => {
       window.removeEventListener('kolyoum_ranking_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_series_ranking_updated', handleRankingUpdate);
@@ -275,6 +286,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('kolyoum_visit_deleted', handleRankingUpdate);
       window.removeEventListener('kolyoum_visit_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_5amem_updated', handleRankingUpdate);
+      window.removeEventListener('kolyoum_custom_dish_rules_updated', handleRankingUpdate);
     };
   }, []);
 

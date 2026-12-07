@@ -21,6 +21,7 @@ import { ArrowLeft, Save, Edit2, Database, RefreshCw, Plus, Trash2, X, UtensilsC
 import { getCompletedCapsules, getSavedFavorites, mergeCompletedCapsules, mergeFavoritesSavoir } from '@/lib/5amem/capsule-storage';
 import { findSimilarPlaceInZone, SimilarPlaceMatch } from '@/lib/place-matching-utils';
 import { updateCustomDishRules } from '@/lib/firebase/firestore';
+import { CUISINE_OPTIONS } from '@/lib/khrouj-stats-utils';
 import { Badge } from '@/components/ui/badge';
 const TypedBadge = Badge as any;
 import { Separator } from '@/components/ui/separator';
@@ -315,10 +316,12 @@ export default function SettingsPage() {
     }
   }, []);
 
-  const CUISINE_OPTIONS = [
-    'Tunisien', 'Oriental', 'Italien', 'Américain', 'Français',
-    'Japonaise', 'Chinoise', 'Mexicain', 'Thaïlandaise'
-  ];
+  const allCustomCuisines = Array.from(
+    new Set([
+      ...CUISINE_OPTIONS,
+      ...Object.values(userProfile?.customDishRules || {}).filter(Boolean),
+    ])
+  );
 
   // Charger la base de données des lieux
   const loadPlacesDatabase = async () => {
@@ -3083,7 +3086,7 @@ export default function SettingsPage() {
                         <SelectValue placeholder="Cuisine..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {CUISINE_OPTIONS.map(c => (
+                        {allCustomCuisines.map(c => (
                           <SelectItem key={c} value={c}>{c}</SelectItem>
                         ))}
                       </SelectContent>

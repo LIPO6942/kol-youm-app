@@ -24,10 +24,29 @@ import { Badge } from '@/components/ui/badge';
 const TypedBadge = Badge as any;
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getWeekendHQ, getCulinaryPassport, getVisitFrequencies, getWeeklyHeatmap, getMonthlyHeatmap, getYearlyHeatmap, getDishEmoji, ORIENTAL_PRIORITY_DISH_KEYWORDS, matchesOrientalPriorityDish } from '@/lib/khrouj-stats-utils';
+import {
+  getWeekendHQ,
+  getCulinaryPassport,
+  getVisitFrequencies,
+  getWeeklyHeatmap,
+  getMonthlyHeatmap,
+  getYearlyHeatmap,
+  getDishEmoji,
+  ORIENTAL_PRIORITY_DISH_KEYWORDS,
+  matchesOrientalPriorityDish,
+  detectDishCuisine,
+  getCuisineMeta,
+  splitDishItems,
+  isDrinkOrGenericNonDish,
+  isFoodPassportEligibleCategory,
+  buildUnclassifiedDishCandidates,
+  getUnclassifiedPassportDishes,
+  type UnclassifiedPassportDish,
+} from '@/lib/khrouj-stats-utils';
 import { WeekendHQCard } from './weekend-hq-card';
 import { CulinaryPassport } from './culinary-passport';
 import { HabitFrequency } from './habit-frequency';
+import { DishSpecialtyLearnerDialog } from './dish-specialty-learner-dialog';
 import {
   calculatePlaceVisitStats,
   extractInlineFormerName,
@@ -187,6 +206,25 @@ export default function DecisionMaker() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [zoneDialogOpen, setZoneDialogOpen] = useState(false);
   const [specialtyDialogOpen, setSpecialtyDialogOpen] = useState(false);
+  const [dishesToLearn, setDishesToLearn] = useState<UnclassifiedPassportDish[]>([]);
+  const [learnerDialogOpen, setLearnerDialogOpen] = useState(false);
+
+  const promptLearningIfUnknown = useCallback(
+    (rawOrderedItem?: string, placeName?: string, category?: string) => {
+      if (!rawOrderedItem || !isFoodPassportEligibleCategory(category)) return;
+      const candidates = buildUnclassifiedDishCandidates(
+        rawOrderedItem,
+        userProfile?.customDishRules || {},
+        placeName,
+        category
+      );
+      if (candidates.length > 0) {
+        setDishesToLearn(candidates);
+        setLearnerDialogOpen(true);
+      }
+    },
+    [userProfile?.customDishRules]
+  );
 
   // Check for pending visits from Momenty
   useEffect(() => {
@@ -694,7 +732,9 @@ export default function DecisionMaker() {
       bySpecialty: {} as Record<string, { count: number; topPlaces: Record<string, number>; emoji: string }>,
       qgDuMois: null as { name: string; count: number; category: string } | null,
       weekendHQ: null as ReturnType<typeof getWeekendHQ>,
+      // Fallback: if no visits yet, defaultStats needs unclassifiedCount too
       passportStats: [] as ReturnType<typeof getCulinaryPassport>,
+      unclassifiedCount: 0,
       frequencyStats: [] as ReturnType<typeof getVisitFrequencies>,
       heatmap: [] as number[],
       monthlyHeatmap: [] as number[],
@@ -726,7 +766,7 @@ export default function DecisionMaker() {
       'Lablebi': { keywords: ['lablebi', 'lablabi'], emoji: '🍲' },
       'Couscous': { keywords: ['couscous'], emoji: '🍚' },
       'Baguette Farcie': { keywords: ['baguette farcie', 'baguette'], emoji: '🥖' },
-      'Pasta': { keywords: ['pasta', 'spaghetti', 'penne', 'pâte'], emoji: '🍝' },
+      'Pasta': { keywords: ['pasta', 'spaghetti', 'spagetti', 'penne', 'pâte', 'pates', 'ravioli', 'raviolis', 'lasagne', 'lasagnes', 'tagliatelle', 'gnocchi', 'tortellini', 'linguine', 'fettuccine'], emoji: '🍝' },
       'Sushi': { keywords: ['sushi', 'maki', 'california'], emoji: '🍣' },
       'Brunch': { keywords: ['brunch', 'oeuf', 'pancake', 'benedict'], emoji: '🍳' },
       'Crêpe/Gaufre': { keywords: ['crêpe', 'gaufre', 'crepe'], emoji: '🥞' },
@@ -889,12 +929,13 @@ export default function DecisionMaker() {
       qgDuMois,
       weekendHQ: getWeekendHQ(visits),
       passportStats: getCulinaryPassport(visits, userProfile?.customDishRules || {}),
+      unclassifiedCount: getUnclassifiedPassportDishes(visits, userProfile?.customDishRules || {}).length,
       frequencyStats: getVisitFrequencies(visits),
       heatmap: getWeeklyHeatmap(visits),
       monthlyHeatmap: getMonthlyHeatmap(visits, selectedYear),
       yearlyHeatmap: getYearlyHeatmap(visits, selectedYear)
     };
-  }, [userProfile?.visits, allPlaces, selectedYear]);
+  }, [userProfile?.visits, userProfile?.customDishRules, allPlaces, selectedYear]);
 
 
   const ManualVisitForm = ({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) => {
@@ -1341,6 +1382,15 @@ export default function DecisionMaker() {
         setViewedDate(getInitialLocalDateTime());
         setHasRenamed(false);
         setNewNameInput("");
+
+        // Si un plat saisi n'est pas reconnu, demander à l'utilisateur pour l'apprendre
+        if (selectedCat !== 'Cinéma') {
+          const enteredDishes = [orderedItem, orderedItem2, orderedItem3]
+            .map((c) => c.trim())
+            .filter(Boolean)
+            .join(', ');
+          promptLearningIfUnknown(enteredDishes, effectivePlaceToSave, selectedCat);
+        }
       } finally {
         setIsSaving(false);
       }
@@ -1430,13 +1480,13 @@ export default function DecisionMaker() {
                 </Select>
               ) : selectedPlace ? (
                 <div className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${selectedCat === 'Kharjet'
-                    ? 'border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/30'
-                    : 'border-primary/30 bg-primary/5'
+                  ? 'border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/30'
+                  : 'border-primary/30 bg-primary/5'
                   }`}>
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`h-8 w-8 rounded-lg flex items-center justify-center flex-shrink-0 ${selectedCat === 'Kharjet'
-                        ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                        : 'bg-primary/20 text-primary'
+                      ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-primary/20 text-primary'
                       }`}>
                       {selectedCat === 'Kharjet' ? <Compass className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
                     </div>
@@ -1500,8 +1550,8 @@ export default function DecisionMaker() {
                                       <span
                                         key={sIdx}
                                         className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${selectedCat === 'Kharjet'
-                                            ? 'bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/60'
-                                            : 'bg-primary/10 text-primary border border-primary/20'
+                                          ? 'bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/60'
+                                          : 'bg-primary/10 text-primary border border-primary/20'
                                           }`}
                                       >
                                         {selectedCat === 'Kharjet' && emoji !== '🍽️' && <span>{emoji}</span>}
@@ -1853,6 +1903,38 @@ export default function DecisionMaker() {
                     />
                   </div>
                 )}
+
+                {/* Aperçu en direct de la spécialité détectée pour les plats alimentaires */}
+                {isFoodPassportEligibleCategory(selectedCat) &&
+                  [orderedItem, orderedItem2, orderedItem3].some((d) => d.trim().length >= 2) && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {[orderedItem, orderedItem2, orderedItem3]
+                        .flatMap((d) => splitDishItems(d))
+                        .filter((d) => d && !isDrinkOrGenericNonDish(d))
+                        .map((dish, idx) => {
+                          const detected = detectDishCuisine(
+                            dish,
+                            userProfile?.customDishRules || {}
+                          );
+                          const meta = detected ? getCuisineMeta(detected) : null;
+                          return (
+                            <span
+                              key={`${dish}-${idx}`}
+                              className={cn(
+                                'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border',
+                                detected
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                  : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                              )}
+                            >
+                              <span>{meta ? meta.flag : '❓'}</span>
+                              <span className="truncate max-w-[140px]">{dish}</span>
+                              <span>→ {detected || 'Spécialité demandée à la validation'}</span>
+                            </span>
+                          );
+                        })}
+                    </div>
+                  )}
               </div>
             )}
 
@@ -1948,9 +2030,19 @@ export default function DecisionMaker() {
         description: "Les informations de visite ont été mises à jour."
       });
 
+      const targetVisit =
+        userProfile?.visits?.find((v: VisitLog) => v.id === visitId) ||
+        userProfile?.visits?.find(
+          (v: VisitLog) =>
+            (v.placeName || '').trim().toLowerCase() === placeName.trim().toLowerCase()
+        );
       setEditingDateId(null);
       setEditedDate('');
       setEditedDish('');
+
+      if (trimmedDish) {
+        promptLearningIfUnknown(trimmedDish, placeName, targetVisit?.category);
+      }
     };
 
     const handleCancelEdit = () => {
@@ -1962,8 +2054,8 @@ export default function DecisionMaker() {
       <ScrollArea className="h-[300px] pr-4">
         <div className="space-y-3">
           {dates.sort((a: number, b: number) => b - a).map((date: number, idx: number) => {
-            const visit = userProfile?.visits?.find((v: VisitLog) => 
-              (v.placeName || '').trim().toLowerCase() === placeName.trim().toLowerCase() && 
+            const visit = userProfile?.visits?.find((v: VisitLog) =>
+              (v.placeName || '').trim().toLowerCase() === placeName.trim().toLowerCase() &&
               Math.abs((Number(v.date) || 0) - Number(date)) < 12 * 3600 * 1000
             ) || userProfile?.visits?.find((v: VisitLog) => v.placeName === placeName && v.date === date);
             const visitId = visit?.id || `visit_${date}_${idx}`;
@@ -3892,7 +3984,7 @@ export default function DecisionMaker() {
         </div>
 
         {/* Intelligence Section - Moved below Top Places */}
-        {(stats.weekendHQ || stats.passportStats.length > 0 || stats.frequencyStats.length > 0) && (
+        {(stats.weekendHQ || stats.passportStats.length > 0 || stats.unclassifiedCount > 0 || stats.frequencyStats.length > 0) && (
           <div className="space-y-4 animate-in slide-in-from-bottom-5 duration-500 delay-150 mt-4">
             {stats.frequencyStats.length > 0 && (
               <HabitFrequency
@@ -3906,10 +3998,10 @@ export default function DecisionMaker() {
               />
             )}
 
-            {(stats.weekendHQ || stats.passportStats.length > 0) && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(stats.weekendHQ || stats.passportStats.length > 0 || stats.unclassifiedCount > 0) && (
+              <div className="space-y-4">
                 {stats.weekendHQ && <WeekendHQCard hq={stats.weekendHQ} />}
-                {stats.passportStats.length > 0 && (
+                {(stats.passportStats.length > 0 || stats.unclassifiedCount > 0) && (
                   <CulinaryPassport
                     stats={stats.passportStats}
                     visits={userProfile?.visits || []}
@@ -3951,6 +4043,11 @@ export default function DecisionMaker() {
             <StatsDashboard historyOpen={historyOpen} setHistoryOpen={setHistoryOpen} />
           </CardContent>
         </Card>
+        <DishSpecialtyLearnerDialog
+          open={learnerDialogOpen}
+          onOpenChange={setLearnerDialogOpen}
+          dishes={dishesToLearn}
+        />
       </div>
     );
   }

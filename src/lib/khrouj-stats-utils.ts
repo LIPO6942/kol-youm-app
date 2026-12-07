@@ -41,106 +41,155 @@ export type PeriodStats = {
 };
 
 export function getDishEmoji(text: string): string {
-  if (!text) return '🍽️';
-  const t = text.toLowerCase().trim();
+    if (!text) return '🍽️';
+    const t = text.toLowerCase().trim();
 
-  // Seafood / Crevettes / Poisson
-  if (t.includes('crevette') || t.includes('shrimp') || t.includes('prawn') || t.includes('langoustine')) return '🦐';
-  if (t.includes('calamar') || t.includes('poulpe') || t.includes('seiche') || t.includes('squid') || t.includes('octopus')) return '🦑';
-  if (t.includes('poisson') || t.includes('fish') || t.includes('saumon') || t.includes('thon') || t.includes('dorade') || t.includes('loup') || t.includes('merlan')) return '🐟';
-  if (t.includes('seafood') || t.includes('fruit de mer') || t.includes('fruits de mer')) return '🦐';
+    // Seafood / Crevettes / Poisson
+    if (t.includes('crevette') || t.includes('shrimp') || t.includes('prawn') || t.includes('langoustine')) return '🦐';
+    if (t.includes('calamar') || t.includes('poulpe') || t.includes('seiche') || t.includes('squid') || t.includes('octopus')) return '🦑';
+    if (t.includes('poisson') || t.includes('fish') || t.includes('saumon') || t.includes('thon') || t.includes('dorade') || t.includes('loup') || t.includes('merlan')) return '🐟';
+    if (t.includes('seafood') || t.includes('fruit de mer') || t.includes('fruits de mer')) return '🦐';
 
-  // Risotto / Paella / Rice
-  if (t.includes('risotto') || t.includes('paella')) return '🥘';
-  if (t.includes('riz') || t.includes('rice')) return '🍚';
+    // Risotto / Paella / Rice
+    if (t.includes('risotto') || t.includes('paella')) return '🥘';
+    if (t.includes('riz') || t.includes('rice')) return '🍚';
 
-  // Ciabatta / Sandwich / Panini / Baguette / Zinger / Cordon Bleu / Escalope Panée
-  if (t.includes('zinger') || t.includes('zingeur') || t.includes('zingueur')) return '🥪';
-  if (t.includes('cordon bleu') || t.includes('cordon-bleu') || t.includes('cordonbleu') || t.includes('cordon')) return '🥪';
-  if (t.includes('ciabatta') || t.includes('ciabata')) return '🥪';
-  if ((t.includes('escalope') || t.includes('poulet')) && (t.includes('sandwich') || t.includes('panini') || t.includes('baguette') || t.includes('ciabatta') || t.includes('pain') || t.includes('toast') || t.includes('pané') || t.includes('panee') || t.includes('panée'))) return '🥪';
-  if (t.includes('escalope') || t.includes('escalop') || t.includes('scalop') || t.includes('pané') || t.includes('panee') || t.includes('panée')) return '🍗';
-  if (t.includes('sandwich') || t.includes('panini') || t.includes('sub') || t.includes('wrap') || t.includes('club')) return '🥪';
-  if (t.includes('baguette')) return '🥖';
+    // Ciabatta / Sandwich / Panini / Baguette / Zinger / Cordon Bleu / Escalope Panée
+    if (t.includes('zinger') || t.includes('zingeur') || t.includes('zingueur')) return '🥪';
+    if (t.includes('cordon bleu') || t.includes('cordon-bleu') || t.includes('cordonbleu') || t.includes('cordon')) return '🥪';
+    if (t.includes('ciabatta') || t.includes('ciabata')) return '🥪';
+    if ((t.includes('escalope') || t.includes('poulet')) && (t.includes('sandwich') || t.includes('panini') || t.includes('baguette') || t.includes('ciabatta') || t.includes('pain') || t.includes('toast') || t.includes('pané') || t.includes('panee') || t.includes('panée'))) return '🥪';
+    if (t.includes('escalope') || t.includes('escalop') || t.includes('scalop') || t.includes('pané') || t.includes('panee') || t.includes('panée')) return '🍗';
+    if (t.includes('sandwich') || t.includes('panini') || t.includes('sub') || t.includes('wrap') || t.includes('club')) return '🥪';
+    if (t.includes('baguette')) return '🥖';
 
-  // Pizza / Pasta / Noodles
-  if (t.includes('pizza') || t.includes('calzone')) return '🍕';
-  if (t.includes('pasta') || t.includes('spaghetti') || t.includes('penne') || t.includes('lasagne') || t.includes('tagliatelle') || t.includes('pâte') || t.includes('pate')) return '🍝';
-  if (t.includes('nouille') || t.includes('noodle') || t.includes('ramen')) return '🍜';
+    // Pizza / Pasta / Noodles
+    if (t.includes('pizza') || t.includes('calzone')) return '🍕';
+    if (
+        t.includes('pasta') || t.includes('spaghetti') || t.includes('spagetti') || t.includes('penne') ||
+        t.includes('lasagne') || t.includes('lasagna') || t.includes('tagliatelle') || t.includes('ravioli') ||
+        t.includes('tortellini') || t.includes('gnocchi') || t.includes('linguine') || t.includes('fettuccine') ||
+        t.includes('rigatoni') || t.includes('macaroni') || t.includes('cannelloni') || t.includes('pâte') || t.includes('pate')
+    ) return '🍝';
+    if (t.includes('nouille') || t.includes('noodle') || t.includes('ramen') || t.includes('udon') || t.includes('pad thai') || t.includes('pho')) return '🍜';
 
-  // Burger / Tacos / Fast Food
-  if (t.includes('burger') || t.includes('cheeseburger') || t.includes('smash')) return '🍔';
-  if (t.includes('tacos')) return '🌮';
-  if (t.includes('maqloub') || t.includes('makloub') || t.includes('maklob')) return '🥙';
-  if (t.includes('chapati') || t.includes('chappati')) return '🥪';
-  if (t.includes('mlawi') || t.includes('melaoui') || t.includes('mlewi')) return '🌯';
+    // Burger / Tacos / Fast Food
+    if (t.includes('burger') || t.includes('cheeseburger') || t.includes('smash')) return '🍔';
+    if (t.includes('tacos')) return '🌮';
+    if (t.includes('maqloub') || t.includes('makloub') || t.includes('maklob')) return '🥙';
+    if (t.includes('chapati') || t.includes('chappati')) return '🥪';
+    if (t.includes('mlawi') || t.includes('melaoui') || t.includes('mlewi')) return '🌯';
 
-  // Tunisian Specialties
-  if (t.includes('fricassé') || t.includes('fricasse')) return '🥪';
-  if (t.includes('brik')) return '🥟';
-  if (t.includes('ojja')) return '🍳';
-  if (t.includes('kafteji') || t.includes('kaffteji')) return '🥘';
-  if (t.includes('lablebi') || t.includes('lablabi')) return '🍲';
-  if (t.includes('couscous') || t.includes('mesfouf')) return '🍚';
+    // Tunisian Specialties
+    if (t.includes('fricassé') || t.includes('fricasse')) return '🥪';
+    if (t.includes('brik')) return '🥟';
+    if (t.includes('ojja')) return '🍳';
+    if (t.includes('kafteji') || t.includes('kaffteji')) return '🥘';
+    if (t.includes('lablebi') || t.includes('lablabi')) return '🍲';
+    if (t.includes('couscous') || t.includes('mesfouf')) return '🍚';
 
-  // Poultry & Chicken
-  if (t.includes('poulet') || t.includes('chicken') || t.includes('chiken') || t.includes('nugget') || t.includes('tenders') || t.includes('wings') || t.includes('djedj') || t.includes('djaj') || t.includes('taouk')) return '🍗';
+    // Poultry & Chicken
+    if (t.includes('poulet') || t.includes('chicken') || t.includes('chiken') || t.includes('nugget') || t.includes('tenders') || t.includes('wings') || t.includes('djedj') || t.includes('djaj') || t.includes('taouk')) return '🍗';
 
-  // Meat / Viande / Lahma / Grillades / Steaks / Brochettes / Senia
-  if (
-    t.includes('viande') || t.includes('steak') || t.includes('entrecôte') || t.includes('entrecote') ||
-    t.includes('grillade') || t.includes('brochette') || t.includes('merguez') || t.includes('bavette') ||
-    t.includes('lahma') || t.includes('lahme') || t.includes('lahmé') || t.includes('lahem') ||
-    t.includes('lahm') || t.includes('lham') || t.includes('l7am') || t.includes('l7em') ||
-    t.includes('lhem') || t.includes('l7ma') || t.includes('لحمة') || t.includes('لحم') ||
-    t.includes('boeuf') || t.includes('bœuf') || t.includes('veau') || t.includes('agneau') ||
-    t.includes('mouton') || t.includes('cotelette') || t.includes('côtelette') || t.includes('boulette') ||
-    t.includes('kafta') || t.includes('kefta') || t.includes('kofta') || t.includes('kufta') ||
-    t.includes('kebab') || t.includes('kabab') || t.includes('senia') || t.includes('siniye') ||
-    t.includes('siniyeh') || t.includes('tahina') || t.includes('tahini') || t.includes('tahine') ||
-    t.includes('sfiha') || t.includes('arayes') || t.includes('makanek') || t.includes('soujouk') ||
-    t.includes('sujuk') || t.includes('sojok') || t.includes('sojo9') || t.includes('sojokh') ||
-    t.includes('sojuk') || t.includes('sojouk') || t.includes('soujok') || t.includes('soujo9') ||
-    t.includes('soujou9') || t.includes('soudjouk') || t.includes('sujok') || t.includes('sujouk') ||
-    t.includes('sudjuk') || t.includes('sodjok') || t.includes('sodjouk') || t.includes('sjok') ||
-    t.includes('sjo9') || t.includes('سجق') || t.includes('mechoui') || t.includes('mchoui') || t.includes('machawi')
-  ) return '🥩';
+    // Meat / Viande / Lahma / Grillades / Steaks / Brochettes / Senia
+    if (
+        t.includes('viande') || t.includes('steak') || t.includes('entrecôte') || t.includes('entrecote') ||
+        t.includes('grillade') || t.includes('brochette') || t.includes('merguez') || t.includes('bavette') ||
+        t.includes('lahma') || t.includes('lahme') || t.includes('lahmé') || t.includes('lahem') ||
+        t.includes('lahm') || t.includes('lham') || t.includes('l7am') || t.includes('l7em') ||
+        t.includes('lhem') || t.includes('l7ma') || t.includes('لحمة') || t.includes('لحم') ||
+        t.includes('boeuf') || t.includes('bœuf') || t.includes('veau') || t.includes('agneau') ||
+        t.includes('mouton') || t.includes('cotelette') || t.includes('côtelette') || t.includes('boulette') ||
+        t.includes('kafta') || t.includes('kefta') || t.includes('kofta') || t.includes('kufta') ||
+        t.includes('kebab') || t.includes('kabab') || t.includes('senia') || t.includes('siniye') ||
+        t.includes('siniyeh') || t.includes('tahina') || t.includes('tahini') || t.includes('tahine') ||
+        t.includes('sfiha') || t.includes('arayes') || t.includes('makanek') || t.includes('soujouk') ||
+        t.includes('sujuk') || t.includes('sojok') || t.includes('sojo9') || t.includes('sojokh') ||
+        t.includes('sojuk') || t.includes('sojouk') || t.includes('soujok') || t.includes('soujo9') ||
+        t.includes('soujou9') || t.includes('soudjouk') || t.includes('sujok') || t.includes('sujouk') ||
+        t.includes('sudjuk') || t.includes('sodjok') || t.includes('sodjouk') || t.includes('sjok') ||
+        t.includes('sjo9') || t.includes('سجق') || t.includes('mechoui') || t.includes('mchoui') || t.includes('machawi')
+    ) return '🥩';
 
-  if (
-    t.includes('chawarma') || t.includes('shawarma') || t.includes('falafel') || t.includes('mchakkel') ||
-    t.includes('maajouk') || t.includes('maajou9') || t.includes('majouk') || t.includes('majou9') ||
-    t.includes('ma3jouk') || t.includes('ma3jou9') || t.includes('m3ajouk') || t.includes('m3ajou9') ||
-    t.includes('ma9jouk') || t.includes('maajouq') || t.includes('maajouga') || t.includes('ma3jouga') ||
-    t.includes('maajuka') || t.includes('معجوقة') || t.includes('معجوكة')
-  ) return '🥙';
-  if (t.includes('sushi') || t.includes('maki') || t.includes('sashimi')) return '🍣';
+    if (
+        t.includes('chawarma') || t.includes('shawarma') || t.includes('falafel') || t.includes('mchakkel') ||
+        t.includes('maajouk') || t.includes('maajou9') || t.includes('majouk') || t.includes('majou9') ||
+        t.includes('ma3jouk') || t.includes('ma3jou9') || t.includes('m3ajouk') || t.includes('m3ajou9') ||
+        t.includes('ma9jouk') || t.includes('maajouq') || t.includes('maajouga') || t.includes('ma3jouga') ||
+        t.includes('maajuka') || t.includes('معجوقة') || t.includes('معجوكة')
+    ) return '🥙';
+    if (t.includes('sushi') || t.includes('maki') || t.includes('sashimi')) return '🍣';
 
-  // Soups & Bowls
-  if (t.includes('soupe') || t.includes('chorba') || t.includes('soup') || t.includes('potage')) return '🥣';
-  if (t.includes('salade') || t.includes('salad') || t.includes('bowl') || t.includes('caesar') || t.includes('cesar')) return '🥗';
+    // Soups & Bowls
+    if (t.includes('soupe') || t.includes('chorba') || t.includes('soup') || t.includes('potage')) return '🥣';
+    if (t.includes('salade') || t.includes('salad') || t.includes('bowl') || t.includes('caesar') || t.includes('cesar')) return '🥗';
 
-  // Desserts & Drinks
-  if (t.includes('cake') || t.includes('cheesecake') || t.includes('tiramisu') || t.includes('tarte') || t.includes('gâteau') || t.includes('gateau') || t.includes('brownie') || t.includes('mousse')) return '🍰';
-  if (t.includes('glace') || t.includes('ice cream') || t.includes('gelato') || t.includes('sorbet')) return '🍦';
-  if (t.includes('crêpe') || t.includes('crepe') || t.includes('gaufre') || t.includes('waffle') || t.includes('pancake')) return '🥞';
-  if (t.includes('café') || t.includes('cafe') || t.includes('espresso') || t.includes('cappuccino') || t.includes('latte')) return '☕';
-  if (t.includes('thé') || t.includes('the') || t.includes('chicha') || t.includes('tisane')) return '🫖';
-  if (t.includes('jus') || t.includes('smoothie') || t.includes('citronnade') || t.includes('frappé') || t.includes('shake') || t.includes('milkshake')) return '🥤';
+    // Desserts & Drinks
+    if (t.includes('cake') || t.includes('cheesecake') || t.includes('tiramisu') || t.includes('tarte') || t.includes('gâteau') || t.includes('gateau') || t.includes('brownie') || t.includes('mousse')) return '🍰';
+    if (t.includes('glace') || t.includes('ice cream') || t.includes('gelato') || t.includes('sorbet')) return '🍦';
+    if (t.includes('crêpe') || t.includes('crepe') || t.includes('gaufre') || t.includes('waffle') || t.includes('pancake')) return '🥞';
+    if (t.includes('café') || t.includes('cafe') || t.includes('espresso') || t.includes('cappuccino') || t.includes('latte')) return '☕';
+    if (t.includes('thé') || t.includes('the') || t.includes('chicha') || t.includes('tisane')) return '🫖';
+    if (t.includes('jus') || t.includes('smoothie') || t.includes('citronnade') || t.includes('frappé') || t.includes('shake') || t.includes('milkshake')) return '🥤';
 
-  // Kharjet / Activités & Nature
-  if (t.includes('baignade') || t.includes('plage') || t.includes('beach') || t.includes('mer') || t.includes('piscine')) return '🏖️';
-  if (t.includes('sunset') || t.includes('coucher de soleil') || t.includes('soirée') || t.includes('soiree') || t.includes('night')) return '🌅';
-  if (t.includes('farniente') || t.includes('parc') || t.includes('nature') || t.includes('plein air') || t.includes('forêt') || t.includes('jardin')) return '🌿';
-  if (t.includes('randonnée') || t.includes('randonnee') || t.includes('hike') || t.includes('trek')) return '🥾';
-  if (t.includes('activité') || t.includes('activite') || t.includes('jeu') || t.includes('arcade') || t.includes('karting') || t.includes('bowling') || t.includes('loisir')) return '🎯';
-  if (t.includes('bateau') || t.includes('kayak') || t.includes('paddle') || t.includes('nautique')) return '⛵';
-  if (t.includes('vue mer') || t.includes('falaise')) return '🌊';
+    // Kharjet / Activités & Nature
+    if (t.includes('baignade') || t.includes('plage') || t.includes('beach') || t.includes('mer') || t.includes('piscine')) return '🏖️';
+    if (t.includes('sunset') || t.includes('coucher de soleil') || t.includes('soirée') || t.includes('soiree') || t.includes('night')) return '🌅';
+    if (t.includes('farniente') || t.includes('parc') || t.includes('nature') || t.includes('plein air') || t.includes('forêt') || t.includes('jardin')) return '🌿';
+    if (t.includes('randonnée') || t.includes('randonnee') || t.includes('hike') || t.includes('trek')) return '🥾';
+    if (t.includes('activité') || t.includes('activite') || t.includes('jeu') || t.includes('arcade') || t.includes('karting') || t.includes('bowling') || t.includes('loisir')) return '🎯';
+    if (t.includes('bateau') || t.includes('kayak') || t.includes('paddle') || t.includes('nautique')) return '⛵';
+    if (t.includes('vue mer') || t.includes('falaise')) return '🌊';
 
-  return '🍽️';
+    return '🍽️';
 }
 
-// Helper: Normalize strings for comparsion
-const normalize = (str: string) => str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+// Helper: Normalize strings for comparison (preserves Arabic script, collapses punctuation/accents)
+const normalize = (str: string) =>
+    str
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+
+const normalizeSearchText = (str: string) =>
+    normalize(str)
+        .replace(/['’`".,;:!?/\\()\[\]{}&+_*\-–—]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+const dedupRepeatedChars = (word: string) => word.replace(/(.)\1+/g, '$1');
+
+const singularizeToken = (word: string): string => {
+    if (word.length <= 3) return word;
+    if (word.endsWith('ss') || word.endsWith('us') || word.endsWith('is')) return word;
+    if (word.endsWith('aux') && word.length > 5) return word.slice(0, -3) + 'al';
+    if (word.endsWith('s') || word.endsWith('x')) return word.slice(0, -1);
+    return word;
+};
+
+function damerauLevenshtein(a: string, b: string): number {
+    const la = a.length;
+    const lb = b.length;
+    if (Math.abs(la - lb) > 2) return 3;
+    const dp: number[][] = Array.from({ length: la + 1 }, () => new Array(lb + 1).fill(0));
+    for (let i = 0; i <= la; i++) dp[i][0] = i;
+    for (let j = 0; j <= lb; j++) dp[0][j] = j;
+    for (let i = 1; i <= la; i++) {
+        for (let j = 1; j <= lb; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(
+                dp[i - 1][j] + 1,
+                dp[i][j - 1] + 1,
+                dp[i - 1][j - 1] + cost
+            );
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + cost);
+            }
+        }
+    }
+    return dp[la][lb];
+}
 
 export const SOJOK_ORIENTAL_KEYWORDS = [
     'sojok', 'sojo9', 'sojokh', 'sojuk', 'sojouk', 'soujok', 'soujo9', 'soujouk', 'soujou9',
@@ -177,82 +226,647 @@ export function getAvailableYears(): number[] {
     return years.sort((a, b) => a - b);
 }
 
-const CUISINE_MAP: Record<string, string[]> = {
-    'Tunisien': ['lablebi', 'kefteji', 'kafteji', 'kaffteji', 'mloukhia', 'couscous', 'brik', 'fricasse', 'chapati', 'ma9loub', 'makloub', 'baguette farcie', 'sahn tounsi', 'ojja', 'tunisien', 'tunisian', 'mlawi', 'melaoui', 'fricassé'],
-    'Oriental': [
-        // === GRILLADES / VIANDES ===
-        'kebab', 'kabab', 'kabeb', 'kebeb', 'kbab', 'kbeb', 'kebap', 'kabap',
-        'kofta', 'kafta', 'kefta', 'kufta', 'kofte', 'köfte', 'koufte', 'keufta', 'kafté',
-        'chich taouk', 'shish taouk', 'chiche taouk', 'chichtaouk', 'chishtaouk', 'chicha taouk',
-        'shish kebab', 'chich kebab', 'chichekabab',
-        'chawarma', 'shawarma', 'chawalma', 'chawirma', 'shawirma', 'chawerma', 'shawerma', 'chaouerma',
-        'tikka', 'tika', 'chicken tikka',
-        'meshwi', 'michawi', 'machawi', 'machaoui', 'mchoui', 'méchoui', 'mechoui',
-        'ouzi', 'ouzy', 'ouzzi', 'uzi',
-        'mansaf',
-        'madfoun', 'mdfoun',
-        'biryani', 'briyani', 'biryane', 'bryani',
-        'djaj mshoui', 'poulet oriental', 'poulet grille oriental',
-        'lahma', 'lahme', 'lahmé', 'lahem', 'lahm', 'lham', 'l7am', 'l7em', 'lhem', 'l7ma', 'لحمة', 'لحم',
-        'lahma bel senia', 'lahme bel senia', 'lahmé bel senia', 'lahma bi tahina', 'lahmé bi tahiné', 'lahm bi tahini',
-        'senia', 'siniye', 'siniyeh', 'tahina', 'tahini', 'tahine', 'tahiné', 'tehina', 'tehine',
-        'arayes', 'arayece', 'jawaneh', 'makanek', ...SOJOK_ORIENTAL_KEYWORDS, 'hummus bi lahme', 'houmous lahmé',
-        // === SANDWICHS ORIENTAUX ===
-        'mchakkel', 'mchakel', 'mechakkel', 'mechakel', 'mechakl', 'mchakl',
-        ...MAAJOUKA_ORIENTAL_KEYWORDS,
-        'sandwich kabab', 'sandwich kebab', 'sandwich chawarma', 'sandwich kofta', 'sandwich kafta',
-        'sandwich oriental', 'sandwich libanais', 'sandwich syrien',
-        // === MEZZÉ / ENTRÉES ===
-        'houmous', 'hummus', 'houmos', 'homos', 'hamous', 'hommos', 'hoummos',
-        'moutabal', 'mutabbal', 'motabbal', 'baba ghanouj', 'baba ganoush', 'baba ghannouj',
-        'fattoush', 'fatouche', 'fatouch', 'fatoush',
-        'taboulé', 'tabouleh', 'tabbouleh', 'taboule', 'tabbule',
-        'falafel', 'falafels', 'felafel', 'tameya', 'tamiya',
-        'fatayer', 'fatayr', 'fataer', 'fetatir',
-        'sambousek', 'sambousak', 'samboussek', 'samboussak', 'sambusak',
-        'labneh', 'labné', 'labne',
-        'fatteh', 'fatta', 'fatté',
-        'warak enab', 'feuilles de vigne', 'waraq dawali', 'dolma', 'dolmades',
-        'kibbeh', 'kibbi', 'kobeba', '9obba', '9obeiba', 'kobeibat', 'kibbé', 'kibe', 'kebbeh',
-        'sfiha', 'sfeeha', 'lahm bi ajin', 'lahm bi 3ajin', 'lahem bi ajeen',
-        'manakeish', 'manaqeesh', 'mana2ich', 'manouché', 'manoucheh', 'man2ouche', 'manousheh',
-        'pita', 'pain pita', 'khobez', 'khobz', 'pain libanais',
-        'fattouche', 'crackers orientaux',
-        // === PLATS PRINCIPAUX ===
-        'freekeh', 'frikeh', 'freeka', 'friki',
-        'moujaddara', 'mujaddara', 'mjaddara', 'mujadara', 'moujadara',
-        'yakhne', 'ya9na', 'yakhni', 'yakhneh',
-        'harak osbao', 'harak osba3',
-        'bamia', 'bamya', 'baamia',
-        'dawoud basha', 'daoud bacha',
-        'kafta bi tahini', 'kafta tahini', 'kofta bi tahini', 'kafta bel senia', 'kafta senia',
-        'sheikh el mahshi', 'cheikh al mahchi', 'cheikh mahchi',
-        'mahchi', 'mahshi', 'mahche', 'farci oriental',
-        'riz bi djaj', 'riz djaj', 'riz au poulet oriental', 'ruz bi djaj',
-        'riz basmati', 'basmati oriental',
-        'knefeh', 'knafeh', 'konafeh', 'knefe', 'kanafeh', 'kunafa', 'kunafeh',
-        'maamoul', 'mamoul', 'ma3moul', 'mamul',
-        // === ORIGINE / NATIONALITÉ ===
-        'libanais', 'libanaise', 'liban', 'lebanese', 'lebanon',
-        'syrien', 'syrienne', 'syrie', 'syrian', 'syria',
-        'palestinien', 'palestinienne', 'palestine', 'palestinian',
-        'egyptien', 'egyptienne', 'egypte', 'egyptian', 'egypt',
-        'jordanien', 'jordanienne', 'jordanie', 'jordanian', 'jordan',
-        'irakien', 'irakienne', 'irak', 'iraqi', 'iraq',
-        'yemenite', 'yemeni', 'yemni', 'yemen',
-        'khaleeji', 'golfe', 'gulf', 'saoudien', 'saoudienne',
-        'turc', 'turque', 'turquie', 'turkish', 'turkey',
-        'oriental', 'orientale', 'orient', 'moyen-orient', 'moyen orient', 'middle east', 'levant', 'levantin',
-        'arabe', 'cuisine arabe', 'resto arabe',
-    ],
-    'Thaïlandaise': ['thai', 'pad thai', 'tom yum', 'curry vert', 'massaman', 'som tam'],
-    'Japonaise': ['sushi', 'ramen', 'maki', 'sashimi', 'tempura', 'yakitori', 'takoyaki', 'wasabi', 'jap', 'gyoza', 'tonkatsu'],
-    'Chinoise': ['chinois', 'chinese', 'nem', 'riz cantonnais', 'wok', 'dim sum', 'canard laque', 'bao', 'spring rolls'],
-    'Italien': ['pizza', 'pates', 'pasta', 'lasagne', 'risotto', 'tiramisu', 'spaghetti', 'italien', 'italian', 'ciabatta', 'ciabata', 'tchabatta', 'tchabata', 'tiabatta', 'tiabata', 'panuzzo', 'panuzo', 'pannuzzo', 'pannozo', 'panuozzo', 'panuzio'],
-    'Américain': ['burger', 'cheeseburger', 'fries', 'hot dog', 'wings', 'nuggets', 'milkshake', 'fast food', 'fast-food', 'americain', 'american', 'brunch', 'pancake', 'bagel', 'zinger', 'zingeur', 'zingueur'],
-    'Français': ['crepe', 'croissant', 'omelette', 'quiche', 'fromage', 'baguette', 'francais', 'french', 'raclette', 'fondue', 'tartiflette', 'bistro', 'steak frites', 'cordon bleu', 'cordon-bleu'],
-    'Mexicain': ['tacos', 'burrito', 'quesadilla', 'fajita', 'nachos', 'guacamole', 'mexicain', 'mexican', 'chili'],
+export interface CuisineMetaInfo {
+    flag: string;
+    color: string;
+    gradient: string;
+}
+
+export const CUISINE_META: Record<string, CuisineMetaInfo> = {
+    'Tunisien': { flag: '🇹🇳', color: '#e11d48', gradient: 'from-rose-600 via-red-600 to-orange-500' },
+    'Oriental': { flag: '🌙', color: '#d97706', gradient: 'from-amber-600 via-orange-600 to-yellow-500' },
+    'Italien': { flag: '🇮🇹', color: '#16a34a', gradient: 'from-emerald-600 via-teal-600 to-green-500' },
+    'Américain': { flag: '🇺🇸', color: '#2563eb', gradient: 'from-blue-600 via-indigo-600 to-sky-500' },
+    'Français': { flag: '🇫🇷', color: '#7c3aed', gradient: 'from-indigo-600 via-violet-600 to-purple-500' },
+    'Mexicain': { flag: '🇲🇽', color: '#ea580c', gradient: 'from-orange-600 via-red-500 to-amber-500' },
+    'Japonaise': { flag: '🇯🇵', color: '#ec4899', gradient: 'from-pink-600 via-rose-500 to-fuchsia-500' },
+    'Chinoise': { flag: '🇨🇳', color: '#dc2626', gradient: 'from-red-600 via-rose-600 to-amber-500' },
+    'Thaïlandaise': { flag: '🇹🇭', color: '#0d9488', gradient: 'from-teal-600 via-emerald-600 to-cyan-500' },
+    'Indien': { flag: '🇮🇳', color: '#f59e0b', gradient: 'from-amber-500 via-orange-600 to-red-500' },
+    'Espagnol': { flag: '🇪🇸', color: '#ef4444', gradient: 'from-red-600 via-amber-500 to-yellow-500' },
+    'Coréen': { flag: '🇰🇷', color: '#6366f1', gradient: 'from-indigo-600 via-blue-600 to-cyan-500' },
+    'Grec': { flag: '🇬🇷', color: '#0284c7', gradient: 'from-sky-600 via-cyan-600 to-blue-500' },
+    'Vietnamien': { flag: '🇻🇳', color: '#10b981', gradient: 'from-emerald-600 via-green-600 to-teal-500' },
 };
+
+export const CUISINE_OPTIONS: string[] = Object.keys(CUISINE_META);
+
+const FALLBACK_PALETTES: Array<{ color: string; gradient: string }> = [
+    { color: '#f97316', gradient: 'from-orange-600 via-amber-500 to-yellow-500' },
+    { color: '#8b5cf6', gradient: 'from-violet-600 via-purple-600 to-indigo-500' },
+    { color: '#06b6d4', gradient: 'from-cyan-600 via-sky-600 to-blue-500' },
+    { color: '#10b981', gradient: 'from-emerald-600 via-teal-600 to-green-500' },
+    { color: '#ec4899', gradient: 'from-pink-600 via-rose-600 to-red-500' },
+];
+
+export function getCuisineMeta(cuisine: string): CuisineMetaInfo {
+    if (CUISINE_META[cuisine]) return CUISINE_META[cuisine];
+    let hash = 0;
+    for (let i = 0; i < cuisine.length; i++) {
+        hash = (hash * 31 + cuisine.charCodeAt(i)) >>> 0;
+    }
+    const palette = FALLBACK_PALETTES[hash % FALLBACK_PALETTES.length];
+    return {
+        flag: '🌍',
+        color: palette.color,
+        gradient: palette.gradient,
+    };
+}
+
+interface CuisineKeywordGroup {
+    dishes: string[];
+    origins: string[];
+}
+
+const CUISINE_KEYWORD_GROUPS: Record<string, CuisineKeywordGroup> = {
+    'Tunisien': {
+        dishes: [
+            'lablebi', 'lablabi', 'leblabi', 'lablébi',
+            'kefteji', 'kafteji', 'kaffteji', 'kaftaji', 'kaftéji',
+            'mloukhia', 'mloukhiya', 'mlokhia', 'mouloukhia',
+            'couscous', 'kosksi', 'kouskous', 'kousksi', 'couscouss', 'mesfouf', 'masfouf',
+            'brik', 'brike', 'brick', 'bricks', 'brik thon', 'brik oeuf', 'brik danouni',
+            'fricasse', 'fricassé', 'fricassee', 'fricasses', 'frikasse',
+            'chapati', 'chappati', 'chapatti', 'chappatti',
+            'ma9loub', 'makloub', 'maqloub', 'maklob', 'ma9lob',
+            'baguette farcie', 'baguettes farcies',
+            'sahn tounsi', 'sahan tounsi', 'plat tunisien', 'sandwich tunisien',
+            'ojja', 'ojja merguez', 'ojja crevette', 'ojja fruit de mer', 'chakchouka', 'shakshuka', 'shakshouka',
+            'mlawi', 'melaoui', 'mlewi', 'melawi', 'mlewii',
+            'tabouna', 'pain tabouna', 'tajine tunisien', 'tajine malsouka', 'malsouka',
+            'slata mechouia', 'salade mechouia', 'mechouia', 'mechwia', 'ommek houria', 'omak houria',
+            'merguez', 'osban', 'osbane', 'osben', 'kammounia', 'kamounia', 'kammouniya',
+            'mosli', 'masli', 'jelbena', 'joulbena', 'mar9a', 'marka', 'marga', 'madfouna',
+            'mhammas', 'mhamsa', 'nwasser', 'nouasser', 'rechta', 'hlalem', 'barkoukech', 'berkoukech',
+            'chorba frik', 'rouz jerbi', 'riz djerbien', 'djerbien', 'akoud', 'hergma', 'gargoulette',
+            'garantita', 'calentica', 'harissa', 'hrous',
+            'bambalouni', 'bambaloni', 'makroudh', 'makroud', 'assida', 'zgougou', 'zlabia', 'yoyo', 'yo-yo', 'samsa', 'mhalbi', 'bouza',
+        ],
+        origins: ['tunisien', 'tunisienne', 'tunisian', 'tunisie', 'tunisia', 'tounsi', 'tounsia', 'tounssi'],
+    },
+    'Oriental': {
+        dishes: [
+            // === GRILLADES / VIANDES ===
+            'kebab', 'kabab', 'kabeb', 'kebeb', 'kbab', 'kbeb', 'kebap', 'kabap', 'kabbeb', 'kabeeb',
+            'doner', 'döner', 'doner kebab', 'durum', 'dürüm', 'adana', 'adana kebab', 'iskender',
+            'kofta', 'kafta', 'kefta', 'kufta', 'kofte', 'köfte', 'koufte', 'keufta', 'kafté',
+            'chich taouk', 'shish taouk', 'chiche taouk', 'chichtaouk', 'chishtaouk', 'chicha taouk', 'taouk', 'tawouk', 'tawook',
+            'shish kebab', 'chich kebab', 'chichekabab',
+            'chawarma', 'shawarma', 'chawalma', 'chawirma', 'shawirma', 'chawerma', 'shawerma', 'chaouerma', 'chawrama', 'shawrma',
+            'meshwi', 'michawi', 'machawi', 'machaoui', 'mchoui', 'méchoui', 'mechoui',
+            'ouzi', 'ouzy', 'ouzzi', 'uzi',
+            'mansaf', 'mensaf', 'mandi', 'mendi', 'kabsa', 'kabssa', 'madfoun', 'mdfoun', 'maqluba', 'maklouba',
+            'djaj mshoui', 'poulet oriental', 'poulet grille oriental',
+            'lahma', 'lahme', 'lahmé', 'lahem', 'lahm', 'lham', 'l7am', 'l7em', 'lhem', 'l7ma', 'لحمة', 'لحم',
+            'lahma bel senia', 'lahme bel senia', 'lahmé bel senia', 'lahma bi tahina', 'lahmé bi tahiné', 'lahm bi tahini',
+            'senia', 'siniye', 'siniyeh', 'tahina', 'tahini', 'tahine', 'tahiné', 'tehina', 'tehine',
+            'arayes', 'arayece', 'jawaneh', 'makanek', ...SOJOK_ORIENTAL_KEYWORDS, 'hummus bi lahme', 'houmous lahmé',
+            // === SANDWICHS ORIENTAUX ===
+            'mchakkel', 'mchakel', 'mechakkel', 'mechakel', 'mechakl', 'mchakl',
+            ...MAAJOUKA_ORIENTAL_KEYWORDS,
+            'sandwich kabab', 'sandwich kebab', 'sandwich kabeb', 'sandwich chawarma', 'sandwich kofta', 'sandwich kafta',
+            'sandwich oriental', 'sandwich libanais', 'sandwich syrien',
+            // === MEZZÉ / ENTRÉES ===
+            'houmous', 'hummus', 'houmos', 'homos', 'hamous', 'hommos', 'hoummos', 'humus',
+            'moutabal', 'mutabbal', 'motabbal', 'baba ghanouj', 'baba ganoush', 'baba ghannouj', 'muhammara', 'mohamara',
+            'fattoush', 'fatouche', 'fatouch', 'fatoush', 'fattouche',
+            'taboulé', 'tabouleh', 'tabbouleh', 'taboule', 'tabbule',
+            'falafel', 'falafels', 'felafel', 'tameya', 'tamiya',
+            'fatayer', 'fatayr', 'fataer', 'fetatir',
+            'sambousek', 'sambousak', 'samboussek', 'samboussak', 'sambusak',
+            'labneh', 'labné', 'labne',
+            'fatteh', 'fatta', 'fatté',
+            'warak enab', 'feuilles de vigne', 'waraq dawali', 'dolma', 'dolmades',
+            'kibbeh', 'kibbi', 'kobeba', '9obba', '9obeiba', 'kobeibat', 'kibbé', 'kibe', 'kibbe', 'kebbeh', 'kebbe',
+            'sfiha', 'sfeeha', 'lahm bi ajin', 'lahm bi 3ajin', 'lahem bi ajeen', 'lahmacun', 'lahmajun',
+            'manakeish', 'manaqeesh', 'mana2ich', 'manouché', 'manoucheh', 'manouche', 'man2ouche', 'manousheh', 'manakish',
+            'pide', 'borek', 'börek', 'gozleme', 'menemen', 'manti', 'simit',
+            'pita', 'pain pita', 'khobez', 'khobz', 'pain libanais', 'mezze', 'mezzé', 'meze', 'mezzeh',
+            'crackers orientaux',
+            // === PLATS PRINCIPAUX & DESSERTS ===
+            'freekeh', 'frikeh', 'freeka', 'friki',
+            'moujaddara', 'mujaddara', 'mjaddara', 'mujadara', 'moujadara',
+            'yakhne', 'ya9na', 'yakhni', 'yakhneh',
+            'harak osbao', 'harak osba3',
+            'bamia', 'bamya', 'baamia',
+            'dawoud basha', 'daoud bacha',
+            'kafta bi tahini', 'kafta tahini', 'kofta bi tahini', 'kafta bel senia', 'kafta senia',
+            'sheikh el mahshi', 'cheikh al mahchi', 'cheikh mahchi',
+            'mahchi', 'mahshi', 'mahche', 'farci oriental', 'chichbarak', 'shishbarak', 'musakhan', 'msakhan',
+            'koshari', 'kochari', 'foul', 'ful medames', 'hawawshi',
+            'riz bi djaj', 'riz djaj', 'riz au poulet oriental', 'ruz bi djaj', 'basmati oriental',
+            'knefeh', 'knafeh', 'konafeh', 'knefe', 'kanafeh', 'kunafa', 'kunafeh',
+            'maamoul', 'mamoul', 'ma3moul', 'mamul', 'baklava', 'baklawa', 'kataifi', 'loukoum', 'lokum', 'halawa',
+        ],
+        origins: [
+            'libanais', 'libanaise', 'liban', 'lebanese', 'lebanon', 'lobnan',
+            'syrien', 'syrienne', 'syrie', 'syrian', 'syria', 'chem', 'cham', 'echam', 'damascino', 'halab',
+            'palestinien', 'palestinienne', 'palestine', 'palestinian',
+            'egyptien', 'egyptienne', 'egypte', 'egyptian', 'egypt',
+            'jordanien', 'jordanienne', 'jordanie', 'jordanian', 'jordan',
+            'irakien', 'irakienne', 'irak', 'iraqi', 'iraq',
+            'yemenite', 'yemeni', 'yemni', 'yemen',
+            'khaleeji', 'golfe', 'gulf', 'saoudien', 'saoudienne',
+            'turc', 'turque', 'turquie', 'turkish', 'turkich', 'turkey',
+            'oriental', 'orientale', 'orient', 'moyen-orient', 'moyen orient', 'middle east', 'levant', 'levantin',
+            'arabe', 'cuisine arabe', 'resto arabe',
+        ],
+    },
+    'Italien': {
+        dishes: [
+            'pizza', 'piza', 'pizzas', 'calzone', 'stromboli', 'focaccia', 'foccacia', 'bruschetta', 'bruschettas',
+            'margherita', 'margarita', 'pepperoni', 'peperoni', 'diavola', 'capricciosa', 'quattro formaggi', '4 fromages', 'quatre fromages',
+            'ravioli', 'raviolis', 'raviolo', 'raviolone', 'raviole', 'ravioles',
+            'tortellini', 'tortellinis', 'tortelloni', 'gnocchi', 'gnocchis',
+            'pasta', 'pastas', 'pate', 'pates', 'pâte', 'pâtes',
+            'spaghetti', 'spaghettis', 'spagetti', 'spageti', 'spaguetti',
+            'penne', 'pennes', 'tagliatelle', 'tagliatelles', 'fettuccine', 'fettuccini', 'linguine', 'linguines',
+            'rigatoni', 'macaroni', 'cannelloni', 'cannellonis', 'farfalle', 'fusilli', 'pappardelle', 'trofie', 'orecchiette',
+            'lasagne', 'lasagnes', 'lasagna', 'lasagnas',
+            'carbonara', 'bolognaise', 'bolognese', 'pesto', 'alfredo', 'arrabbiata', 'arrabiata', 'puttanesca', 'amatriciana', 'cacio e pepe', 'frutti di mare',
+            'risotto', 'risottos', 'rizotto', 'arancini', 'suppli', 'polenta', 'minestrone',
+            'carpaccio', 'burrata', 'stracciatella', 'mozzarella', 'parmesan', 'parmigiano', 'parmigiana', 'salade caprese', 'caprese',
+            'escalope milanaise', 'milanaise', 'osso buco', 'ossobuco', 'saltimbocca', 'piccata', 'scaloppine',
+            'ciabatta', 'ciabata', 'tchabatta', 'tchabata', 'tiabatta', 'tiabata',
+            'panuzzo', 'panuzo', 'pannuzzo', 'pannozo', 'panuozzo', 'panuzio',
+            'panini', 'paninis', 'piadina', 'tramezzino', 'bresaola', 'prosciutto', 'mortadella',
+            'tiramisu', 'tiramissu', 'panna cotta', 'pannacotta', 'cannoli', 'gelato', 'affogato', 'zabaglione',
+        ],
+        origins: ['italien', 'italienne', 'italiano', 'italian', 'italiani', 'italy', 'italie', 'trattoria', 'osteria', 'pizzeria', 'napolitaine', 'napoli', 'roma', 'romana', 'milano', 'siciliana'],
+    },
+    'Américain': {
+        dishes: [
+            'burger', 'burgers', 'hamburger', 'hamburgers', 'cheeseburger', 'cheeseburgers', 'smash', 'smashburger',
+            'hot dog', 'hot-dog', 'hotdog', 'corn dog', 'corndog',
+            'wings', 'wing', 'chicken wings', 'buffalo wings', 'nuggets', 'nugget', 'tenders', 'tender', 'chicken tenders',
+            'crispy chicken', 'fried chicken', 'poulet frit', 'crunchy chicken', 'popcorn chicken',
+            'fries', 'frites', 'frite', 'curly fries', 'loaded fries', 'chili cheese fries',
+            'onion rings', 'coleslaw', 'mac and cheese', 'mac & cheese', 'mac n cheese',
+            'pulled pork', 'brisket', 'ribs', 'spare ribs', 'bbq', 'barbecue', 'cheesesteak', 'philly cheesesteak', 'sloppy joe',
+            'club sandwich', 'bagel', 'bagels', 'zinger', 'zingeur', 'zingueur',
+            'pancake', 'pancakes', 'eggs benedict', 'benedict', 'avocado toast', 'hash brown',
+            'milkshake', 'milkshakes', 'milk-shake', 'brownie', 'brownies', 'cookie', 'cookies', 'cheesecake',
+            'donut', 'donuts', 'doughnut', 'muffin', 'muffins', 'cupcake', 'cupcakes', 'sundae', 'banana split',
+            'salade cesar', 'salade caesar', 'caesar salad', 'cesar salad', 't-bone', 'ribeye', 'tomahawk', 'steakhouse',
+        ],
+        origins: ['americain', 'americaine', 'american', 'amerika', 'usa', 'new york', 'texas', 'california', 'fast food', 'fast-food', 'brunch'],
+    },
+    'Français': {
+        dishes: [
+            'crepe', 'crepes', 'crêpe', 'crêpes', 'galette', 'galettes', 'gaufre', 'gaufres',
+            'croissant', 'croissants', 'pain au chocolat', 'chocolatine', 'brioche', 'viennoiserie',
+            'omelette', 'omelettes', 'quiche', 'quiches', 'quiche lorraine',
+            'croque monsieur', 'croque-monsieur', 'croque madame', 'croque-madame', 'croque',
+            'fromage', 'baguette', 'raclette', 'fondue', 'tartiflette', 'aligot',
+            'steak frites', 'cordon bleu', 'cordon-bleu', 'cordonbleu',
+            'entrecote', 'entrecôte', 'bavette', 'faux filet', 'filet mignon', 'tournedos', 'tartare', 'steak tartare',
+            'magret', 'magret de canard', 'confit de canard', 'foie gras', 'escargot', 'escargots', 'cuisses de grenouille',
+            'boeuf bourguignon', 'bourguignon', 'blanquette', 'blanquette de veau', 'coq au vin', 'cassoulet', 'pot au feu', 'pot-au-feu', 'choucroute',
+            'ratatouille', 'bouillabaisse', 'pissaladiere', 'flammekueche', 'tarte flambee',
+            'gratin dauphinois', 'gratin', 'dauphinois', 'hachis parmentier', 'parmentier',
+            'moules frites', 'moules marinieres', 'sole meuniere', 'brandade',
+            'escalope a la creme', 'escalope normande', 'sauce forestiere', 'sauce roquefort', 'sauce poivre',
+            'soupe a l oignon', 'veloute', 'vichyssoise', 'pate en croute',
+            'salade nicoise', 'nicoise', 'salade lyonnaise', 'salade chevre chaud', 'chevre chaud',
+            'tarte', 'tartes', 'tarte tatin', 'tarte au citron', 'eclair', 'millefeuille', 'mille-feuille', 'paris brest',
+            'macaron', 'macarons', 'profiterole', 'profiteroles', 'creme brulee', 'fondant au chocolat', 'moelleux', 'mousse au chocolat', 'clafoutis', 'flan', 'pain perdu',
+        ],
+        origins: ['francais', 'francaise', 'french', 'france', 'bistro', 'bistrot', 'brasserie', 'parisien', 'parisienne', 'lyonnais', 'breton', 'bretonne', 'savoyard', 'savoyarde', 'provencal', 'provencale'],
+    },
+    'Mexicain': {
+        dishes: [
+            'taco', 'tacos', 'burrito', 'burritos', 'quesadilla', 'quesadillas',
+            'fajita', 'fajitas', 'enchilada', 'enchiladas', 'nachos', 'nacho',
+            'guacamole', 'guac', 'chili', 'chili con carne', 'chili sin carne',
+            'chimichanga', 'chilaquiles', 'tamale', 'tamales', 'tostada', 'tostadas', 'gordita',
+            'empanada', 'empanadas', 'birria', 'carnitas', 'al pastor', 'carne asada',
+            'pico de gallo', 'jalapeno', 'elote', 'pozole', 'mole', 'salsa mexicaine', 'tortilla',
+        ],
+        origins: ['mexicain', 'mexicaine', 'mexican', 'mexique', 'mexico', 'tex mex', 'tex-mex', 'texmex', 'taqueria', 'azteca'],
+    },
+    'Japonaise': {
+        dishes: [
+            'sushi', 'sushis', 'maki', 'makis', 'sashimi', 'sashimis', 'nigiri', 'nigiris',
+            'temaki', 'futomaki', 'chirashi', 'california roll', 'california', 'dragon roll', 'oshizushi',
+            'ramen', 'ramens', 'udon', 'soba', 'yakisoba',
+            'tempura', 'tempuras', 'yakitori', 'yakitoris', 'takoyaki', 'gyoza', 'gyozas',
+            'tonkatsu', 'katsu', 'katsudon', 'donburi', 'gyudon', 'oyakodon', 'teriyaki',
+            'onigiri', 'bento', 'edamame', 'poke', 'poke bowl', 'okonomiyaki', 'karaage', 'tataki',
+            'wasabi', 'wakame', 'goma wakame', 'matcha', 'mochi', 'mochis', 'unagi',
+        ],
+        origins: ['japonais', 'japonaise', 'japanese', 'japon', 'japan', 'jap', 'izakaya', 'sushi bar'],
+    },
+    'Chinoise': {
+        dishes: [
+            'nem', 'nems', 'riz cantonnais', 'cantonnais', 'wok',
+            'dim sum', 'dimsum', 'canard laque', 'porc laque',
+            'bao', 'baos', 'gua bao', 'spring roll', 'spring rolls', 'rouleau de printemps', 'rouleaux de printemps',
+            'nouilles', 'nouille', 'noodles', 'nouilles sautees', 'chow mein', 'lo mein', 'chop suey', 'shop suey',
+            'aigre doux', 'aigre-doux', 'poulet caramel', 'general tao', 'kung pao',
+            'wonton', 'wantan', 'ravioli chinois', 'raviolis chinois', 'jiaozi', 'boeuf aux oignons', 'boeuf sate',
+        ],
+        origins: ['chinois', 'chinoise', 'chinese', 'chine', 'china', 'cantonais', 'sichuan', 'pekin', 'pekinois', 'asiatique'],
+    },
+    'Thaïlandaise': {
+        dishes: [
+            'pad thai', 'phad thai', 'pad see ew', 'pad kra pao', 'khao pad',
+            'tom yum', 'tom kha', 'curry vert', 'curry rouge', 'curry jaune', 'curry thai',
+            'massaman', 'panang', 'som tam', 'salade papaye', 'satay', 'brochette satay',
+        ],
+        origins: ['thai', 'thailandaise', 'thailandais', 'thailande', 'thailand', 'bangkok'],
+    },
+    'Indien': {
+        dishes: [
+            'butter chicken', 'tikka masala', 'chicken tikka masala', 'chicken tikka', 'tikka', 'tika',
+            'naan', 'naans', 'cheese naan', 'garlic naan', 'tandoori',
+            'biryani', 'briyani', 'biryane', 'bryani',
+            'samosa', 'samossa', 'samoussa', 'korma', 'vindaloo', 'masala', 'curry indien',
+            'dhal', 'dal', 'paneer', 'palak paneer', 'pakora', 'lassi', 'mango lassi', 'aloo gobi', 'rogan josh',
+        ],
+        origins: ['indien', 'indienne', 'indian', 'inde', 'india', 'bombay', 'goa', 'tandoor'],
+    },
+    'Espagnol': {
+        dishes: [
+            'paella', 'paellas', 'tapas', 'pintxos', 'pinchos', 'patatas bravas',
+            'gazpacho', 'gaspacho', 'churros', 'tortilla espagnole', 'croquetas', 'jamon serrano', 'sangria', 'fideua',
+        ],
+        origins: ['espagnol', 'espagnole', 'spanish', 'espagne', 'spain', 'madrid', 'barcelona', 'andalou'],
+    },
+    'Coréen': {
+        dishes: [
+            'bibimbap', 'kimchi', 'bulgogi', 'tteokbokki', 'topokki', 'kimbap', 'gimbap',
+            'japchae', 'ramyeon', 'samgyeopsal', 'korean fried chicken', 'corn dog coreen', 'bingsu',
+        ],
+        origins: ['coreen', 'coreenne', 'korean', 'coree', 'korea', 'seoul'],
+    },
+    'Grec': {
+        dishes: [
+            'gyros', 'gyro', 'souvlaki', 'tzatziki', 'moussaka', 'spanakopita', 'halloumi', 'salade grecque', 'horiatiki', 'feta', 'pita gyros',
+        ],
+        origins: ['grec', 'grecque', 'greek', 'grece', 'greece', 'athenes', 'mykonos'],
+    },
+    'Vietnamien': {
+        dishes: [
+            'pho', 'bo bun', 'bobun', 'banh mi', 'banh xeo', 'bun cha', 'ca phe sua da',
+        ],
+        origins: ['vietnamien', 'vietnamienne', 'vietnamese', 'vietnam', 'saigon', 'hanoi'],
+    },
+};
+
+interface PreparedKeyword {
+    cuisine: string;
+    rawNorm: string;
+    tokens: string[];
+    wordCount: number;
+    isOrigin: boolean;
+}
+
+const ALL_PREPARED_KEYWORDS: PreparedKeyword[] = (() => {
+    const list: PreparedKeyword[] = [];
+    for (const [cuisine, grp] of Object.entries(CUISINE_KEYWORD_GROUPS)) {
+        const pushKw = (kw: string, isOrigin: boolean) => {
+            const rawNorm = normalizeSearchText(kw);
+            if (!rawNorm) return;
+            const tokens = rawNorm.split(' ').filter(Boolean);
+            list.push({ cuisine, rawNorm, tokens, wordCount: tokens.length, isOrigin });
+        };
+        grp.dishes.forEach((d) => pushKw(d, false));
+        grp.origins.forEach((o) => pushKw(o, true));
+    }
+    // Longer phrases first, and dish nouns before origin adjectives
+    return list.sort((a, b) => {
+        if (a.isOrigin !== b.isOrigin) return a.isOrigin ? 1 : -1;
+        if (b.wordCount !== a.wordCount) return b.wordCount - a.wordCount;
+        return b.rawNorm.length - a.rawNorm.length;
+    });
+})();
+
+function singleTokenMatches(textToken: string, kwToken: string, allowFuzzy: boolean): boolean {
+    if (textToken === kwToken) return true;
+    const sText = singularizeToken(textToken);
+    const sKw = singularizeToken(kwToken);
+    if (sText === sKw || sText === kwToken || textToken === sKw) return true;
+
+    if (textToken.length >= 5 && kwToken.length >= 5) {
+        if (dedupRepeatedChars(sText) === dedupRepeatedChars(sKw)) return true;
+    }
+
+    if (allowFuzzy && kwToken.length >= 6 && textToken.length >= 5) {
+        if (textToken[0] === kwToken[0] && damerauLevenshtein(sText, sKw) <= 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function phraseMatchesTokens(textTokens: string[], kwTokens: string[], allowFuzzy: boolean): boolean {
+    if (kwTokens.length === 0 || textTokens.length < kwTokens.length) return false;
+    if (kwTokens.length === 1) {
+        const kwTok = kwTokens[0];
+        return textTokens.some((tok) => singleTokenMatches(tok, kwTok, allowFuzzy));
+    }
+    for (let i = 0; i <= textTokens.length - kwTokens.length; i++) {
+        let allMatch = true;
+        for (let j = 0; j < kwTokens.length; j++) {
+            if (!singleTokenMatches(textTokens[i + j], kwTokens[j], allowFuzzy)) {
+                allMatch = false;
+                break;
+            }
+        }
+        if (allMatch) return true;
+    }
+    return false;
+}
+
+/**
+ * Détecte la spécialité culinaire d'un plat (ou texte) avec tolérance orthographique,
+ * pluriels, et mots suivants quelconques (ex: "ravioli aux crevettes", "raviolis aux saumon", "kabeb viande").
+ */
+export function detectDishCuisine(
+    rawDishText: string,
+    customRules: Record<string, string> = {}
+): string | null {
+    if (!rawDishText || !rawDishText.trim()) return null;
+
+    const rawNormRaw = normalize(rawDishText);
+    const normSearch = normalizeSearchText(rawDishText);
+    if (!normSearch && !rawNormRaw) return null;
+
+    const textTokens = normSearch.split(' ').filter(Boolean);
+
+    // 1. PRIORITY 0 — Règles personnalisées / apprises par l'utilisateur (plus longues en premier)
+    const sortedCustomRules = Object.entries(customRules)
+        .filter(([kw, cuisine]) => Boolean(kw && cuisine))
+        .sort((a, b) => b[0].trim().length - a[0].trim().length);
+
+    for (const [keyword, cuisine] of sortedCustomRules) {
+        const kRaw = normalize(keyword);
+        const kSearch = normalizeSearchText(keyword);
+        if (!kSearch && !kRaw) continue;
+        const kwTokens = kSearch.split(' ').filter(Boolean);
+
+        if (kwTokens.length > 0 && phraseMatchesTokens(textTokens, kwTokens, true)) {
+            return cuisine;
+        }
+        // Fallback substring pour mots collés ou règles multi-caractères (>= 4 chars)
+        if (kSearch.length >= 4 && normSearch.includes(kSearch)) {
+            return cuisine;
+        }
+        if (kRaw.length >= 2 && /[\u0600-\u06FF]/.test(kRaw) && rawNormRaw.includes(kRaw)) {
+            return cuisine;
+        }
+    }
+
+    // 2. Priorité explicite pour sojok / maajouka / maajou9a et leurs dérivés
+    if (matchesOrientalPriorityDish(rawDishText)) {
+        return 'Oriental';
+    }
+
+    // 3. Multi-word dish phrases exact/singular match (ex: "ravioli chinois", "cordon bleu", "pad thai")
+    for (const kw of ALL_PREPARED_KEYWORDS) {
+        if (!kw.isOrigin && kw.wordCount >= 2 && phraseMatchesTokens(textTokens, kw.tokens, false)) {
+            return kw.cuisine;
+        }
+    }
+
+    // 4. Single-word dish exact / singular / repeated-char match (ex: "ravioli", "raviolis", "kabeb", "kebab")
+    for (const kw of ALL_PREPARED_KEYWORDS) {
+        if (!kw.isOrigin && kw.wordCount === 1) {
+            if (kw.tokens.length === 1 && textTokens.some((tok) => singleTokenMatches(tok, kw.tokens[0], false))) {
+                return kw.cuisine;
+            }
+            if (/[\u0600-\u06FF]/.test(kw.rawNorm) && rawNormRaw.includes(kw.rawNorm)) {
+                return kw.cuisine;
+            }
+        }
+    }
+
+    // 5. Spelling-tolerant / fuzzy match on dish nouns (ex: "ravioly", "raviole", "spagetti", "lasange", "kabebb")
+    for (const kw of ALL_PREPARED_KEYWORDS) {
+        if (!kw.isOrigin && phraseMatchesTokens(textTokens, kw.tokens, true)) {
+            return kw.cuisine;
+        }
+    }
+
+    // 6. Glued compound words fallback for dish nouns >= 5 chars (ex: "raviolicrevettes", "kabebviande", "smashburger")
+    for (const kw of ALL_PREPARED_KEYWORDS) {
+        if (!kw.isOrigin && kw.wordCount === 1 && kw.rawNorm.length >= 5) {
+            const kwDedup = dedupRepeatedChars(kw.rawNorm);
+            if (
+                textTokens.some(
+                    (tok) =>
+                        tok.includes(kw.rawNorm) ||
+                        (kwDedup.length >= 5 && dedupRepeatedChars(tok).includes(kwDedup))
+                )
+            ) {
+                return kw.cuisine;
+            }
+        }
+    }
+
+    // 7. Origin / nationality adjectives (ex: "plat mexicain", "specialite francaise", "cuisine orientale")
+    for (const kw of ALL_PREPARED_KEYWORDS) {
+        if (kw.isOrigin && phraseMatchesTokens(textTokens, kw.tokens, true)) {
+            return kw.cuisine;
+        }
+    }
+
+    return null;
+}
+
+const NON_DISH_DRINK_EXACT = new Set([
+    'eau', 'eau minerale', 'eau gazeuse', 'water', 'garci', 'safia', 'marwa', 'sabrine', 'viviane',
+    'cafe', 'coffee', 'cappuccino', 'capucin', 'espresso', 'expresso', 'latte', 'macchiato', 'americano',
+    'direct', 'allonge', 'noisette', 'cafe creme', 'cafe turc', 'nescafe', 'chocolat chaud',
+    'the', 'tea', 'tisane', 'the a la menthe', 'the vert', 'the rouge', 'the pignons',
+    'jus', 'juice', 'citronnade', 'limonade', 'soda', 'coca', 'coca cola', 'coca zero', 'pepsi',
+    'sprite', 'fanta', 'boga', 'boga cidre', 'boga lim', 'schweppes', 'orangina', 'apla', 'tropico',
+    'ice tea', 'smoothie', 'cocktail', 'mojito', 'boisson', 'drink', 'red bull', 'monster',
+    'chicha', 'hookah', 'narguile', 'biere', 'vin',
+    'rien', 'aucun', 'none', 'n a', 'na', 'test', 'autre', 'divers', 'menu', 'formule', 'plat', 'plat du jour', 'specialite',
+]);
+
+const NON_DISH_DRINK_PREFIXES = [
+    'eau ', 'cafe ', 'coffee ', 'cappuccino ', 'espresso ', 'expresso ', 'latte ',
+    'the ', 'tea ', 'jus ', 'juice ', 'citronnade ', 'limonade ', 'mojito ', 'cocktail ',
+    'smoothie ', 'ice tea ', 'coca ', 'boga ', 'schweppes ', 'chicha ', 'boisson ',
+];
+
+export function isDrinkOrGenericNonDish(rawDish: string): boolean {
+    const norm = normalizeSearchText(rawDish);
+    if (norm.length < 2 || norm.length > 80) return true;
+    if (/^\d+$/.test(norm)) return true;
+    if (NON_DISH_DRINK_EXACT.has(norm)) return true;
+    if (NON_DISH_DRINK_PREFIXES.some((prefix) => norm.startsWith(prefix))) return true;
+    return false;
+}
+
+export function splitDishItems(rawText?: string): string[] {
+    if (!rawText || !rawText.trim()) return [];
+    return rawText
+        .split(/[,;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+}
+
+const GENERIC_LEARNING_WORDS = new Set([
+    'poulet', 'chicken', 'dinde', 'viande', 'boeuf', 'veau', 'agneau', 'mouton', 'merguez',
+    'poisson', 'saumon', 'thon', 'dorade', 'loup', 'crevette', 'crevettes', 'calamar', 'poulpe', 'fruits', 'fruit', 'mer',
+    'fromage', 'fromages', 'cheddar', 'mozzarella', 'gruyere', 'emmental', 'sauce', 'creme', 'tomate',
+    'salade', 'soupe', 'sandwich', 'pain', 'plat', 'assiette', 'menu', 'formule', 'bol', 'bowl',
+    'gratin', 'grille', 'grillee', 'pane', 'panee', 'frit', 'frite', 'frites', 'farcie', 'farci',
+    'legumes', 'legume', 'champignon', 'champignons', 'oignon', 'oignons', 'ail', 'huile',
+    'chef', 'maison', 'special', 'speciale', 'double', 'triple', 'maxi', 'mega', 'mini',
+    'petit', 'petite', 'grand', 'grande', 'royal', 'royale', 'classique', 'classic',
+    'crispy', 'crunchy', 'spicy', 'epice', 'epicee', 'fume', 'fumee', 'frais', 'fraiche', 'chaud', 'chaude', 'froid', 'froide',
+    'aux', 'avec', 'sans', 'sur', 'dans', 'pour', 'style', 'facon', 'les', 'des', 'une', 'est',
+]);
+
+/**
+ * Suggère intelligemment le mot-clé à retenir pour l'apprentissage d'un plat inconnu
+ * (ex: "Ravioli aux crevettes" -> "ravioli", "Assiette Yassa poulet" -> "yassa", "Salade spéciale" -> "salade speciale").
+ */
+export function suggestDishLearningKeyword(rawDish: string): string {
+    const cleaned = normalizeSearchText(rawDish);
+    if (!cleaned) return '';
+    const tokens = cleaned.split(' ').filter(Boolean);
+    if (tokens.length === 1) return tokens[0];
+
+    const firstSpecific = tokens.find(
+        (tok) => tok.length >= 4 && !GENERIC_LEARNING_WORDS.has(tok) && !GENERIC_LEARNING_WORDS.has(singularizeToken(tok))
+    );
+    if (firstSpecific) {
+        return singularizeToken(firstSpecific);
+    }
+    return cleaned;
+}
+
+export function isFoodPassportEligibleCategory(category?: string, source?: string): boolean {
+    const cat = normalize(category || '');
+    if (!cat) return source === 'momenty';
+    if (
+        cat.includes('cinema') ||
+        cat.includes('cafe') ||
+        cat.includes('kharj') ||
+        cat.includes('balade') ||
+        cat.includes('shopping')
+    ) {
+        return false;
+    }
+    return true;
+}
+
+export interface UnclassifiedPassportDish {
+    dishName: string;
+    normalizedKey: string;
+    suggestedKeyword: string;
+    count: number;
+    places: string[];
+    categories: string[];
+    lastDate: number;
+}
+
+/**
+ * Retourne la liste des plats saisis dans un texte qui ne correspondent encore à aucune spécialité connue.
+ */
+export function getUnclassifiedDishesFromText(
+    rawText: string | undefined,
+    customRules: Record<string, string> = {}
+): string[] {
+    if (!rawText || !rawText.trim()) return [];
+    const items = splitDishItems(rawText);
+    const results: string[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+        if (isDrinkOrGenericNonDish(item)) continue;
+        if (detectDishCuisine(item, customRules)) continue;
+        const key = normalizeSearchText(item);
+        if (key && !seen.has(key)) {
+            seen.add(key);
+            results.push(item);
+        }
+    }
+    return results;
+}
+
+/**
+ * Construit des candidats structurés d'apprentissage pour un texte saisi par l'utilisateur.
+ */
+export function buildUnclassifiedDishCandidates(
+    rawText: string | undefined,
+    customRules: Record<string, string> = {},
+    placeName?: string,
+    category?: string
+): UnclassifiedPassportDish[] {
+    if (!rawText || !rawText.trim()) return [];
+    if (category && !isFoodPassportEligibleCategory(category)) return [];
+    const unknownItems = getUnclassifiedDishesFromText(rawText, customRules);
+    return unknownItems.map((dishName) => ({
+        dishName,
+        normalizedKey: normalizeSearchText(dishName),
+        suggestedKeyword: suggestDishLearningKeyword(dishName),
+        count: 1,
+        places: placeName ? [placeName] : [],
+        categories: category ? [category] : [],
+        lastDate: Date.now(),
+    }));
+}
+
+/**
+ * Recense tous les plats enregistrés dans les visites alimentaires qui restent sans spécialité.
+ */
+export function getUnclassifiedPassportDishes(
+    visits: VisitLog[] = [],
+    customRules: Record<string, string> = {}
+): UnclassifiedPassportDish[] {
+    if (!visits.length) return [];
+    const map = new Map<string, UnclassifiedPassportDish>();
+
+    for (const visit of visits) {
+        if (!isFoodPassportEligibleCategory(visit.category, visit.source)) continue;
+        const rawPrimary = (
+            visit.orderedItem ||
+            visit.dishName ||
+            (visit.source === 'momenty' ? ((visit as any).description || visit.note || '') : '')
+        ).trim();
+        if (!rawPrimary) continue;
+
+        const items = splitDishItems(rawPrimary);
+        for (const item of items) {
+            if (isDrinkOrGenericNonDish(item)) continue;
+            if (detectDishCuisine(item, customRules)) continue;
+
+            const key = normalizeSearchText(item);
+            if (!key) continue;
+            const existing = map.get(key);
+            if (existing) {
+                existing.count += 1;
+                if (visit.placeName && !existing.places.includes(visit.placeName)) {
+                    existing.places.push(visit.placeName);
+                }
+                if (visit.category && !existing.categories.includes(visit.category)) {
+                    existing.categories.push(visit.category);
+                }
+                if (visit.date > existing.lastDate) existing.lastDate = visit.date;
+            } else {
+                map.set(key, {
+                    dishName: item,
+                    normalizedKey: key,
+                    suggestedKeyword: suggestDishLearningKeyword(item),
+                    count: 1,
+                    places: visit.placeName ? [visit.placeName] : [],
+                    categories: visit.category ? [visit.category] : [],
+                    lastDate: Number(visit.date || 0),
+                });
+            }
+        }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return b.lastDate - a.lastDate;
+    });
+}
 
 function detectCuisine(visit: VisitLog, customRules: Record<string, string> = {}): string | null {
     // Inclure tous les champs texte possibles (notamment ceux envoyés par Momenty : dishName, description, note)
@@ -262,47 +876,43 @@ function detectCuisine(visit: VisitLog, customRules: Record<string, string> = {}
         (visit as any).description,
         visit.note,
     ].filter(Boolean).join(' ');
-    const item = normalize(rawDishText);
     const possibleCats = (visit.possibleCategories || []).map(normalize);
-    const cat = normalize(visit.category || "");
+    const cat = normalize(visit.category || '');
 
-    // 0. Always exclude Cinéma
-    if (cat.includes('cinema')) return null;
-
-    // 1. PRIORITY 0 — Custom user-defined rules (checked first, exact substring match)
-    for (const [keyword, cuisine] of Object.entries(customRules)) {
-        const k = normalize(keyword);
-        if (item.includes(k) || cat.includes(k) || possibleCats.some(pc => pc.includes(k))) {
-            return cuisine;
-        }
+    // 0. Always exclude Cinéma, Kharjet, Balade, Shopping
+    if (cat.includes('cinema') || cat.includes('kharj') || cat.includes('balade') || cat.includes('shopping')) {
+        return null;
     }
 
-    // 1b. Priorité explicite pour sojok / maajouka / maajou9a et leurs dérivés (même dans une phrase ex: "sojok lahma", ou depuis Momenty)
-    if (matchesOrientalPriorityDish(item) || matchesOrientalPriorityDish(visit.placeName)) {
-        return 'Oriental';
-    }
+    // 1. Check dish text with universal detector (custom rules -> Oriental priority -> phrases -> dish tokens -> fuzzy -> origins)
+    const fromDish = detectDishCuisine(rawDishText, customRules);
+    if (fromDish) return fromDish;
 
     // Skip plain Café visits without explicit dish match
     if (cat.includes('cafe')) return null;
 
-    // 2. Check Ordered Item Keywords against built-in map
-    for (const [cuisine, keywords] of Object.entries(CUISINE_MAP)) {
-        if (keywords.some(k => item.includes(normalize(k)))) return cuisine;
+    // 2. Check Place Name (ex: "Momenti Italiani", "Karam Lobnan", "Wok Thaï")
+    if (visit.placeName) {
+        const fromPlace = detectDishCuisine(visit.placeName, customRules);
+        if (fromPlace) return fromPlace;
     }
 
-    // 3. Check Category Explicitly
-    for (const [cuisine, keywords] of Object.entries(CUISINE_MAP)) {
-        if (keywords.some(k => {
-            const nk = normalize(k);
-            return cat.includes(nk) || possibleCats.some(pc => pc.includes(nk));
-        })) {
-            return cuisine;
+    // 3. Check Category / possibleCategories explicitly
+    const catText = [visit.category || '', ...(visit.possibleCategories || [])].join(' ');
+    const fromCat = detectDishCuisine(catText, customRules);
+    if (fromCat) return fromCat;
+
+    // 4. Fallback uniquement si AUCUN plat alimentaire non-boisson n'a été saisi sur la visite
+    const hasExplicitFoodDish = splitDishItems(visit.orderedItem || visit.dishName || '').some(
+        (d) => !isDrinkOrGenericNonDish(d)
+    );
+    if (!hasExplicitFoodDish) {
+        if (cat.includes('fast-food') || cat.includes('fast food')) return 'Américain';
+        if (cat.includes('brunch')) return 'Américain';
+        if (possibleCats.some((pc) => pc.includes('fast-food') || pc.includes('fast food') || pc.includes('brunch'))) {
+            return 'Américain';
         }
     }
-
-    // 4. Fallbacks
-    if (cat.includes('fast-food') || cat.includes('fast food')) return 'Américain';
-    if (cat.includes('brunch')) return 'Américain';
 
     return null;
 }
@@ -414,7 +1024,7 @@ export function getStatsForPeriod(visits: VisitLog[] = [], period: 'month' | 'ye
     const averageDaysByCategory: Record<string, number> = {};
     Object.entries(categoryDates).forEach(([cat, dates]) => {
         const sorted = dates.sort((a, b) => a - b);
-        
+
         // Calculate days relative to the end of the period (or now if it's the current period)
         let periodEnd = now.getTime();
         if (period === 'month') {
@@ -575,41 +1185,77 @@ export function getCulinaryPassport(
 
     let totalCategorized = 0;
 
-    visits.forEach(visit => {
-        if (!matchesPassportCategoryFilter(visit.category, categoryFilter)) return;
-
-        // Detect Cuisine/Nation
-        const cuisine = detectCuisine(visit, customDishRules);
-
-        if (!cuisine) return; // Skip if unrecognized or Cafe
-
+    const recordVisitForCuisine = (
+        cuisine: string,
+        visit: VisitLog,
+        itemsForCuisine: string[]
+    ) => {
         if (!cuisineStats[cuisine]) {
             cuisineStats[cuisine] = { count: 0, places: {}, lastVisit: 0 };
         }
-
         cuisineStats[cuisine].count += 1;
 
         if (!cuisineStats[cuisine].places[visit.placeName]) {
             cuisineStats[cuisine].places[visit.placeName] = { count: 0, items: {}, categories: new Set() };
         }
-
         cuisineStats[cuisine].places[visit.placeName].count += 1;
         if (visit.category) {
             cuisineStats[cuisine].places[visit.placeName].categories.add(visit.category);
         }
 
-        const primaryItemText = visit.orderedItem || visit.dishName || (visit as any).description || '';
-        if (primaryItemText) {
-            const items = primaryItemText.split(',').map((s: string) => s.trim()).filter(Boolean);
-            items.forEach((item: string) => {
-                cuisineStats[cuisine].places[visit.placeName].items[item] = (cuisineStats[cuisine].places[visit.placeName].items[item] || 0) + 1;
-            });
-        }
+        itemsForCuisine.forEach((item) => {
+            cuisineStats[cuisine].places[visit.placeName].items[item] =
+                (cuisineStats[cuisine].places[visit.placeName].items[item] || 0) + 1;
+        });
 
         if (visit.date > cuisineStats[cuisine].lastVisit) {
             cuisineStats[cuisine].lastVisit = visit.date;
         }
         totalCategorized++;
+    };
+
+    visits.forEach(visit => {
+        if (!matchesPassportCategoryFilter(visit.category, categoryFilter)) return;
+
+        const cat = normalize(visit.category || '');
+        if (cat.includes('cinema') || cat.includes('kharj') || cat.includes('balade') || cat.includes('shopping')) {
+            return;
+        }
+
+        const primaryItemText = (
+            visit.orderedItem ||
+            visit.dishName ||
+            (visit.source === 'momenty' ? ((visit as any).description || visit.note || '') : '')
+        ).trim();
+
+        const items = splitDishItems(primaryItemText);
+
+        // Classer plat par plat afin qu'une visite multi-plats (ex: "Pizza, Tacos") crédite chaque spécialité
+        if (items.length > 0 && !cat.includes('cafe')) {
+            const perCuisineItems = new Map<string, string[]>();
+            for (const item of items) {
+                const dishCuisine = detectDishCuisine(item, customDishRules);
+                if (dishCuisine) {
+                    const existing = perCuisineItems.get(dishCuisine) || [];
+                    existing.push(item);
+                    perCuisineItems.set(dishCuisine, existing);
+                }
+            }
+
+            if (perCuisineItems.size > 0) {
+                perCuisineItems.forEach((dishItems, cuisine) => {
+                    recordVisitForCuisine(cuisine, visit, dishItems);
+                });
+                return;
+            }
+        }
+
+        // Fallback visite complète (ex: note Momenty, nom du lieu, catégorie sans plat saisi)
+        const cuisine = detectCuisine(visit, customDishRules);
+        if (!cuisine) return;
+
+        const nonDrinkItems = items.filter((item) => !isDrinkOrGenericNonDish(item));
+        recordVisitForCuisine(cuisine, visit, nonDrinkItems.length > 0 ? nonDrinkItems : items);
     });
 
     const now = Date.now();
@@ -618,12 +1264,12 @@ export function getCulinaryPassport(
         // Convert places map to sorted array
         const sortedPlaces = Object.entries(data.places)
             .sort((a, b) => b[1].count - a[1].count)
-            .slice(0, 3) // Top 3
+            .slice(0, 6)
             .map(([name, placeData]) => {
-                // Get top 2 specialties for this place
+                // Get top 4 specialties for this place
                 const specialties = Object.entries(placeData.items)
                     .sort((a, b) => b[1] - a[1])
-                    .slice(0, 2)
+                    .slice(0, 4)
                     .map(([itemName]) => itemName);
 
                 return {

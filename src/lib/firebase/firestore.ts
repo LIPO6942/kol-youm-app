@@ -2313,26 +2313,53 @@ export async function updateSpecialtyCustomization(uid: string, specialtyName: s
  */
 export async function updateCustomDishRules(
     uid: string,
-    rules: Record<string, string | null>
+    rules: Record<string, string | null>,
+    baseRules?: Record<string, string>
 ): Promise<Record<string, string>> {
     const localProfile = await getUserFromDb(uid);
-    const currentRules: Record<string, string> = localProfile?.customDishRules || {};
-    const updatedRules: Record<string, string> = { ...currentRules };
+    let remoteRules: Record<string, string> = {};
 
-    for (const [dish, cuisine] of Object.entries(rules)) {
-        if (cuisine === null) {
-            delete updatedRules[dish];
-        } else {
-            updatedRules[dish] = cuisine;
+    if (uid && uid !== 'guest') {
+        try {
+            const userSnap = await getDoc(doc(firestoreDb, 'users', uid));
+            if (userSnap.exists() && userSnap.data()?.customDishRules) {
+                remoteRules = userSnap.data()!.customDishRules as Record<string, string>;
+            }
+        } catch {
+            // fallback to local rules when offline
         }
     }
 
-    // Full replace (simplest approach for map with deletions)
-    const userRef = doc(firestoreDb, 'users', uid);
-    await setDoc(userRef, { customDishRules: updatedRules }, { merge: true });
+    const updatedRules: Record<string, string> = {
+        ...remoteRules,
+        ...(localProfile?.customDishRules || {}),
+        ...(baseRules || {}),
+    };
+
+    for (const [dish, cuisine] of Object.entries(rules)) {
+        const cleanedKey = dish.trim().toLowerCase();
+        if (!cleanedKey) continue;
+        if (cuisine === null) {
+            delete updatedRules[dish];
+            delete updatedRules[cleanedKey];
+        } else {
+            updatedRules[cleanedKey] = cuisine;
+        }
+    }
+
+    if (uid && uid !== 'guest') {
+        const userRef = doc(firestoreDb, 'users', uid);
+        await setDoc(userRef, { customDishRules: updatedRules }, { merge: true });
+    }
 
     if (localProfile) {
         await storeUserInDb(uid, { ...localProfile, customDishRules: updatedRules });
+    }
+
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kolyoum_custom_dish_rules_updated', {
+            detail: { customDishRules: updatedRules },
+        }));
     }
 
     return updatedRules;

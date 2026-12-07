@@ -31,6 +31,17 @@ import {
   type VisitLog,
 } from '@/lib/firebase/firestore';
 import { isSamePlace } from '@/lib/khrouj-visit-helper';
+import {
+  buildUnclassifiedDishCandidates,
+  detectDishCuisine,
+  getCuisineMeta,
+  isDrinkOrGenericNonDish,
+  isFoodPassportEligibleCategory,
+  splitDishItems,
+  type UnclassifiedPassportDish,
+} from '@/lib/khrouj-stats-utils';
+import { DishSpecialtyLearnerDialog } from './dish-specialty-learner-dialog';
+import { cn } from '@/lib/utils';
 
 const FOLLOWUP_DELAY_MS = 2 * 60 * 60 * 1000; // 2 heures
 const FOLLOWUP_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours max
@@ -82,6 +93,8 @@ export default function VisitFollowupPrompt() {
   const [orderInput, setOrderInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [dbSpecialties, setDbSpecialties] = useState<string[]>([]);
+  const [dishesToLearn, setDishesToLearn] = useState<UnclassifiedPassportDish[]>([]);
+  const [learnerOpen, setLearnerOpen] = useState(false);
 
   // Rafraîchir périodiquement et au retour sur l'onglet / PWA
   useEffect(() => {
@@ -244,6 +257,15 @@ export default function VisitFollowupPrompt() {
         });
       }
 
+      const learnedCandidates = isFoodPassportEligibleCategory(dueVisit.category)
+        ? buildUnclassifiedDishCandidates(
+            cleaned,
+            userProfile?.customDishRules || {},
+            dueVisit.placeName,
+            dueVisit.category
+          )
+        : [];
+
       forceProfileRefresh?.();
       toast({
         title: '✨ Visite enrichie !',
@@ -251,6 +273,11 @@ export default function VisitFollowupPrompt() {
       });
       setOrderInput('');
       setTick(Date.now());
+
+      if (learnedCandidates.length > 0) {
+        setDishesToLearn(learnedCandidates);
+        setLearnerOpen(true);
+      }
     } catch {
       toast({
         variant: 'destructive',
@@ -304,7 +331,15 @@ export default function VisitFollowupPrompt() {
     }
   };
 
-  if (!dueVisit) return null;
+  if (!dueVisit) {
+    return (
+      <DishSpecialtyLearnerDialog
+        open={learnerOpen}
+        onOpenChange={setLearnerOpen}
+        dishes={dishesToLearn}
+      />
+    );
+  }
 
   const isCinema = dueVisit.category === 'Cinéma';
   const isCafe = dueVisit.category === 'Café';
@@ -312,7 +347,8 @@ export default function VisitFollowupPrompt() {
   const elapsedLabel = formatElapsedLabel(tick - Number(dueVisit.date || tick));
 
   return (
-    <Dialog open={true} onOpenChange={(open) => !open && handleSnooze()}>
+    <>
+      <Dialog open={!learnerOpen} onOpenChange={(open) => !open && handleSnooze()}>
       <DialogContent className="sm:max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-2xl">
         <DialogHeader className="text-left space-y-2">
           <div className="flex items-center gap-2 flex-wrap pr-6">
@@ -373,6 +409,32 @@ export default function VisitFollowupPrompt() {
             className="h-10 rounded-xl"
           />
 
+          {isFoodPassportEligibleCategory(dueVisit.category) && orderInput.trim().length >= 2 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {splitDishItems(orderInput)
+                .filter((d) => d && !isDrinkOrGenericNonDish(d))
+                .map((dish, idx) => {
+                  const detected = detectDishCuisine(dish, userProfile?.customDishRules || {});
+                  const meta = detected ? getCuisineMeta(detected) : null;
+                  return (
+                    <span
+                      key={`${dish}-${idx}`}
+                      className={cn(
+                        'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border',
+                        detected
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                      )}
+                    >
+                      <span>{meta ? meta.flag : '❓'}</span>
+                      <span className="truncate max-w-[140px]">{dish}</span>
+                      <span>→ {detected || 'Spécialité demandée ensuite'}</span>
+                    </span>
+                  );
+                })}
+            </div>
+          )}
+
           <DialogFooter className="flex-col gap-2 sm:flex-col">
             <div className="flex items-center gap-2 w-full">
               <Button
@@ -418,5 +480,11 @@ export default function VisitFollowupPrompt() {
         </form>
       </DialogContent>
     </Dialog>
+      <DishSpecialtyLearnerDialog
+        open={learnerOpen}
+        onOpenChange={setLearnerOpen}
+        dishes={dishesToLearn}
+      />
+    </>
   );
 }
