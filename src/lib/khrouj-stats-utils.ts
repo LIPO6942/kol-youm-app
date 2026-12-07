@@ -229,34 +229,36 @@ export function getAvailableYears(): number[] {
 export interface CuisineMetaInfo {
     flag: string;
     color: string;
+    gradStart: string;
+    gradEnd: string;
     gradient: string;
 }
 
 export const CUISINE_META: Record<string, CuisineMetaInfo> = {
-    'Tunisien': { flag: '🇹🇳', color: '#e11d48', gradient: 'from-rose-600 via-red-600 to-orange-500' },
-    'Oriental': { flag: '🌙', color: '#d97706', gradient: 'from-amber-600 via-orange-600 to-yellow-500' },
-    'Italien': { flag: '🇮🇹', color: '#16a34a', gradient: 'from-emerald-600 via-teal-600 to-green-500' },
-    'Américain': { flag: '🇺🇸', color: '#2563eb', gradient: 'from-blue-600 via-indigo-600 to-sky-500' },
-    'Français': { flag: '🇫🇷', color: '#7c3aed', gradient: 'from-indigo-600 via-violet-600 to-purple-500' },
-    'Mexicain': { flag: '🇲🇽', color: '#ea580c', gradient: 'from-orange-600 via-red-500 to-amber-500' },
-    'Japonaise': { flag: '🇯🇵', color: '#ec4899', gradient: 'from-pink-600 via-rose-500 to-fuchsia-500' },
-    'Chinoise': { flag: '🇨🇳', color: '#dc2626', gradient: 'from-red-600 via-rose-600 to-amber-500' },
-    'Thaïlandaise': { flag: '🇹🇭', color: '#0d9488', gradient: 'from-teal-600 via-emerald-600 to-cyan-500' },
-    'Indien': { flag: '🇮🇳', color: '#f59e0b', gradient: 'from-amber-500 via-orange-600 to-red-500' },
-    'Espagnol': { flag: '🇪🇸', color: '#ef4444', gradient: 'from-red-600 via-amber-500 to-yellow-500' },
-    'Coréen': { flag: '🇰🇷', color: '#6366f1', gradient: 'from-indigo-600 via-blue-600 to-cyan-500' },
-    'Grec': { flag: '🇬🇷', color: '#0284c7', gradient: 'from-sky-600 via-cyan-600 to-blue-500' },
-    'Vietnamien': { flag: '🇻🇳', color: '#10b981', gradient: 'from-emerald-600 via-green-600 to-teal-500' },
+    'Tunisien': { flag: '🇹🇳', color: '#e11d48', gradStart: '#fb7185', gradEnd: '#be123c', gradient: 'from-rose-600 via-red-600 to-orange-500' },
+    'Oriental': { flag: '🌙', color: '#d97706', gradStart: '#fbbf24', gradEnd: '#b45309', gradient: 'from-amber-600 via-orange-600 to-yellow-500' },
+    'Italien': { flag: '🇮🇹', color: '#16a34a', gradStart: '#34d399', gradEnd: '#15803d', gradient: 'from-emerald-600 via-teal-600 to-green-500' },
+    'Américain': { flag: '🇺🇸', color: '#2563eb', gradStart: '#60a5fa', gradEnd: '#1d4ed8', gradient: 'from-blue-600 via-indigo-600 to-sky-500' },
+    'Français': { flag: '🇫🇷', color: '#7c3aed', gradStart: '#a78bfa', gradEnd: '#5b21b6', gradient: 'from-indigo-600 via-violet-600 to-purple-500' },
+    'Mexicain': { flag: '🇲🇽', color: '#ea580c', gradStart: '#fb923c', gradEnd: '#c2410c', gradient: 'from-orange-600 via-red-500 to-amber-500' },
+    'Japonaise': { flag: '🇯🇵', color: '#ec4899', gradStart: '#f472b6', gradEnd: '#be185d', gradient: 'from-pink-600 via-rose-500 to-fuchsia-500' },
+    'Chinoise': { flag: '🇨🇳', color: '#dc2626', gradStart: '#f87171', gradEnd: '#991b1b', gradient: 'from-red-600 via-rose-600 to-amber-500' },
+    'Thaïlandaise': { flag: '🇹🇭', color: '#0d9488', gradStart: '#2dd4bf', gradEnd: '#0f766e', gradient: 'from-teal-600 via-emerald-600 to-cyan-500' },
+    'Indien': { flag: '🇮🇳', color: '#f59e0b', gradStart: '#fcd34d', gradEnd: '#d97706', gradient: 'from-amber-500 via-orange-600 to-red-500' },
+    'Espagnol': { flag: '🇪🇸', color: '#ef4444', gradStart: '#fca5a5', gradEnd: '#b91c1c', gradient: 'from-red-600 via-amber-500 to-yellow-500' },
+    'Coréen': { flag: '🇰🇷', color: '#6366f1', gradStart: '#818cf8', gradEnd: '#4338ca', gradient: 'from-indigo-600 via-blue-600 to-cyan-500' },
+    'Grec': { flag: '🇬🇷', color: '#0284c7', gradStart: '#38bdf8', gradEnd: '#0369a1', gradient: 'from-sky-600 via-cyan-600 to-blue-500' },
+    'Vietnamien': { flag: '🇻🇳', color: '#10b981', gradStart: '#6ee7b7', gradEnd: '#047857', gradient: 'from-emerald-600 via-green-600 to-teal-500' },
 };
 
 export const CUISINE_OPTIONS: string[] = Object.keys(CUISINE_META);
 
-const FALLBACK_PALETTES: Array<{ color: string; gradient: string }> = [
-    { color: '#f97316', gradient: 'from-orange-600 via-amber-500 to-yellow-500' },
-    { color: '#8b5cf6', gradient: 'from-violet-600 via-purple-600 to-indigo-500' },
-    { color: '#06b6d4', gradient: 'from-cyan-600 via-sky-600 to-blue-500' },
-    { color: '#10b981', gradient: 'from-emerald-600 via-teal-600 to-green-500' },
-    { color: '#ec4899', gradient: 'from-pink-600 via-rose-600 to-red-500' },
+const FALLBACK_PALETTES: Array<{ color: string; gradStart: string; gradEnd: string; gradient: string }> = [
+    { color: '#f97316', gradStart: '#fb923c', gradEnd: '#c2410c', gradient: 'from-orange-600 via-amber-500 to-yellow-500' },
+    { color: '#8b5cf6', gradStart: '#a78bfa', gradEnd: '#6d28d9', gradient: 'from-violet-600 via-purple-600 to-indigo-500' },
+    { color: '#06b6d4', gradStart: '#22d3ee', gradEnd: '#0e7490', gradient: 'from-cyan-600 via-sky-600 to-blue-500' },
+    { color: '#10b981', gradStart: '#34d399', gradEnd: '#047857', gradient: 'from-emerald-600 via-teal-600 to-green-500' },
+    { color: '#ec4899', gradStart: '#f472b6', gradEnd: '#be185d', gradient: 'from-pink-600 via-rose-600 to-red-500' },
 ];
 
 export function getCuisineMeta(cuisine: string): CuisineMetaInfo {
@@ -269,6 +271,8 @@ export function getCuisineMeta(cuisine: string): CuisineMetaInfo {
     return {
         flag: '🌍',
         color: palette.color,
+        gradStart: palette.gradStart,
+        gradEnd: palette.gradEnd,
         gradient: palette.gradient,
     };
 }

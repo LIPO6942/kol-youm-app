@@ -26,7 +26,6 @@ import {
   ChevronRight,
   X,
   Sparkles,
-  Plane,
   Check,
   Sandwich,
   Brain,
@@ -323,6 +322,7 @@ export function CulinaryPassport({
 }: CulinaryPassportProps) {
   const [placeFilter, setPlaceFilter] = useState<PassportPlaceCategoryFilter>('all');
   const [activeCategory, setActiveCategory] = useState<CategoryStat | null>(null);
+  const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
   const [isCollectionOpen, setIsCollectionOpen] = useState(false);
   const [isLearnerOpen, setIsLearnerOpen] = useState(false);
 
@@ -386,71 +386,107 @@ export function CulinaryPassport({
 
   const rank = getExplorerRank(activeStats.length);
   const chartData = activeStats.filter((s) => s.percentage > 0 || s.count > 0);
+  const activeEscales = useMemo(
+    () => activeStats.reduce((sum, s) => sum + s.count, 0),
+    [activeStats]
+  );
+  const hoveredStat = useMemo(
+    () => (hoveredCategory ? chartData.find((s) => s.category === hoveredCategory) || null : null),
+    [hoveredCategory, chartData]
+  );
+  const watermarkFlags = useMemo(() => {
+    const source = activeStats.length > 0 ? activeStats : stats;
+    const flags = source.slice(0, 6).map((s) => getCuisineMeta(s.category).flag);
+    const defaults = ['🇹🇳', '🇮🇹', '🌙', '🇫🇷', '🇲🇽', '🇯🇵'];
+    for (const f of defaults) {
+      if (flags.length >= 6) break;
+      if (!flags.includes(f)) flags.push(f);
+    }
+    return flags;
+  }, [activeStats, stats]);
   const missingInsight = activeStats.slice(0, 5).find((s) => s.daysSinceLastVisit > 10);
 
   if (stats.length === 0 && unclassifiedDishes.length === 0) return null;
 
   const activeMeta = activeCategory ? getCuisineMeta(activeCategory.category) : null;
+  const centerFocusStat = hoveredStat || chartData[0] || null;
+  const centerFocusMeta = centerFocusStat ? getCuisineMeta(centerFocusStat.category) : null;
 
   return (
     <>
       <Card className="border border-border/70 bg-card/90 backdrop-blur-xl shadow-md hover:shadow-xl transition-all duration-300 rounded-3xl overflow-hidden">
-        {/* En-tête simplifié et aéré */}
-        <CardHeader className="pb-4 pt-5 px-4 sm:px-6 bg-gradient-to-br from-primary/10 via-amber-500/5 to-transparent border-b border-border/50 space-y-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-primary to-amber-500 flex items-center justify-center text-white shadow-md shadow-primary/20 shrink-0">
-                <Compass className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <CardTitle className="text-base sm:text-lg font-black tracking-tight text-foreground truncate">
-                  Passeport Culinaire
-                </CardTitle>
-                <p className="text-xs text-muted-foreground font-medium flex items-center gap-1.5 mt-0.5 truncate">
-                  <rank.icon className={cn('h-3.5 w-3.5 shrink-0', rank.color)} />
-                  <span className="truncate">
-                    {rank.label} · {activeStats.length} spécialité{activeStats.length > 1 ? 's' : ''}
-                  </span>
-                </p>
-              </div>
-            </div>
+        {/* En-tête luxueux type couverture de passeport avec drapeaux discrets en filigrane */}
+        <CardHeader className="relative overflow-hidden pb-4 pt-5 px-4 sm:px-6 bg-gradient-to-br from-slate-950 via-[#1f1927] to-[#2c1d13] text-white border-b border-amber-500/20 space-y-3.5">
+          {/* Lueur dorée discrète */}
+          <div className="absolute -top-12 -right-12 h-36 w-36 rounded-full bg-amber-400/10 blur-2xl pointer-events-none" />
 
-            {activeStats.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setIsCollectionOpen(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-primary/10 hover:bg-primary/20 text-primary transition-all active:scale-95 border border-primary/20 shrink-0 whitespace-nowrap cursor-pointer"
-              >
-                <Plane className="h-3.5 w-3.5" />
-                <span>Collection</span>
-              </button>
-            )}
+          {/* Drapeaux en filigrane très discrets */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+          >
+            <span className="absolute -top-2 right-4 text-5xl opacity-[0.11] rotate-12">
+              {watermarkFlags[0]}
+            </span>
+            <span className="absolute top-6 right-20 text-4xl opacity-[0.09] -rotate-12">
+              {watermarkFlags[1]}
+            </span>
+            <span className="absolute -bottom-3 right-12 text-5xl opacity-[0.10] rotate-6">
+              {watermarkFlags[2]}
+            </span>
+            <span className="absolute top-1 right-36 text-3xl opacity-[0.08] -rotate-6 hidden sm:inline">
+              {watermarkFlags[3]}
+            </span>
+            <span className="absolute bottom-2 right-32 text-4xl opacity-[0.08] rotate-12 hidden sm:inline">
+              {watermarkFlags[4]}
+            </span>
+            <span className="absolute top-8 right-2 text-3xl opacity-[0.09] -rotate-12">
+              {watermarkFlags[5]}
+            </span>
           </div>
 
-          {/* Filtres Restaurant / Fast Food sans jamais tronquer */}
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-amber-400/25 to-orange-500/25 border border-amber-400/35 flex items-center justify-center text-amber-300 shadow-inner shrink-0">
+              <Compass className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <CardTitle className="text-base sm:text-lg font-black tracking-tight text-white whitespace-nowrap">
+                Passeport Culinaire
+              </CardTitle>
+              <p className="text-xs text-amber-200/80 font-medium flex items-center gap-1.5 mt-0.5">
+                <rank.icon className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                <span>
+                  {rank.label} · {activeStats.length} spécialité{activeStats.length > 1 ? 's' : ''}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          {/* Filtres Tout / Restos / Fast Food sur une seule ligne sans jamais tronquer */}
           {visits && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="relative z-10 flex items-center gap-1.5 p-1 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => {
                   setPlaceFilter('all');
                   setActiveCategory(null);
+                  setHoveredCategory(null);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0',
+                  'flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
                   placeFilter === 'all'
-                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
-                    : 'bg-background/70 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted/60'
+                    ? 'bg-white text-slate-950 shadow-sm'
+                    : 'text-white/75 hover:text-white hover:bg-white/10'
                 )}
               >
-                <Globe className="h-3.5 w-3.5 shrink-0" />
+                <Globe className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                 <span>Tout</span>
                 <span
                   className={cn(
-                    'text-[10px] font-black px-1.5 py-0.5 rounded-full',
+                    'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
                     placeFilter === 'all'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-muted text-muted-foreground'
+                      ? 'bg-slate-900/10 text-slate-900'
+                      : 'bg-white/15 text-white/90'
                   )}
                 >
                   {totalEscales}
@@ -462,22 +498,23 @@ export function CulinaryPassport({
                 onClick={() => {
                   setPlaceFilter('Restaurant');
                   setActiveCategory(null);
+                  setHoveredCategory(null);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0',
+                  'flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
                   placeFilter === 'Restaurant'
-                    ? 'bg-red-600 text-white border-red-600 shadow-sm'
-                    : 'bg-background/70 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted/60'
+                    ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-sm'
+                    : 'text-white/75 hover:text-white hover:bg-white/10'
                 )}
               >
-                <Pizza className="h-3.5 w-3.5 shrink-0" />
-                <span>Restaurant</span>
+                <Pizza className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                <span>Restos</span>
                 <span
                   className={cn(
-                    'text-[10px] font-black px-1.5 py-0.5 rounded-full',
+                    'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
                     placeFilter === 'Restaurant'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-muted text-muted-foreground'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-white/15 text-white/90'
                   )}
                 >
                   {restaurantEscales}
@@ -489,22 +526,23 @@ export function CulinaryPassport({
                 onClick={() => {
                   setPlaceFilter('Fast Food');
                   setActiveCategory(null);
+                  setHoveredCategory(null);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0',
+                  'flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
                   placeFilter === 'Fast Food'
-                    ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
-                    : 'bg-background/70 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted/60'
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
+                    : 'text-white/75 hover:text-white hover:bg-white/10'
                 )}
               >
-                <Sandwich className="h-3.5 w-3.5 shrink-0" />
+                <Sandwich className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                 <span>Fast Food</span>
                 <span
                   className={cn(
-                    'text-[10px] font-black px-1.5 py-0.5 rounded-full',
+                    'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
                     placeFilter === 'Fast Food'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-muted text-muted-foreground'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-white/15 text-white/90'
                   )}
                 >
                   {fastFoodEscales}
@@ -556,29 +594,69 @@ export function CulinaryPassport({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border/60">
-              {/* Gauche : Graphique Donut */}
-              <div className="md:col-span-5 p-5 flex flex-col items-center justify-center relative bg-gradient-to-b from-card to-muted/15">
-                <div className="h-44 w-full relative">
+              {/* Gauche : Boussole Camembert dégradé interactif */}
+              <div className="md:col-span-5 p-5 flex flex-col items-center justify-center relative bg-gradient-to-b from-card via-card to-muted/20 overflow-hidden">
+                {/* Halo lumineux dynamique selon la spécialité survolée */}
+                {centerFocusMeta && (
+                  <div
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-44 w-44 rounded-full blur-2xl opacity-15 pointer-events-none transition-colors duration-500"
+                    style={{ backgroundColor: centerFocusMeta.color }}
+                  />
+                )}
+
+                <div className="h-52 w-full relative flex items-center justify-center">
+                  {/* Anneau boussole décoratif */}
+                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-44 w-44 rounded-full border border-dashed border-amber-500/25 pointer-events-none" />
+
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
+                      <defs>
+                        {chartData.map((entry, index) => {
+                          const meta = getCuisineMeta(entry.category);
+                          return (
+                            <linearGradient
+                              key={`grad-${entry.category}`}
+                              id={`passportGrad-${index}`}
+                              x1="0"
+                              y1="0"
+                              x2="1"
+                              y2="1"
+                            >
+                              <stop offset="0%" stopColor={meta.gradStart} stopOpacity={1} />
+                              <stop offset="100%" stopColor={meta.gradEnd} stopOpacity={0.95} />
+                            </linearGradient>
+                          );
+                        })}
+                      </defs>
                       <Pie
                         data={chartData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={50}
-                        outerRadius={74}
-                        paddingAngle={5}
+                        innerRadius={54}
+                        outerRadius={78}
+                        paddingAngle={4}
+                        cornerRadius={8}
+                        stroke="none"
                         dataKey="count"
                         onClick={(_, index) => setActiveCategory(chartData[index])}
+                        onMouseEnter={(_, index) =>
+                          setHoveredCategory(chartData[index]?.category || null)
+                        }
+                        onMouseLeave={() => setHoveredCategory(null)}
                         cursor="pointer"
                       >
-                        {chartData.map((entry) => (
-                          <Cell
-                            key={entry.category}
-                            fill={getCuisineMeta(entry.category).color}
-                            className="stroke-card stroke-2 outline-none transition-opacity hover:opacity-90"
-                          />
-                        ))}
+                        {chartData.map((entry, index) => {
+                          const isDimmed =
+                            hoveredCategory !== null && hoveredCategory !== entry.category;
+                          return (
+                            <Cell
+                              key={entry.category}
+                              fill={`url(#passportGrad-${index})`}
+                              fillOpacity={isDimmed ? 0.35 : 1}
+                              className="outline-none transition-opacity duration-200"
+                            />
+                          );
+                        })}
                       </Pie>
                       <Tooltip
                         content={({ active, payload }) => {
@@ -586,13 +664,13 @@ export function CulinaryPassport({
                             const data = payload[0].payload as CategoryStat;
                             const meta = getCuisineMeta(data.category);
                             return (
-                              <div className="bg-popover text-popover-foreground p-2.5 rounded-xl shadow-xl border border-border text-xs font-bold">
+                              <div className="bg-popover/95 backdrop-blur-md text-popover-foreground px-3 py-2 rounded-xl shadow-xl border border-border text-xs font-bold">
                                 <p className="font-black flex items-center gap-1.5">
                                   <span>{meta.flag}</span>
                                   <span>{data.category}</span>
                                 </p>
                                 <p className="text-muted-foreground mt-0.5">
-                                  {data.count} escale{data.count > 1 ? 's' : ''} ({data.percentage}%)
+                                  {data.count} escale{data.count > 1 ? 's' : ''} · {data.percentage}%
                                 </p>
                               </div>
                             );
@@ -602,13 +680,35 @@ export function CulinaryPassport({
                       />
                     </PieChart>
                   </ResponsiveContainer>
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
-                    <p className="text-2xl font-black text-foreground tracking-tight leading-none">
-                      {chartData.length}
-                    </p>
-                    <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest mt-1">
-                      Cuisines
-                    </p>
+
+                  {/* Médaillon central dynamique */}
+                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[90px] w-[90px] rounded-full bg-card/95 border border-border/60 shadow-inner flex flex-col items-center justify-center px-2 text-center pointer-events-none">
+                    {hoveredStat && centerFocusMeta ? (
+                      <>
+                        <span className="text-xl leading-none">{centerFocusMeta.flag}</span>
+                        <p
+                          className="text-sm font-black tracking-tight leading-tight mt-1"
+                          style={{ color: centerFocusMeta.color }}
+                        >
+                          {hoveredStat.percentage}%
+                        </p>
+                        <p className="text-[9px] font-bold text-foreground/80 truncate max-w-[74px]">
+                          {hoveredStat.category}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-lg leading-none">
+                          {centerFocusMeta?.flag || '🌍'}
+                        </span>
+                        <p className="text-xl font-black text-foreground tracking-tight leading-none mt-1">
+                          {activeEscales}
+                        </p>
+                        <p className="text-[8px] font-bold text-muted-foreground uppercase tracking-widest mt-0.5">
+                          {chartData.length} cuisine{chartData.length > 1 ? 's' : ''}
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -649,11 +749,19 @@ export function CulinaryPassport({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {activeStats.slice(0, 6).map((s) => {
                     const meta = getCuisineMeta(s.category);
+                    const isHovered = hoveredCategory === s.category;
                     return (
                       <button
                         type="button"
                         key={s.category}
-                        className="group/item text-left p-3 rounded-2xl border border-border/60 bg-muted/20 hover:bg-muted/45 hover:border-primary/40 cursor-pointer transition-all duration-200 shadow-sm flex flex-col justify-between gap-2"
+                        className={cn(
+                          'group/item text-left p-3 rounded-2xl border cursor-pointer transition-all duration-200 shadow-sm flex flex-col justify-between gap-2',
+                          isHovered
+                            ? 'border-primary/50 bg-primary/10 scale-[1.01]'
+                            : 'border-border/60 bg-muted/20 hover:bg-muted/45 hover:border-primary/40'
+                        )}
+                        onMouseEnter={() => setHoveredCategory(s.category)}
+                        onMouseLeave={() => setHoveredCategory(null)}
                         onClick={() => setActiveCategory(s)}
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
