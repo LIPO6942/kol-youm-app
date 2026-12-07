@@ -3,15 +3,37 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  CUISINE_OPTIONS,
   CategoryStat,
   getCulinaryPassport,
+  getCuisineIconicChecklist,
   getCuisineMeta,
   getDishEmoji,
   getUnclassifiedPassportDishes,
+  suggestDishLearningKeyword,
+  type CuisineChecklistResult,
+  type CuisineChecklistStatus,
+  type OutsideChecklistTasting,
   type PassportPlaceCategoryFilter,
+  type UnclassifiedPassportDish,
 } from '@/lib/khrouj-stats-utils';
-import type { VisitLog } from '@/lib/firebase/firestore';
+import {
+  updateCustomDishRules,
+  updateOutsideChecklistTasting,
+  type VisitLog,
+} from '@/lib/firebase/firestore';
+import { useAuth } from '@/hooks/use-auth';
+import { useToast } from '@/hooks/use-toast';
 import {
   Globe,
   ArrowRight,
@@ -29,6 +51,14 @@ import {
   Check,
   Sandwich,
   Brain,
+  Pencil,
+  Trash2,
+  SlidersHorizontal,
+  CheckCircle2,
+  Circle,
+  Loader2,
+  Store,
+  Plus,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
@@ -45,15 +75,18 @@ interface CulinaryPassportProps {
   stats: CategoryStat[];
   visits?: VisitLog[];
   customDishRules?: Record<string, string>;
+  outsideChecklistTastings?: Record<string, OutsideChecklistTasting>;
 }
 
 // ── Composant carte lieu réutilisable (modale détail & carrousel) ───────────
 function PassportPlaceCard({
   place,
   rankIndex,
+  onDishClick,
 }: {
   place: CategoryStat['topPlaces'][number];
   rankIndex: number;
+  onDishClick?: (dishName: string, placeName: string) => void;
 }) {
   return (
     <div className="group flex items-start justify-between gap-3 p-3.5 rounded-2xl border border-border/60 bg-muted/25 hover:bg-muted/50 hover:border-primary/30 transition-all duration-200 shadow-sm">
@@ -99,16 +132,30 @@ function PassportPlaceCard({
           </div>
 
           {place.specialties.length > 0 && (
-            <div className="flex flex-wrap gap-1 pt-0.5">
-              {place.specialties.map((dish) => (
-                <span
-                  key={dish}
-                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-primary/10 text-foreground/90 border border-primary/20"
-                >
-                  <span>{getDishEmoji(dish)}</span>
-                  <span className="truncate max-w-[180px]">{dish}</span>
-                </span>
-              ))}
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {place.specialties.map((dish) =>
+                onDishClick ? (
+                  <button
+                    key={dish}
+                    type="button"
+                    onClick={() => onDishClick(dish, place.name)}
+                    title="Modifier la spécialité de ce plat"
+                    className="group/chip inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-foreground/90 border border-primary/20 hover:border-primary/45 transition-all cursor-pointer active:scale-95"
+                  >
+                    <span>{getDishEmoji(dish)}</span>
+                    <span className="truncate max-w-[170px]">{dish}</span>
+                    <Pencil className="h-2.5 w-2.5 text-primary/70 group-hover/chip:text-primary shrink-0" />
+                  </button>
+                ) : (
+                  <span
+                    key={dish}
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-primary/10 text-foreground/90 border border-primary/20"
+                  >
+                    <span>{getDishEmoji(dish)}</span>
+                    <span className="truncate max-w-[180px]">{dish}</span>
+                  </span>
+                )
+              )}
             </div>
           )}
         </div>
@@ -117,15 +164,442 @@ function PassportPlaceCard({
   );
 }
 
+// ── Checklist Illimitée des Plats Cultes Commandés / Goûtés Dehors ───────────
+function IconicOutsideChecklist({
+  cuisine,
+  checklist,
+  onMarkOutside,
+  onRemoveManual,
+  onAddExtraOutside,
+}: {
+  cuisine: string;
+  checklist: CuisineChecklistResult;
+  onMarkOutside: (dishId: string, label: string, place?: string) => Promise<void>;
+  onRemoveManual: (dishId: string, label: string) => Promise<void>;
+  onAddExtraOutside: (dishLabel: string, place?: string) => Promise<void>;
+}) {
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [placeDraft, setPlaceDraft] = useState('');
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [showUnlimitedForm, setShowUnlimitedForm] = useState(false);
+  const [extraDishDraft, setExtraDishDraft] = useState('');
+  const [extraPlaceDraft, setExtraPlaceDraft] = useState('');
+  const [savingExtra, setSavingExtra] = useState(false);
+
+  const { unlocked, nextToUnlock, remainingInPool } = checklist;
+
+  const renderChecklistRow = (item: CuisineChecklistStatus) => {
+    const isEditing = editingDishId === item.id;
+    const isBusy = savingId === item.id;
+
+    return (
+      <div
+        key={item.id}
+        className={cn(
+          'rounded-2xl border p-3 transition-all',
+          item.checked
+            ? 'bg-emerald-500/10 border-emerald-500/30'
+            : 'bg-muted/20 border-border/60 hover:border-primary/35'
+        )}
+      >
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div
+              className={cn(
+                'h-8 w-8 rounded-xl flex items-center justify-center text-lg shrink-0',
+                item.checked ? 'bg-emerald-500/15' : 'bg-muted/60'
+              )}
+            >
+              {item.emoji}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p
+                  className={cn(
+                    'text-xs sm:text-sm font-bold truncate',
+                    item.checked ? 'text-foreground' : 'text-foreground/85'
+                  )}
+                >
+                  {item.label}
+                </p>
+                {item.isExtraDiscovery && (
+                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+                    Inédit
+                  </span>
+                )}
+              </div>
+              {item.source === 'visit' ? (
+                <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                  ✓ Commandé dehors
+                  {item.outsidePlaces.length > 0
+                    ? ` · ${item.outsidePlaces.slice(0, 2).join(', ')}`
+                    : ''}
+                  {item.outsideCount > 1 ? ` (×${item.outsideCount})` : ''}
+                </p>
+              ) : item.source === 'manual' ? (
+                <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+                  ✓ Goûté dehors{item.manualPlace ? ` · ${item.manualPlace}` : ''}
+                </p>
+              ) : (
+                <p className="text-[10px] text-muted-foreground">
+                  À commander ou goûter dehors
+                </p>
+              )}
+            </div>
+          </div>
+
+          {item.source === 'visit' ? (
+            <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0" />
+          ) : item.source === 'manual' ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={async () => {
+                setSavingId(item.id);
+                try {
+                  await onRemoveManual(item.id, item.label);
+                } finally {
+                  setSavingId(null);
+                }
+              }}
+              title="Retirer cette validation manuelle"
+              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-destructive/15 hover:text-destructive transition-colors shrink-0 cursor-pointer"
+            >
+              {isBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              <span>Retirer</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingDishId(isEditing ? null : item.id);
+                setPlaceDraft('');
+              }}
+              className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-xl border border-border bg-background/80 hover:bg-primary/10 hover:border-primary/40 text-foreground transition-colors shrink-0 cursor-pointer"
+            >
+              <Circle className="h-3 w-3 text-muted-foreground" />
+              <span>Goûté dehors</span>
+            </button>
+          )}
+        </div>
+
+        {isEditing && !item.checked && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingId(item.id);
+              try {
+                await onMarkOutside(item.id, item.label, placeDraft);
+                setEditingDishId(null);
+                setPlaceDraft('');
+              } finally {
+                setSavingId(null);
+              }
+            }}
+            className="mt-2.5 pt-2.5 border-t border-border/50 flex flex-col sm:flex-row gap-2"
+          >
+            <Input
+              autoFocus
+              value={placeDraft}
+              onChange={(e) => setPlaceDraft(e.target.value)}
+              placeholder={`Où dehors ? (resto ${cuisine}, livraison, stand...)`}
+              className="h-8 text-xs rounded-xl flex-1"
+            />
+            <div className="flex items-center gap-1.5 justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditingDishId(null)}
+                className="h-8 px-2.5 text-xs rounded-xl"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isBusy}
+                className="h-8 px-3 text-xs font-bold rounded-xl gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {isBusy ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Check className="h-3 w-3" />
+                )}
+                <span>Valider dehors</span>
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* En-tête jeu illimité */}
+      <div className="p-3.5 rounded-2xl bg-muted/30 border border-border/60 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Store className="h-4 w-4 text-primary shrink-0" />
+            <p className="text-xs font-black text-foreground truncate">
+              Défis dehors · Mode illimité ∞
+            </p>
+          </div>
+          <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+            {unlocked.length} débloqué{unlocked.length > 1 ? 's' : ''}
+          </span>
+        </div>
+        <p className="text-[11px] text-muted-foreground leading-snug">
+          Uniquement pour les plats commandés ou goûtés dehors. Chaque plat débloqué fait apparaître un nouveau défi !
+          {remainingInPool > nextToUnlock.length
+            ? ` (${remainingInPool - nextToUnlock.length} autres en réserve)`
+            : ''}
+        </p>
+      </div>
+
+      {/* Prochains défis actifs */}
+      {nextToUnlock.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+            <Sparkles className="h-3 w-3 text-amber-500" />
+            <span>À débloquer dehors ({nextToUnlock.length})</span>
+          </p>
+          <div className="space-y-2">{nextToUnlock.map(renderChecklistRow)}</div>
+        </div>
+      )}
+
+      {/* Carte Découverte Illimitée (toujours dispo pour prolonger sans fin) */}
+      <div className="rounded-2xl border border-dashed border-primary/40 bg-primary/5 p-3 space-y-2">
+        {nextToUnlock.length === 0 && (
+          <p className="text-[11px] font-bold text-primary">
+            🏆 Catalogue {cuisine} complet ! Continue avec tes découvertes inédites dehors :
+          </p>
+        )}
+        {!showUnlimitedForm ? (
+          <button
+            type="button"
+            onClick={() => setShowUnlimitedForm(true)}
+            className="w-full flex items-center justify-center gap-1.5 text-xs font-bold text-primary hover:underline py-0.5 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Débloquer un autre plat {cuisine} goûté dehors</span>
+          </button>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const cleanDish = extraDishDraft.trim();
+              if (!cleanDish) return;
+              setSavingExtra(true);
+              try {
+                await onAddExtraOutside(cleanDish, extraPlaceDraft);
+                setExtraDishDraft('');
+                setExtraPlaceDraft('');
+                setShowUnlimitedForm(false);
+              } finally {
+                setSavingExtra(false);
+              }
+            }}
+            className="space-y-2"
+          >
+            <Input
+              autoFocus
+              value={extraDishDraft}
+              onChange={(e) => setExtraDishDraft(e.target.value)}
+              placeholder={`Nom du plat ${cuisine} goûté dehors...`}
+              className="h-8 text-xs rounded-xl"
+            />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input
+                value={extraPlaceDraft}
+                onChange={(e) => setExtraPlaceDraft(e.target.value)}
+                placeholder="Où dehors ? (resto, livraison...)"
+                className="h-8 text-xs rounded-xl flex-1"
+              />
+              <div className="flex items-center gap-1.5 justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowUnlimitedForm(false)}
+                  className="h-8 px-2.5 text-xs rounded-xl"
+                >
+                  Annuler
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={savingExtra || !extraDishDraft.trim()}
+                  className="h-8 px-3 text-xs font-bold rounded-xl gap-1 bg-primary text-primary-foreground"
+                >
+                  {savingExtra ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Check className="h-3 w-3" />
+                  )}
+                  <span>Débloquer</span>
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Plats déjà débloqués dehors */}
+      {unlocked.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+            <CheckCircle2 className="h-3 w-3" />
+            <span>Débloqués dehors ({unlocked.length})</span>
+          </p>
+          <div className="space-y-2">{unlocked.map(renderChecklistRow)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Gestionnaire des règles apprises directement depuis le Passeport ─────────
+function LearnedRulesModal({
+  open,
+  onOpenChange,
+  rules,
+  onUpdateRule,
+  onDeleteRule,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  rules: Record<string, string>;
+  onUpdateRule: (keyword: string, newCuisine: string) => Promise<void>;
+  onDeleteRule: (keyword: string) => Promise<void>;
+}) {
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const entries = useMemo(
+    () => Object.entries(rules).sort((a, b) => a[0].localeCompare(b[0])),
+    [rules]
+  );
+
+  const allCuisines = useMemo(
+    () => Array.from(new Set([...CUISINE_OPTIONS, ...Object.values(rules).filter(Boolean)])),
+    [rules]
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-md rounded-[2rem] p-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[86dvh] flex flex-col">
+        <div className="p-5 sm:p-6 bg-gradient-to-br from-slate-900 via-[#1f1927] to-[#2c1d13] text-white shrink-0 border-b border-amber-500/20">
+          <DialogHeader className="text-left space-y-1.5 pr-6">
+            <div className="flex items-center gap-2">
+              <div className="h-9 w-9 rounded-xl bg-amber-400/20 border border-amber-400/35 flex items-center justify-center text-amber-300">
+                <SlidersHorizontal className="h-4 w-4" />
+              </div>
+              <DialogTitle className="text-lg sm:text-xl font-black text-white">
+                Règles apprises ({entries.length})
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-amber-100/80 text-xs">
+              Modifie la spécialité associée à un mot-clé ou supprime une règle apprise.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
+
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-2">
+          {entries.length === 0 ? (
+            <div className="py-10 text-center space-y-2 text-muted-foreground">
+              <Brain className="h-9 w-9 mx-auto opacity-30" />
+              <p className="text-xs font-bold">Aucune règle personnalisée apprise</p>
+              <p className="text-[11px]">
+                Touche un plat dans une spécialité pour le reclasser en 1 tap.
+              </p>
+            </div>
+          ) : (
+            entries.map(([keyword, cuisine]) => {
+              const meta = getCuisineMeta(cuisine);
+              const isBusy = busyKey === keyword;
+              return (
+                <div
+                  key={keyword}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-2xl border border-border/60 bg-muted/25"
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="text-lg shrink-0">{meta.flag}</span>
+                    <span className="text-xs font-bold text-foreground truncate">
+                      {keyword}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Select
+                      value={cuisine}
+                      disabled={isBusy}
+                      onValueChange={async (val) => {
+                        setBusyKey(keyword);
+                        try {
+                          await onUpdateRule(keyword, val);
+                        } finally {
+                          setBusyKey(null);
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-[124px] text-xs font-semibold rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="z-[220]">
+                        {allCuisines.map((c) => (
+                          <SelectItem key={c} value={c} className="text-xs">
+                            {getCuisineMeta(c).flag} {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        setBusyKey(keyword);
+                        try {
+                          await onDeleteRule(keyword);
+                        } finally {
+                          setBusyKey(null);
+                        }
+                      }}
+                      title="Supprimer cette règle"
+                      className="h-8 w-8 rounded-xl flex items-center justify-center text-destructive/70 hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-40"
+                    >
+                      {isBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Swipeable Carousel Collection ──────────────────────────────────────────────
 function CollectionCarousel({
   stats,
   open,
   onClose,
+  onDishClick,
 }: {
   stats: CategoryStat[];
   open: boolean;
   onClose: () => void;
+  onDishClick?: (dishName: string, placeName: string, cuisine: string) => void;
 }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -248,7 +722,16 @@ function CollectionCarousel({
                 </span>
               </div>
               {s.topPlaces.map((place, idx) => (
-                <PassportPlaceCard key={place.name} place={place} rankIndex={idx} />
+                <PassportPlaceCard
+                  key={place.name}
+                  place={place}
+                  rankIndex={idx}
+                  onDishClick={
+                    onDishClick
+                      ? (dishName, placeName) => onDishClick(dishName, placeName, s.category)
+                      : undefined
+                  }
+                />
               ))}
             </>
           ) : (
@@ -319,20 +802,34 @@ export function CulinaryPassport({
   stats,
   visits,
   customDishRules,
+  outsideChecklistTastings,
 }: CulinaryPassportProps) {
+  const { user, userProfile } = useAuth();
+  const { toast } = useToast();
+
+  const effectiveRules = customDishRules ?? userProfile?.customDishRules ?? {};
+  const effectiveOutsideTastings =
+    outsideChecklistTastings ?? userProfile?.outsideChecklistTastings ?? {};
+
   const [placeFilter, setPlaceFilter] = useState<PassportPlaceCategoryFilter>('all');
-  const [activeCategory, setActiveCategory] = useState<CategoryStat | null>(null);
+  const [activeCategoryName, setActiveCategoryName] = useState<string | null>(null);
+  const [modalTab, setModalTab] = useState<'places' | 'checklist'>('places');
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
   const [isCollectionOpen, setIsCollectionOpen] = useState(false);
   const [isLearnerOpen, setIsLearnerOpen] = useState(false);
+  const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
+  const [reclassifyTarget, setReclassifyTarget] = useState<{
+    dish: UnclassifiedPassportDish;
+    currentCuisine: string;
+  } | null>(null);
 
   const restaurantStats = useMemo(
-    () => (visits ? getCulinaryPassport(visits, customDishRules || {}, 'Restaurant') : []),
-    [visits, customDishRules]
+    () => (visits ? getCulinaryPassport(visits, effectiveRules, 'Restaurant') : []),
+    [visits, effectiveRules]
   );
   const fastFoodStats = useMemo(
-    () => (visits ? getCulinaryPassport(visits, customDishRules || {}, 'Fast Food') : []),
-    [visits, customDishRules]
+    () => (visits ? getCulinaryPassport(visits, effectiveRules, 'Fast Food') : []),
+    [visits, effectiveRules]
   );
 
   const activeStats = useMemo(() => {
@@ -340,10 +837,40 @@ export function CulinaryPassport({
     return placeFilter === 'Restaurant' ? restaurantStats : fastFoodStats;
   }, [visits, placeFilter, stats, restaurantStats, fastFoodStats]);
 
-  const unclassifiedDishes = useMemo(
-    () => (visits ? getUnclassifiedPassportDishes(visits, customDishRules || {}) : []),
-    [visits, customDishRules]
+  const activeCategory = useMemo(
+    () =>
+      activeCategoryName
+        ? activeStats.find((s) => s.category === activeCategoryName) || null
+        : null,
+    [activeCategoryName, activeStats]
   );
+
+  const openCategoryModal = useCallback((cat: CategoryStat) => {
+    setActiveCategoryName(cat.category);
+    setModalTab('places');
+  }, []);
+
+  const unclassifiedDishes = useMemo(
+    () => (visits ? getUnclassifiedPassportDishes(visits, effectiveRules) : []),
+    [visits, effectiveRules]
+  );
+
+  const checklistResult = useMemo(
+    () =>
+      activeCategory
+        ? getCuisineIconicChecklist(
+            activeCategory.category,
+            visits || [],
+            effectiveOutsideTastings,
+            placeFilter,
+            effectiveRules
+          )
+        : { unlocked: [], nextToUnlock: [], totalPoolSize: 0, remainingInPool: 0 },
+    [activeCategory, visits, effectiveOutsideTastings, placeFilter, effectiveRules]
+  );
+
+  const checklistCompletedCount = checklistResult.unlocked.length;
+  const hasChecklistTab = Boolean(activeCategory);
 
   const restaurantEscales = useMemo(
     () => restaurantStats.reduce((sum, s) => sum + s.count, 0),
@@ -405,6 +932,99 @@ export function CulinaryPassport({
     return flags;
   }, [activeStats, stats]);
   const missingInsight = activeStats.slice(0, 5).find((s) => s.daysSinceLastVisit > 10);
+  const customRulesCount = Object.keys(effectiveRules).length;
+
+  const handleOpenReclassifyDish = useCallback(
+    (dishName: string, placeName: string, currentCuisine: string) => {
+      setReclassifyTarget({
+        dish: {
+          dishName,
+          normalizedKey: dishName.toLowerCase().trim(),
+          suggestedKeyword: suggestDishLearningKeyword(dishName),
+          count: 1,
+          places: placeName ? [placeName] : [],
+          categories: [],
+          lastDate: Date.now(),
+        },
+        currentCuisine,
+      });
+    },
+    []
+  );
+
+  const handleMarkOutsideTasting = useCallback(
+    async (dishId: string, label: string, place?: string) => {
+      if (!user?.uid || !activeCategory) return;
+      const key = `${activeCategory.category}::${dishId}`;
+      await updateOutsideChecklistTasting(
+        user.uid,
+        key,
+        { place: place?.trim() || undefined, date: Date.now() },
+        effectiveOutsideTastings
+      );
+      toast({
+        title: `✓ ${label} débloqué dehors !`,
+        description: place?.trim()
+          ? `Goûté chez ${place.trim()} · Un nouveau défi entre en jeu !`
+          : 'Ajouté à tes plats débloqués · Un nouveau défi entre en jeu !',
+      });
+    },
+    [user?.uid, activeCategory, effectiveOutsideTastings, toast]
+  );
+
+  const handleAddExtraOutside = useCallback(
+    async (dishLabel: string, place?: string) => {
+      if (!user?.uid || !activeCategory) return;
+      const slug = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const key = `${activeCategory.category}::extra_${slug}`;
+      await updateOutsideChecklistTasting(
+        user.uid,
+        key,
+        {
+          label: dishLabel.trim(),
+          place: place?.trim() || undefined,
+          date: Date.now(),
+        },
+        effectiveOutsideTastings
+      );
+      toast({
+        title: `✨ ${dishLabel.trim()} débloqué dehors !`,
+        description: 'Ajouté à ta collection illimitée.',
+      });
+    },
+    [user?.uid, activeCategory, effectiveOutsideTastings, toast]
+  );
+
+  const handleRemoveManualOutside = useCallback(
+    async (dishId: string, label: string) => {
+      if (!user?.uid || !activeCategory) return;
+      const key = `${activeCategory.category}::${dishId}`;
+      await updateOutsideChecklistTasting(user.uid, key, null, effectiveOutsideTastings);
+      toast({ title: `${label} retiré de la checklist` });
+    },
+    [user?.uid, activeCategory, effectiveOutsideTastings, toast]
+  );
+
+  const handleUpdateLearnedRule = useCallback(
+    async (keyword: string, newCuisine: string) => {
+      if (!user?.uid) return;
+      await updateCustomDishRules(user.uid, { [keyword]: newCuisine }, effectiveRules);
+      toast({
+        title: `${getCuisineMeta(newCuisine).flag} Règle mise à jour`,
+        description: `« ${keyword} » → ${newCuisine}`,
+      });
+    },
+    [user?.uid, effectiveRules, toast]
+  );
+
+  const handleDeleteLearnedRule = useCallback(
+    async (keyword: string) => {
+      if (!user?.uid) return;
+      await updateCustomDishRules(user.uid, { [keyword]: null }, effectiveRules);
+      toast({ title: `Règle « ${keyword} » supprimée` });
+    },
+    [user?.uid, effectiveRules, toast]
+  );
 
   if (stats.length === 0 && unclassifiedDishes.length === 0) return null;
 
@@ -416,7 +1036,7 @@ export function CulinaryPassport({
     <>
       <Card className="border border-border/70 bg-card/90 backdrop-blur-xl shadow-md hover:shadow-xl transition-all duration-300 rounded-3xl overflow-hidden">
         {/* En-tête luxueux type couverture de passeport avec drapeaux discrets en filigrane */}
-        <CardHeader className="relative overflow-hidden pb-4 pt-5 px-4 sm:px-6 bg-gradient-to-br from-slate-950 via-[#1f1927] to-[#2c1d13] text-white border-b border-amber-500/20 space-y-3.5">
+        <CardHeader className="relative overflow-hidden pb-4 pt-5 px-3.5 sm:px-6 bg-gradient-to-br from-slate-950 via-[#1f1927] to-[#2c1d13] text-white border-b border-amber-500/20 space-y-3.5">
           {/* Lueur dorée discrète */}
           <div className="absolute -top-12 -right-12 h-36 w-36 rounded-full bg-amber-400/10 blur-2xl pointer-events-none" />
 
@@ -462,18 +1082,18 @@ export function CulinaryPassport({
             </div>
           </div>
 
-          {/* Filtres Tout / Restos / Fast Food sur une seule ligne sans jamais tronquer */}
+          {/* Filtres Tout / Restos / Fast Food sur une seule ligne sans jamais décaler ni tronquer */}
           {visits && (
-            <div className="relative z-10 flex items-center gap-1.5 p-1 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md">
+            <div className="relative z-10 flex items-center gap-1 sm:gap-1.5 w-full p-1 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => {
                   setPlaceFilter('all');
-                  setActiveCategory(null);
+                  setActiveCategoryName(null);
                   setHoveredCategory(null);
                 }}
                 className={cn(
-                  'flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                  'grow basis-auto inline-flex items-center justify-center gap-1 sm:gap-1.5 py-1.5 px-1.5 sm:px-3 rounded-xl text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
                   placeFilter === 'all'
                     ? 'bg-white text-slate-950 shadow-sm'
                     : 'text-white/75 hover:text-white hover:bg-white/10'
@@ -483,7 +1103,7 @@ export function CulinaryPassport({
                 <span>Tout</span>
                 <span
                   className={cn(
-                    'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
+                    'text-[9px] sm:text-[10px] font-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none',
                     placeFilter === 'all'
                       ? 'bg-slate-900/10 text-slate-900'
                       : 'bg-white/15 text-white/90'
@@ -497,11 +1117,11 @@ export function CulinaryPassport({
                 type="button"
                 onClick={() => {
                   setPlaceFilter('Restaurant');
-                  setActiveCategory(null);
+                  setActiveCategoryName(null);
                   setHoveredCategory(null);
                 }}
                 className={cn(
-                  'flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                  'grow basis-auto inline-flex items-center justify-center gap-1 sm:gap-1.5 py-1.5 px-1.5 sm:px-3 rounded-xl text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
                   placeFilter === 'Restaurant'
                     ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-sm'
                     : 'text-white/75 hover:text-white hover:bg-white/10'
@@ -511,7 +1131,7 @@ export function CulinaryPassport({
                 <span>Restos</span>
                 <span
                   className={cn(
-                    'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
+                    'text-[9px] sm:text-[10px] font-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none',
                     placeFilter === 'Restaurant'
                       ? 'bg-white/25 text-white'
                       : 'bg-white/15 text-white/90'
@@ -525,11 +1145,11 @@ export function CulinaryPassport({
                 type="button"
                 onClick={() => {
                   setPlaceFilter('Fast Food');
-                  setActiveCategory(null);
+                  setActiveCategoryName(null);
                   setHoveredCategory(null);
                 }}
                 className={cn(
-                  'flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                  'grow basis-auto inline-flex items-center justify-center gap-1 sm:gap-1.5 py-1.5 px-1.5 sm:px-3 rounded-xl text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
                   placeFilter === 'Fast Food'
                     ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm'
                     : 'text-white/75 hover:text-white hover:bg-white/10'
@@ -539,7 +1159,7 @@ export function CulinaryPassport({
                 <span>Fast Food</span>
                 <span
                   className={cn(
-                    'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
+                    'text-[9px] sm:text-[10px] font-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none',
                     placeFilter === 'Fast Food'
                       ? 'bg-white/25 text-white'
                       : 'bg-white/15 text-white/90'
@@ -596,7 +1216,6 @@ export function CulinaryPassport({
             <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-border/60">
               {/* Gauche : Boussole Camembert dégradé interactif */}
               <div className="md:col-span-5 p-5 flex flex-col items-center justify-center relative bg-gradient-to-b from-card via-card to-muted/20 overflow-hidden">
-                {/* Halo lumineux dynamique selon la spécialité survolée */}
                 {centerFocusMeta && (
                   <div
                     className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-44 w-44 rounded-full blur-2xl opacity-15 pointer-events-none transition-colors duration-500"
@@ -605,7 +1224,6 @@ export function CulinaryPassport({
                 )}
 
                 <div className="h-52 w-full relative flex items-center justify-center">
-                  {/* Anneau boussole décoratif */}
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-44 w-44 rounded-full border border-dashed border-amber-500/25 pointer-events-none" />
 
                   <ResponsiveContainer width="100%" height="100%">
@@ -638,7 +1256,7 @@ export function CulinaryPassport({
                         cornerRadius={8}
                         stroke="none"
                         dataKey="count"
-                        onClick={(_, index) => setActiveCategory(chartData[index])}
+                        onClick={(_, index) => chartData[index] && openCategoryModal(chartData[index])}
                         onMouseEnter={(_, index) =>
                           setHoveredCategory(chartData[index]?.category || null)
                         }
@@ -715,7 +1333,7 @@ export function CulinaryPassport({
                 {missingInsight ? (
                   <button
                     type="button"
-                    onClick={() => setActiveCategory(missingInsight)}
+                    onClick={() => openCategoryModal(missingInsight)}
                     className="mt-2 px-3 py-1.5 bg-amber-500/10 dark:bg-amber-950/30 border border-amber-500/25 rounded-2xl flex items-center gap-2 cursor-pointer hover:bg-amber-500/15 transition-all text-left max-w-full"
                   >
                     <span className="text-sm shrink-0">✈️</span>
@@ -762,7 +1380,7 @@ export function CulinaryPassport({
                         )}
                         onMouseEnter={() => setHoveredCategory(s.category)}
                         onMouseLeave={() => setHoveredCategory(null)}
-                        onClick={() => setActiveCategory(s)}
+                        onClick={() => openCategoryModal(s)}
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
                           <div className="flex items-center gap-2 min-w-0">
@@ -796,22 +1414,33 @@ export function CulinaryPassport({
                   })}
                 </div>
 
-                <div className="pt-2 flex items-center justify-between border-t border-border/40">
-                  <div className="flex items-center gap-1">
-                    {activeStats.map((_, i) => (
-                      <div
-                        key={i}
-                        className={cn(
-                          'h-1.5 rounded-full transition-all',
-                          i < 6 ? 'w-3 bg-primary' : 'w-1.5 bg-muted-foreground/30'
-                        )}
-                      />
-                    ))}
-                  </div>
+                <div className="pt-2 flex items-center justify-between gap-2 flex-wrap border-t border-border/40">
+                  {customRulesCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsRulesModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground hover:text-foreground bg-muted/50 hover:bg-muted px-2.5 py-1 rounded-full border border-border/60 transition-colors cursor-pointer"
+                    >
+                      <SlidersHorizontal className="h-3 w-3 text-primary" />
+                      <span>Règles apprises ({customRulesCount})</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      {activeStats.map((_, i) => (
+                        <div
+                          key={i}
+                          className={cn(
+                            'h-1.5 rounded-full transition-all',
+                            i < 6 ? 'w-3 bg-primary' : 'w-1.5 bg-muted-foreground/30'
+                          )}
+                        />
+                      ))}
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => setIsCollectionOpen(true)}
-                    className="text-[11px] font-black text-primary uppercase tracking-wider flex items-center gap-1 hover:gap-1.5 transition-all cursor-pointer"
+                    className="text-[11px] font-black text-primary uppercase tracking-wider flex items-center gap-1 hover:gap-1.5 transition-all cursor-pointer ml-auto"
                   >
                     Feuilleter tout ({activeStats.length}) <ArrowRight className="h-3 w-3" />
                   </button>
@@ -822,12 +1451,15 @@ export function CulinaryPassport({
         </CardContent>
       </Card>
 
-      {/* Modale détail d'une spécialité */}
-      <Dialog open={!!activeCategory} onOpenChange={(open) => !open && setActiveCategory(null)}>
+      {/* Modale détail d'une spécialité : Adresses + Checklist Plats cultes goûtés dehors */}
+      <Dialog
+        open={!!activeCategory}
+        onOpenChange={(open) => !open && setActiveCategoryName(null)}
+      >
         <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-lg rounded-[2rem] p-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[88dvh] flex flex-col">
           <div
             className={cn(
-              'p-6 sm:p-7 text-white relative overflow-hidden shrink-0 bg-gradient-to-br',
+              'p-5 sm:p-6 text-white relative overflow-hidden shrink-0 bg-gradient-to-br',
               activeMeta?.gradient || 'from-primary via-orange-500 to-amber-500'
             )}
           >
@@ -843,26 +1475,86 @@ export function CulinaryPassport({
                   <DialogTitle className="text-2xl sm:text-3xl font-black font-headline tracking-tight uppercase text-white">
                     {activeCategory?.category}
                   </DialogTitle>
-                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                     <span className="text-[11px] font-bold bg-white/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
-                      {activeCategory?.count} {(activeCategory?.count || 0) > 1 ? 'escales' : 'escale'}
+                      {activeCategory?.count}{' '}
+                      {(activeCategory?.count || 0) > 1 ? 'escales' : 'escale'}
                     </span>
                     <span className="text-[11px] font-bold bg-white/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
                       {activeCategory?.percentage}% du carnet
                     </span>
+                    {hasChecklistTab && (
+                      <span className="text-[11px] font-bold bg-black/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+                        {checklistCompletedCount} débloqué{checklistCompletedCount > 1 ? 's' : ''} dehors · ∞
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
               <DialogDescription className="text-white/90 text-xs sm:text-sm font-medium">
-                Vos meilleures adresses {placeFilter !== 'all' ? `(${placeFilter}) ` : ''}et plats dégustés en cuisine {activeCategory?.category}.
+                Touche un plat pour changer sa spécialité, ou débloque de nouveaux défis goûtés dehors.
               </DialogDescription>
+
+              {hasChecklistTab && (
+                <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/20 backdrop-blur-sm w-fit pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setModalTab('places')}
+                    className={cn(
+                      'text-xs font-bold px-3 py-1 rounded-lg transition-all cursor-pointer',
+                      modalTab === 'places'
+                        ? 'bg-white text-slate-950 shadow-sm'
+                        : 'text-white/80 hover:text-white'
+                    )}
+                  >
+                    Adresses ({activeCategory?.topPlaces.length || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalTab('checklist')}
+                    className={cn(
+                      'text-xs font-bold px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5',
+                      modalTab === 'checklist'
+                        ? 'bg-white text-slate-950 shadow-sm'
+                        : 'text-white/80 hover:text-white'
+                    )}
+                  >
+                    <span>Plats cultes</span>
+                    <span
+                      className={cn(
+                        'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
+                        modalTab === 'checklist'
+                          ? 'bg-emerald-500/15 text-emerald-700'
+                          : 'bg-white/20 text-white'
+                      )}
+                    >
+                      {checklistCompletedCount} · ∞
+                    </span>
+                  </button>
+                </div>
+              )}
             </DialogHeader>
           </div>
 
           <div className="p-5 space-y-2.5 bg-card overflow-y-auto flex-1">
-            {activeCategory?.topPlaces && activeCategory.topPlaces.length > 0 ? (
+            {modalTab === 'checklist' && hasChecklistTab && activeCategory ? (
+              <IconicOutsideChecklist
+                cuisine={activeCategory.category}
+                checklist={checklistResult}
+                onMarkOutside={handleMarkOutsideTasting}
+                onRemoveManual={handleRemoveManualOutside}
+                onAddExtraOutside={handleAddExtraOutside}
+              />
+            ) : activeCategory?.topPlaces && activeCategory.topPlaces.length > 0 ? (
               activeCategory.topPlaces.map((place, idx) => (
-                <PassportPlaceCard key={place.name} place={place} rankIndex={idx} />
+                <PassportPlaceCard
+                  key={place.name}
+                  place={place}
+                  rankIndex={idx}
+                  onDishClick={(dishName, placeName) =>
+                    handleOpenReclassifyDish(dishName, placeName, activeCategory.category)
+                  }
+                />
               ))
             ) : (
               <div className="py-8 text-center text-muted-foreground text-xs font-medium">
@@ -871,25 +1563,36 @@ export function CulinaryPassport({
             )}
           </div>
 
-          <div className="px-5 py-3.5 bg-muted/25 border-t border-border/60 flex items-center justify-between shrink-0">
+          <div className="px-5 py-3 bg-muted/25 border-t border-border/60 flex items-center justify-between gap-2 flex-wrap shrink-0">
             <div className="flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5 text-emerald-500" />
               <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
                 Passeport KolYoum
               </p>
             </div>
-            {unclassifiedDishes.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory(null);
-                  setIsLearnerOpen(true);
-                }}
-                className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
-              >
-                + {unclassifiedDishes.length} plat(s) à classer
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {customRulesCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsRulesModalOpen(true)}
+                  className="text-[11px] font-bold text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                >
+                  Règles ({customRulesCount})
+                </button>
+              )}
+              {unclassifiedDishes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategoryName(null);
+                    setIsLearnerOpen(true);
+                  }}
+                  className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                >
+                  + {unclassifiedDishes.length} plat(s) à classer
+                </button>
+              )}
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -899,6 +1602,7 @@ export function CulinaryPassport({
         stats={activeStats}
         open={isCollectionOpen}
         onClose={() => setIsCollectionOpen(false)}
+        onDishClick={handleOpenReclassifyDish}
       />
 
       {/* Modale d'apprentissage pour les plats sans spécialité */}
@@ -906,6 +1610,24 @@ export function CulinaryPassport({
         open={isLearnerOpen}
         onOpenChange={setIsLearnerOpen}
         dishes={unclassifiedDishes}
+      />
+
+      {/* Modale de reclassement en 1 tap d'un plat existant */}
+      <DishSpecialtyLearnerDialog
+        open={Boolean(reclassifyTarget)}
+        onOpenChange={(open) => !open && setReclassifyTarget(null)}
+        dishes={reclassifyTarget ? [reclassifyTarget.dish] : []}
+        mode="reclassify"
+        currentCuisine={reclassifyTarget?.currentCuisine}
+      />
+
+      {/* Modale de gestion des règles apprises */}
+      <LearnedRulesModal
+        open={isRulesModalOpen}
+        onOpenChange={setIsRulesModalOpen}
+        rules={effectiveRules}
+        onUpdateRule={handleUpdateLearnedRule}
+        onDeleteRule={handleDeleteLearnedRule}
       />
     </>
   );

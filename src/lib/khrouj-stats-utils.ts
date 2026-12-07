@@ -1328,3 +1328,409 @@ export function getCulinaryPassport(
 
     return stats.sort((a, b) => b.count - a.count);
 }
+
+export interface IconicDishDef {
+    id: string;
+    label: string;
+    emoji: string;
+    keywords: string[];
+}
+
+export interface OutsideChecklistTasting {
+    label?: string;
+    place?: string;
+    date: number;
+}
+
+export interface CuisineChecklistStatus {
+    id: string;
+    label: string;
+    emoji: string;
+    checked: boolean;
+    source: 'visit' | 'manual' | 'none';
+    outsidePlaces: string[];
+    outsideCount: number;
+    manualPlace?: string;
+    lastDate?: number;
+    isExtraDiscovery?: boolean;
+}
+
+export interface CuisineChecklistResult {
+    unlocked: CuisineChecklistStatus[];
+    nextToUnlock: CuisineChecklistStatus[];
+    totalPoolSize: number;
+    remainingInPool: number;
+}
+
+export const CHECKLIST_ACTIVE_WINDOW = 6;
+
+export const CUISINE_ICONIC_DISHES: Record<string, IconicDishDef[]> = {
+    'Tunisien': [
+        { id: 'couscous', label: 'Couscous', emoji: '🍚', keywords: ['couscous', 'kosksi', 'kouskous', 'kousksi'] },
+        { id: 'lablebi', label: 'Lablebi', emoji: '🍲', keywords: ['lablebi', 'lablabi', 'leblabi'] },
+        { id: 'kafteji', label: 'Kafteji', emoji: '🥘', keywords: ['kafteji', 'kefteji', 'kaffteji', 'kaftaji'] },
+        { id: 'brik', label: 'Brik', emoji: '🥟', keywords: ['brik', 'brike', 'brick', 'bricks'] },
+        { id: 'ojja', label: 'Ojja', emoji: '🍳', keywords: ['ojja', 'chakchouka', 'shakshuka', 'shakshouka'] },
+        { id: 'fricasse', label: 'Fricassé', emoji: '🥪', keywords: ['fricasse', 'fricassee', 'fricassé', 'frikasse'] },
+        { id: 'mlawi', label: 'Mlawi', emoji: '🌯', keywords: ['mlawi', 'melaoui', 'mlewi', 'melawi'] },
+        { id: 'chapati', label: 'Chapati', emoji: '🥪', keywords: ['chapati', 'chappati', 'chapatti'] },
+        { id: 'maqloub', label: 'Ma9loub', emoji: '🥙', keywords: ['ma9loub', 'makloub', 'maqloub', 'maklob'] },
+        { id: 'baguette_farcie', label: 'Baguette Farcie', emoji: '🥖', keywords: ['baguette farcie', 'baguettes farcies'] },
+        { id: 'mloukhia', label: 'Mloukhia', emoji: '🍲', keywords: ['mloukhia', 'mloukhiya', 'mlokhia'] },
+        { id: 'kammounia', label: 'Kammounia', emoji: '🥘', keywords: ['kammounia', 'kamounia', 'kammouniya'] },
+        { id: 'mechouia', label: 'Slata Méchouia', emoji: '🥗', keywords: ['mechouia', 'mechwia', 'slata mechouia', 'salade mechouia'] },
+        { id: 'nwasser', label: 'Nwasser / Rechta', emoji: '🍝', keywords: ['nwasser', 'nouasser', 'rechta', 'hlalem'] },
+        { id: 'rouz_jerbi', label: 'Rouz Jerbi', emoji: '🍚', keywords: ['rouz jerbi', 'riz djerbien', 'djerbien'] },
+        { id: 'bambalouni', label: 'Bambalouni', emoji: '🍩', keywords: ['bambalouni', 'bambaloni'] },
+        { id: 'zgougou', label: 'Assidet Zgougou', emoji: '🍮', keywords: ['zgougou', 'assida'] },
+    ],
+    'Marocain': [
+        { id: 'msemen', label: 'Msamen / Msemen', emoji: '🫓', keywords: ['msemen', 'msamen', 'mssamen', 'msammen', 'msemmen', 'msamemn', 'rghaif'] },
+        { id: 'pastilla', label: 'Pastilla', emoji: '🥧', keywords: ['pastilla', 'bastilla', 'pastila', 'bastila'] },
+        { id: 'harira', label: 'Harira', emoji: '🍲', keywords: ['harira', 'hrira'] },
+        { id: 'tagine', label: 'Tajine / Tanjia', emoji: '🍲', keywords: ['tanjia', 'tangia', 'tagine', 'tajine marocain', 'tajine pruneaux', 'tajine citron', 'tajine kefta', 'tajine olives'] },
+        { id: 'rfissa', label: 'Rfissa', emoji: '🍽️', keywords: ['rfissa', 'trid'] },
+        { id: 'baghrir', label: 'Baghrir', emoji: '🥞', keywords: ['baghrir', 'beghrir'] },
+        { id: 'briouate', label: 'Briouates', emoji: '🥟', keywords: ['briouate', 'briouates', 'briwat'] },
+        { id: 'zaalouk', label: 'Zaalouk', emoji: '🍆', keywords: ['zaalouk', 'zalouk'] },
+        { id: 'taktouka', label: 'Taktouka', emoji: '🫑', keywords: ['taktouka'] },
+        { id: 'batbout', label: 'Batbout farci', emoji: '🥙', keywords: ['batbout'] },
+        { id: 'harcha', label: 'Harcha', emoji: '🫓', keywords: ['harcha'] },
+        { id: 'seffa', label: 'Seffa', emoji: '🍚', keywords: ['seffa'] },
+        { id: 'mrouzia', label: 'Mrouzia', emoji: '🍖', keywords: ['mrouzia'] },
+        { id: 'chebakia', label: 'Chebakia', emoji: '🍯', keywords: ['chebakia', 'chebbakia'] },
+        { id: 'cornes_gazelle', label: 'Cornes de Gazelle', emoji: '🥐', keywords: ['kaab el ghazal', 'cornes de gazelle', 'corne de gazelle'] },
+    ],
+    'Oriental': [
+        { id: 'kebab', label: 'Kebab / Kabeb', emoji: '🥩', keywords: ['kebab', 'kabeb', 'kabab', 'kebeb', 'kebap', 'kabap', 'doner', 'durum', 'adana'] },
+        { id: 'chawarma', label: 'Chawarma', emoji: '🥙', keywords: ['chawarma', 'shawarma', 'chawerma', 'shawerma', 'chawirma'] },
+        { id: 'taouk', label: 'Chich Taouk', emoji: '🍗', keywords: ['chich taouk', 'shish taouk', 'chiche taouk', 'chichtaouk', 'taouk'] },
+        { id: 'mezze', label: 'Houmous & Mezzé', emoji: '🥣', keywords: ['houmous', 'hummus', 'hommos', 'moutabal', 'baba ghanouj', 'fattoush', 'taboule', 'mezze'] },
+        { id: 'falafel', label: 'Falafel', emoji: '🧆', keywords: ['falafel', 'felafel'] },
+        { id: 'knefeh', label: 'Knefeh', emoji: '🍯', keywords: ['knefeh', 'knafeh', 'kunafa', 'kunafeh'] },
+        { id: 'kofta', label: 'Kafta / Kofta', emoji: '🥩', keywords: ['kofta', 'kafta', 'kefta', 'kufta', 'kofte'] },
+        { id: 'sojok', label: 'Sojok / Makanek', emoji: '🌭', keywords: ['sojok', 'soujok', 'sujuk', 'makanek'] },
+        { id: 'maajouka', label: 'Maajouka', emoji: '🥙', keywords: ['maajouka', 'maajou9a', 'ma3jouka'] },
+        { id: 'manouche', label: 'Manakish / Manouché', emoji: '🫓', keywords: ['manakeish', 'manaqeesh', 'manouche', 'manakish'] },
+        { id: 'kibbeh', label: 'Kibbeh', emoji: '🥟', keywords: ['kibbeh', 'kibbe', 'kebbeh', 'kibe'] },
+        { id: 'arayes', label: 'Arayes / Sfiha', emoji: '🥪', keywords: ['arayes', 'sfiha', 'lahmacun'] },
+        { id: 'sambousek', label: 'Sambousek / Fatayer', emoji: '🥟', keywords: ['sambousek', 'sambusak', 'fatayer'] },
+        { id: 'warak_enab', label: 'Feuilles de Vigne', emoji: '🌿', keywords: ['warak enab', 'feuilles de vigne', 'dolma'] },
+        { id: 'mansaf', label: 'Mansaf / Mandi / Kabsa', emoji: '🍚', keywords: ['mansaf', 'mandi', 'kabsa', 'ouzi', 'maqluba'] },
+        { id: 'baklava', label: 'Baklava', emoji: '🍯', keywords: ['baklava', 'baklawa', 'maamoul'] },
+    ],
+    'Italien': [
+        { id: 'pizza', label: 'Pizza', emoji: '🍕', keywords: ['pizza', 'margherita', 'pepperoni', 'diavola'] },
+        { id: 'pasta', label: 'Pasta / Spaghetti', emoji: '🍝', keywords: ['pasta', 'spaghetti', 'spagetti', 'penne', 'tagliatelle', 'pate', 'pates', 'carbonara', 'bolognaise', 'pesto'] },
+        { id: 'ravioli', label: 'Ravioli', emoji: '🥟', keywords: ['ravioli', 'raviolis', 'raviole', 'tortellini'] },
+        { id: 'lasagne', label: 'Lasagne', emoji: '🍝', keywords: ['lasagne', 'lasagnes', 'lasagna'] },
+        { id: 'risotto', label: 'Risotto', emoji: '🥘', keywords: ['risotto', 'rizotto'] },
+        { id: 'tiramisu', label: 'Tiramisu', emoji: '🍰', keywords: ['tiramisu', 'tiramissu'] },
+        { id: 'gnocchi', label: 'Gnocchi', emoji: '🥟', keywords: ['gnocchi', 'gnocchis'] },
+        { id: 'burrata', label: 'Burrata / Caprese', emoji: '🧀', keywords: ['burrata', 'stracciatella', 'caprese'] },
+        { id: 'focaccia', label: 'Focaccia / Bruschetta', emoji: '🥖', keywords: ['focaccia', 'foccacia', 'bruschetta'] },
+        { id: 'calzone', label: 'Calzone', emoji: '🍕', keywords: ['calzone', 'stromboli'] },
+        { id: 'panuzzo', label: 'Panuzzo / Ciabatta', emoji: '🥪', keywords: ['panuzzo', 'panuozzo', 'ciabatta', 'piadina'] },
+        { id: 'carpaccio', label: 'Carpaccio', emoji: '🥩', keywords: ['carpaccio'] },
+        { id: 'milanaise', label: 'Escalope Milanaise', emoji: '🍗', keywords: ['milanaise', 'parmigiana', 'osso buco'] },
+        { id: 'arancini', label: 'Arancini', emoji: '🍙', keywords: ['arancini', 'suppli'] },
+        { id: 'panna_cotta', label: 'Panna Cotta / Cannoli', emoji: '🍮', keywords: ['panna cotta', 'pannacotta', 'cannoli', 'gelato'] },
+    ],
+    'Américain': [
+        { id: 'burger', label: 'Burger / Smash', emoji: '🍔', keywords: ['burger', 'hamburger', 'cheeseburger', 'smash', 'smashburger'] },
+        { id: 'wings', label: 'Wings / Tenders', emoji: '🍗', keywords: ['wings', 'tenders', 'nuggets', 'crispy chicken', 'fried chicken'] },
+        { id: 'hotdog', label: 'Hot Dog', emoji: '🌭', keywords: ['hot dog', 'hotdog', 'corn dog'] },
+        { id: 'mac_cheese', label: 'Mac & Cheese', emoji: '🧀', keywords: ['mac and cheese', 'mac & cheese', 'mac n cheese'] },
+        { id: 'pancake', label: 'Pancakes', emoji: '🥞', keywords: ['pancake', 'pancakes'] },
+        { id: 'cheesecake', label: 'Cheesecake / Brownie', emoji: '🍰', keywords: ['cheesecake', 'brownie'] },
+        { id: 'eggs_benedict', label: 'Eggs Benedict', emoji: '🍳', keywords: ['eggs benedict', 'benedict'] },
+        { id: 'bagel', label: 'Bagel / Club Sandwich', emoji: '🥯', keywords: ['bagel', 'bagels', 'club sandwich'] },
+        { id: 'ribs', label: 'BBQ Ribs / Brisket', emoji: '🍖', keywords: ['ribs', 'spare ribs', 'brisket', 'pulled pork'] },
+        { id: 'loaded_fries', label: 'Loaded Fries / Onion Rings', emoji: '🍟', keywords: ['loaded fries', 'chili cheese fries', 'onion rings', 'curly fries'] },
+        { id: 'caesar', label: 'Salade César', emoji: '🥗', keywords: ['salade cesar', 'salade caesar', 'caesar salad'] },
+        { id: 'milkshake', label: 'Milkshake / Sundae', emoji: '🥤', keywords: ['milkshake', 'milk-shake', 'sundae', 'donut', 'cookie'] },
+    ],
+    'Français': [
+        { id: 'crepe', label: 'Crêpe / Galette', emoji: '🥞', keywords: ['crepe', 'crepes', 'galette', 'gaufre'] },
+        { id: 'cordon_bleu', label: 'Cordon Bleu', emoji: '🍗', keywords: ['cordon bleu', 'cordonbleu'] },
+        { id: 'croissant', label: 'Croissant / Pain au chocolat', emoji: '🥐', keywords: ['croissant', 'pain au chocolat', 'chocolatine', 'brioche'] },
+        { id: 'croque', label: 'Croque-Monsieur', emoji: '🥪', keywords: ['croque monsieur', 'croque madame', 'croque'] },
+        { id: 'entrecote', label: 'Entrecôte / Bavette', emoji: '🥩', keywords: ['entrecote', 'bavette', 'steak frites', 'filet mignon'] },
+        { id: 'gratin', label: 'Gratin / Quiche', emoji: '🧀', keywords: ['quiche', 'gratin', 'dauphinois'] },
+        { id: 'raclette', label: 'Raclette / Tartiflette', emoji: '🫕', keywords: ['raclette', 'tartiflette', 'fondue'] },
+        { id: 'tartare', label: 'Steak Tartare', emoji: '🥩', keywords: ['tartare', 'steak tartare'] },
+        { id: 'magret', label: 'Magret / Confit de Canard', emoji: '🍗', keywords: ['magret', 'confit de canard'] },
+        { id: 'bourguignon', label: 'Bœuf Bourguignon / Blanquette', emoji: '🍲', keywords: ['bourguignon', 'blanquette', 'cassoulet', 'coq au vin'] },
+        { id: 'ratatouille', label: 'Ratatouille', emoji: '🥘', keywords: ['ratatouille', 'bouillabaisse'] },
+        { id: 'soupe_oignon', label: "Soupe à l'oignon", emoji: '🥣', keywords: ['soupe a l oignon', 'veloute'] },
+        { id: 'creme_brulee', label: 'Crème Brûlée / Fondant', emoji: '🍮', keywords: ['creme brulee', 'fondant au chocolat', 'profiterole', 'tarte tatin', 'eclair'] },
+    ],
+    'Mexicain': [
+        { id: 'tacos', label: 'Tacos', emoji: '🌮', keywords: ['taco', 'tacos'] },
+        { id: 'burrito', label: 'Burrito', emoji: '🌯', keywords: ['burrito', 'burritos'] },
+        { id: 'quesadilla', label: 'Quesadilla', emoji: '🫓', keywords: ['quesadilla', 'quesadillas'] },
+        { id: 'fajita', label: 'Fajitas', emoji: '🥘', keywords: ['fajita', 'fajitas'] },
+        { id: 'nachos', label: 'Nachos & Guacamole', emoji: '🥑', keywords: ['nachos', 'nacho', 'guacamole', 'guac'] },
+        { id: 'enchilada', label: 'Enchiladas', emoji: '🌶️', keywords: ['enchilada', 'enchiladas'] },
+        { id: 'chili', label: 'Chili con Carne', emoji: '🍲', keywords: ['chili', 'chili con carne'] },
+        { id: 'birria', label: 'Birria / Carnitas', emoji: '🌮', keywords: ['birria', 'carnitas', 'al pastor'] },
+        { id: 'empanada', label: 'Empanadas', emoji: '🥟', keywords: ['empanada', 'empanadas'] },
+        { id: 'chimichanga', label: 'Chimichanga / Tostada', emoji: '🌯', keywords: ['chimichanga', 'tostada', 'chilaquiles', 'tamale'] },
+    ],
+    'Japonaise': [
+        { id: 'sushi', label: 'Sushi / Nigiri', emoji: '🍣', keywords: ['sushi', 'sushis', 'nigiri'] },
+        { id: 'maki', label: 'Maki / California', emoji: '🍣', keywords: ['maki', 'makis', 'california', 'temaki'] },
+        { id: 'ramen', label: 'Ramen', emoji: '🍜', keywords: ['ramen', 'ramens'] },
+        { id: 'gyoza', label: 'Gyoza', emoji: '🥟', keywords: ['gyoza', 'gyozas'] },
+        { id: 'tempura', label: 'Tempura', emoji: '🍤', keywords: ['tempura', 'tempuras'] },
+        { id: 'poke', label: 'Poké Bowl', emoji: '🥣', keywords: ['poke', 'poke bowl'] },
+        { id: 'yakitori', label: 'Yakitori', emoji: '🍢', keywords: ['yakitori', 'yakitoris'] },
+        { id: 'sashimi', label: 'Sashimi / Chirashi', emoji: '🐟', keywords: ['sashimi', 'chirashi', 'tataki'] },
+        { id: 'udon', label: 'Udon / Yakisoba', emoji: '🍜', keywords: ['udon', 'soba', 'yakisoba'] },
+        { id: 'donburi', label: 'Donburi / Katsudon', emoji: '🍚', keywords: ['donburi', 'katsudon', 'gyudon', 'oyakodon'] },
+        { id: 'tonkatsu', label: 'Tonkatsu / Karaage', emoji: '🍗', keywords: ['tonkatsu', 'katsu', 'karaage'] },
+        { id: 'takoyaki', label: 'Takoyaki / Onigiri', emoji: '🍙', keywords: ['takoyaki', 'onigiri', 'okonomiyaki', 'edamame'] },
+        { id: 'mochi', label: 'Mochi / Matcha', emoji: '🍡', keywords: ['mochi', 'mochis', 'matcha'] },
+    ],
+    'Chinoise': [
+        { id: 'nem', label: 'Nems', emoji: '🥢', keywords: ['nem', 'nems', 'spring roll', 'rouleau de printemps'] },
+        { id: 'wok', label: 'Wok / Nouilles sautées', emoji: '🍜', keywords: ['wok', 'nouilles', 'noodles', 'chow mein', 'lo mein'] },
+        { id: 'riz_cantonnais', label: 'Riz Cantonnais', emoji: '🍚', keywords: ['riz cantonnais', 'cantonnais'] },
+        { id: 'dim_sum', label: 'Dim Sum / Ravioli chinois', emoji: '🥟', keywords: ['dim sum', 'dimsum', 'ravioli chinois', 'jiaozi'] },
+        { id: 'bao', label: 'Gua Bao', emoji: '🥯', keywords: ['bao', 'baos', 'gua bao'] },
+        { id: 'canard_laque', label: 'Canard Laqué', emoji: '🍗', keywords: ['canard laque', 'porc laque'] },
+        { id: 'poulet_caramel', label: 'Poulet Caramel', emoji: '🥡', keywords: ['poulet caramel'] },
+        { id: 'aigre_doux', label: 'Aigre-doux / Général Tao', emoji: '🥡', keywords: ['aigre doux', 'general tao', 'kung pao'] },
+        { id: 'wonton', label: 'Soupe Wonton', emoji: '🥣', keywords: ['wonton', 'wantan'] },
+        { id: 'chop_suey', label: 'Chop Suey / Bœuf oignons', emoji: '🥘', keywords: ['chop suey', 'shop suey', 'boeuf aux oignons', 'boeuf sate'] },
+    ],
+    'Thaïlandaise': [
+        { id: 'pad_thai', label: 'Pad Thaï', emoji: '🍜', keywords: ['pad thai', 'phad thai'] },
+        { id: 'curry_vert', label: 'Curry Vert', emoji: '🍛', keywords: ['curry vert'] },
+        { id: 'tom_yum', label: 'Tom Yum', emoji: '🍲', keywords: ['tom yum', 'tom kha'] },
+        { id: 'massaman', label: 'Massaman / Panang', emoji: '🍛', keywords: ['massaman', 'panang', 'curry rouge', 'curry jaune'] },
+        { id: 'khao_pad', label: 'Khao Pad', emoji: '🍚', keywords: ['khao pad'] },
+        { id: 'pad_see_ew', label: 'Pad See Ew / Kra Pao', emoji: '🍜', keywords: ['pad see ew', 'pad kra pao'] },
+        { id: 'som_tam', label: 'Som Tam (Salade Papaye)', emoji: '🥗', keywords: ['som tam', 'salade papaye'] },
+        { id: 'satay', label: 'Brochettes Satay', emoji: '🍢', keywords: ['satay', 'brochette satay'] },
+    ],
+    'Indien': [
+        { id: 'butter_chicken', label: 'Butter Chicken', emoji: '🍛', keywords: ['butter chicken'] },
+        { id: 'tikka_masala', label: 'Tikka Masala', emoji: '🍛', keywords: ['tikka masala', 'chicken tikka', 'tikka'] },
+        { id: 'naan', label: 'Cheese / Garlic Naan', emoji: '🫓', keywords: ['naan', 'cheese naan', 'garlic naan'] },
+        { id: 'biryani', label: 'Biryani', emoji: '🍚', keywords: ['biryani', 'briyani', 'biryane'] },
+        { id: 'samosa', label: 'Samosa / Pakora', emoji: '🥟', keywords: ['samosa', 'samossa', 'samoussa', 'pakora'] },
+        { id: 'tandoori', label: 'Poulet Tandoori', emoji: '🍗', keywords: ['tandoori'] },
+        { id: 'korma', label: 'Korma / Vindaloo', emoji: '🍛', keywords: ['korma', 'vindaloo', 'rogan josh'] },
+        { id: 'palak_paneer', label: 'Palak Paneer / Dhal', emoji: '🥬', keywords: ['paneer', 'palak paneer', 'dhal', 'dal', 'aloo gobi'] },
+        { id: 'lassi', label: 'Mango Lassi', emoji: '🥭', keywords: ['lassi', 'mango lassi'] },
+    ],
+    'Espagnol': [
+        { id: 'paella', label: 'Paella', emoji: '🥘', keywords: ['paella', 'paellas', 'fideua'] },
+        { id: 'tapas', label: 'Tapas / Pintxos', emoji: '🍤', keywords: ['tapas', 'pintxos', 'pinchos'] },
+        { id: 'patatas_bravas', label: 'Patatas Bravas', emoji: '🥔', keywords: ['patatas bravas'] },
+        { id: 'croquetas', label: 'Croquetas', emoji: '🧆', keywords: ['croquetas'] },
+        { id: 'tortilla', label: 'Tortilla Espagnole', emoji: '🍳', keywords: ['tortilla espagnole'] },
+        { id: 'gazpacho', label: 'Gazpacho', emoji: '🥣', keywords: ['gazpacho', 'gaspacho'] },
+        { id: 'churros', label: 'Churros', emoji: '🥨', keywords: ['churros'] },
+    ],
+    'Coréen': [
+        { id: 'bibimbap', label: 'Bibimbap', emoji: '🍚', keywords: ['bibimbap'] },
+        { id: 'kimchi', label: 'Kimchi', emoji: '🥬', keywords: ['kimchi'] },
+        { id: 'bulgogi', label: 'Bulgogi', emoji: '🥩', keywords: ['bulgogi', 'samgyeopsal'] },
+        { id: 'tteokbokki', label: 'Tteokbokki', emoji: '🌶️', keywords: ['tteokbokki', 'topokki'] },
+        { id: 'kimbap', label: 'Kimbap', emoji: '🍙', keywords: ['kimbap', 'gimbap'] },
+        { id: 'kfc_coreen', label: 'Korean Fried Chicken', emoji: '🍗', keywords: ['korean fried chicken'] },
+        { id: 'japchae', label: 'Japchae / Ramyeon', emoji: '🍜', keywords: ['japchae', 'ramyeon'] },
+        { id: 'bingsu', label: 'Bingsu', emoji: '🍧', keywords: ['bingsu'] },
+    ],
+    'Grec': [
+        { id: 'gyros', label: 'Gyros', emoji: '🥙', keywords: ['gyros', 'gyro', 'pita gyros'] },
+        { id: 'souvlaki', label: 'Souvlaki', emoji: '🍢', keywords: ['souvlaki'] },
+        { id: 'moussaka', label: 'Moussaka', emoji: '🥘', keywords: ['moussaka'] },
+        { id: 'tzatziki', label: 'Tzatziki', emoji: '🥣', keywords: ['tzatziki'] },
+        { id: 'salade_grecque', label: 'Salade Grecque', emoji: '🥗', keywords: ['salade grecque', 'horiatiki', 'feta'] },
+        { id: 'halloumi', label: 'Halloumi Grillé', emoji: '🧀', keywords: ['halloumi'] },
+        { id: 'spanakopita', label: 'Spanakopita', emoji: '🥧', keywords: ['spanakopita'] },
+    ],
+    'Vietnamien': [
+        { id: 'pho', label: 'Phở', emoji: '🍜', keywords: ['pho'] },
+        { id: 'bo_bun', label: 'Bò Bún', emoji: '🥗', keywords: ['bo bun', 'bobun'] },
+        { id: 'banh_mi', label: 'Bánh Mì', emoji: '🥖', keywords: ['banh mi'] },
+        { id: 'banh_xeo', label: 'Bánh Xèo', emoji: '🥞', keywords: ['banh xeo'] },
+        { id: 'bun_cha', label: 'Bún Chả', emoji: '🍲', keywords: ['bun cha'] },
+    ],
+};
+
+function dishItemMatchesIconic(dishText: string, item: IconicDishDef): boolean {
+    const norm = normalizeSearchText(dishText);
+    if (!norm) return false;
+    const tokens = norm.split(' ').filter(Boolean);
+    if (item.id === 'msemen') {
+        const collapsed = norm.replace(/\bm\s+s/g, 'ms').split(' ').filter(Boolean);
+        if (collapsed.some((tok) => /^m+e?s+[ae]+m+[ae]*[mn]+[ae]?s?$/.test(tok))) {
+            return true;
+        }
+    }
+    return item.keywords.some((kw) => {
+        const kwTokens = normalizeSearchText(kw).split(' ').filter(Boolean);
+        return phraseMatchesTokens(tokens, kwTokens, true);
+    });
+}
+
+/**
+ * Jeu illimité de plats cultes :
+ * - Tous les plats réellement débloqués dehors (catalogue + hors-catalogue + validations manuelles)
+ * - Une fenêtre roulante constante de prochains défis à débloquer (dès qu'un plat est débloqué,
+ *   un nouveau plat du catalogue entre automatiquement dans la liste).
+ */
+export function getCuisineIconicChecklist(
+    cuisine: string,
+    visits: VisitLog[] = [],
+    outsideChecklistTastings: Record<string, OutsideChecklistTasting> = {},
+    categoryFilter: PassportPlaceCategoryFilter = 'all',
+    customDishRules: Record<string, string> = {}
+): CuisineChecklistResult {
+    const defs = CUISINE_ICONIC_DISHES[cuisine] || [];
+    const unlocked: CuisineChecklistStatus[] = [];
+    const lockedPool: CuisineChecklistStatus[] = [];
+
+    // 1. Evaluer chaque plat du catalogue progressif de cette spécialité
+    for (const item of defs) {
+        const outsidePlacesSet = new Set<string>();
+        let outsideCount = 0;
+        let lastDate = 0;
+
+        for (const visit of visits) {
+            if (!isFoodPassportEligibleCategory(visit.category, visit.source)) continue;
+            if (!matchesPassportCategoryFilter(visit.category, categoryFilter)) continue;
+
+            const rawDish = (
+                visit.orderedItem ||
+                visit.dishName ||
+                (visit.source === 'momenty' ? ((visit as any).description || visit.note || '') : '')
+            ).trim();
+            if (!rawDish) continue;
+
+            const parts = splitDishItems(rawDish);
+            if (parts.some((p) => dishItemMatchesIconic(p, item))) {
+                outsideCount += 1;
+                if (visit.placeName) outsidePlacesSet.add(visit.placeName);
+                if (Number(visit.date || 0) > lastDate) lastDate = Number(visit.date || 0);
+            }
+        }
+
+        const manualKey = `${cuisine}::${item.id}`;
+        const manualEntry = outsideChecklistTastings[manualKey];
+
+        if (outsideCount > 0) {
+            unlocked.push({
+                id: item.id,
+                label: item.label,
+                emoji: item.emoji,
+                checked: true,
+                source: 'visit',
+                outsidePlaces: Array.from(outsidePlacesSet),
+                outsideCount,
+                lastDate,
+            });
+        } else if (manualEntry) {
+            unlocked.push({
+                id: item.id,
+                label: item.label,
+                emoji: item.emoji,
+                checked: true,
+                source: 'manual',
+                outsidePlaces: manualEntry.place ? [manualEntry.place] : [],
+                outsideCount: 1,
+                manualPlace: manualEntry.place,
+                lastDate: manualEntry.date,
+            });
+        } else {
+            lockedPool.push({
+                id: item.id,
+                label: item.label,
+                emoji: item.emoji,
+                checked: false,
+                source: 'none',
+                outsidePlaces: [],
+                outsideCount: 0,
+            });
+        }
+    }
+
+    // 2. Plats réellement commandés dehors dans cette spécialité hors catalogue prédéfini (découvertes bonus)
+    const extraVisitDishes = new Map<string, CuisineChecklistStatus>();
+    for (const visit of visits) {
+        if (!isFoodPassportEligibleCategory(visit.category, visit.source)) continue;
+        if (!matchesPassportCategoryFilter(visit.category, categoryFilter)) continue;
+
+        const rawDish = (
+            visit.orderedItem ||
+            visit.dishName ||
+            (visit.source === 'momenty' ? ((visit as any).description || visit.note || '') : '')
+        ).trim();
+        if (!rawDish) continue;
+
+        for (const part of splitDishItems(rawDish)) {
+            if (isDrinkOrGenericNonDish(part)) continue;
+            if (detectDishCuisine(part, customDishRules) !== cuisine) continue;
+            if (defs.some((d) => dishItemMatchesIconic(part, d))) continue;
+
+            const key = normalizeSearchText(part);
+            if (!key) continue;
+            const existing = extraVisitDishes.get(key);
+            if (existing) {
+                existing.outsideCount += 1;
+                if (visit.placeName && !existing.outsidePlaces.includes(visit.placeName)) {
+                    existing.outsidePlaces.push(visit.placeName);
+                }
+                if (Number(visit.date || 0) > (existing.lastDate || 0)) {
+                    existing.lastDate = Number(visit.date || 0);
+                }
+            } else {
+                extraVisitDishes.set(key, {
+                    id: `visit_${key}`,
+                    label: part,
+                    emoji: getDishEmoji(part),
+                    checked: true,
+                    source: 'visit',
+                    outsidePlaces: visit.placeName ? [visit.placeName] : [],
+                    outsideCount: 1,
+                    lastDate: Number(visit.date || 0),
+                    isExtraDiscovery: true,
+                });
+            }
+        }
+    }
+    unlocked.push(...Array.from(extraVisitDishes.values()));
+
+    // 3. Découvertes manuelles illimitées saisies au-delà du catalogue
+    const extraPrefix = `${cuisine}::extra_`;
+    for (const [key, entry] of Object.entries(outsideChecklistTastings)) {
+        if (!key.startsWith(extraPrefix) || !entry?.label) continue;
+        const extraId = key.slice(`${cuisine}::`.length);
+        unlocked.push({
+            id: extraId,
+            label: entry.label,
+            emoji: getDishEmoji(entry.label),
+            checked: true,
+            source: 'manual',
+            outsidePlaces: entry.place ? [entry.place] : [],
+            outsideCount: 1,
+            manualPlace: entry.place,
+            lastDate: entry.date,
+            isExtraDiscovery: true,
+        });
+    }
+
+    // Trier les plats débloqués du plus récent au plus ancien
+    unlocked.sort((a, b) => (b.lastDate || 0) - (a.lastDate || 0));
+
+    return {
+        unlocked,
+        nextToUnlock: lockedPool.slice(0, CHECKLIST_ACTIVE_WINDOW),
+        totalPoolSize: defs.length,
+        remainingInPool: lockedPool.length,
+    };
+}

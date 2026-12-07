@@ -242,6 +242,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         });
         return;
       }
+      if (e.type === 'kolyoum_outside_tastings_updated' && detail?.outsideChecklistTastings) {
+        setUserProfile(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            outsideChecklistTastings: detail.outsideChecklistTastings,
+          };
+        });
+        return;
+      }
       if (detail?.ranking && detail?.monthKey) {
         const isTv = detail.mediaType === 'tv';
         setUserProfile(prev => {
@@ -277,6 +287,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     window.addEventListener('kolyoum_visit_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_5amem_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_custom_dish_rules_updated', handleRankingUpdate);
+    window.addEventListener('kolyoum_outside_tastings_updated', handleRankingUpdate);
     return () => {
       window.removeEventListener('kolyoum_ranking_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_series_ranking_updated', handleRankingUpdate);
@@ -287,6 +298,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('kolyoum_visit_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_5amem_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_custom_dish_rules_updated', handleRankingUpdate);
+      window.removeEventListener('kolyoum_outside_tastings_updated', handleRankingUpdate);
     };
   }, []);
 

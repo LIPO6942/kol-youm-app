@@ -36,6 +36,8 @@ interface DishSpecialtyLearnerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   dishes: UnclassifiedPassportDish[];
+  mode?: 'learn' | 'reclassify';
+  currentCuisine?: string;
   onLearned?: (learnedCount: number) => void;
 }
 
@@ -43,6 +45,8 @@ export function DishSpecialtyLearnerDialog({
   open,
   onOpenChange,
   dishes,
+  mode = 'learn',
+  currentCuisine,
   onLearned,
 }: DishSpecialtyLearnerDialogProps) {
   const { user, userProfile } = useAuth();
@@ -63,13 +67,13 @@ export function DishSpecialtyLearnerDialog({
     [userProfile?.customDishRules, sessionRules]
   );
 
-  // Filtrer dynamiquement : si une règle vient d'être apprise, tous les plats similaires disparaissent aussitôt !
+  // En mode 'learn', filtrer dynamiquement les plats déjà classés ; en mode 'reclassify', afficher le plat ciblé
   const remainingDishes = useMemo(
     () =>
-      dishes.filter(
-        (d) => !detectDishCuisine(d.dishName, mergedRules)
-      ),
-    [dishes, mergedRules]
+      mode === 'reclassify'
+        ? dishes
+        : dishes.filter((d) => !detectDishCuisine(d.dishName, mergedRules)),
+    [dishes, mergedRules, mode]
   );
 
   const currentDish = remainingDishes[0] || null;
@@ -91,13 +95,14 @@ export function DishSpecialtyLearnerDialog({
     }
   }, [currentDish?.normalizedKey]);
 
-  // Fermer proprement dès que tous les plats sont classés
+  // Fermer proprement dès que tous les plats sont classés (ou immédiatement après reclassement)
   useEffect(() => {
-    if (open && remainingDishes.length === 0 && learnedCount > 0) {
+    if (!open || learnedCount === 0) return;
+    if (mode === 'reclassify' || remainingDishes.length === 0) {
       onLearned?.(learnedCount);
       onOpenChange(false);
     }
-  }, [open, remainingDishes.length, learnedCount, onLearned, onOpenChange]);
+  }, [open, remainingDishes.length, learnedCount, mode, onLearned, onOpenChange]);
 
   const allCuisineChoices = useMemo(() => {
     const customCuisines = Object.values(mergedRules).filter(Boolean);
@@ -134,9 +139,13 @@ export function DishSpecialtyLearnerDialog({
       setLearnedCount(nextCount);
 
       toast({
-        title: `${getCuisineMeta(cleanCuisine).flag} Spécialité apprise !`,
+        title: `${getCuisineMeta(cleanCuisine).flag} ${mode === 'reclassify' ? 'Plat reclassé !' : 'Spécialité apprise !'}`,
         description: `« ${cleanKeyword} » sera désormais classé en ${cleanCuisine}.`,
       });
+      if (mode === 'reclassify') {
+        onLearned?.(nextCount);
+        onOpenChange(false);
+      }
     } catch {
       toast({
         variant: 'destructive',
@@ -168,19 +177,23 @@ export function DishSpecialtyLearnerDialog({
             <div className="flex items-center justify-between gap-2 pr-6">
               <Badge className="bg-white/20 hover:bg-white/20 text-white border-white/30 text-[10px] font-bold uppercase tracking-wider gap-1">
                 <Sparkles className="h-3 w-3" />
-                <span>Apprentissage culinaire</span>
+                <span>{mode === 'reclassify' ? 'Reclassement rapide' : 'Apprentissage culinaire'}</span>
               </Badge>
-              {remainingDishes.length > 1 && (
+              {mode === 'learn' && remainingDishes.length > 1 && (
                 <span className="text-[11px] font-black bg-black/20 px-2.5 py-0.5 rounded-full">
                   {remainingDishes.length} restant{remainingDishes.length > 1 ? 's' : ''}
                 </span>
               )}
             </div>
             <DialogTitle className="text-lg sm:text-xl font-black tracking-tight text-white leading-snug">
-              Quelle est la spécialité de ce plat ?
+              {mode === 'reclassify'
+                ? 'Modifier la spécialité de ce plat'
+                : 'Quelle est la spécialité de ce plat ?'}
             </DialogTitle>
             <DialogDescription className="text-white/90 text-xs leading-relaxed">
-              KolYoum ne reconnaît pas encore ce plat et retiendra votre réponse pour tous les prochains.
+              {mode === 'reclassify'
+                ? 'Choisissez la nouvelle spécialité en 1 tap : la règle sera mémorisée automatiquement.'
+                : 'KolYoum ne reconnaît pas encore ce plat et retiendra votre réponse pour tous les prochains.'}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -192,9 +205,16 @@ export function DishSpecialtyLearnerDialog({
               {dishEmoji}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-black text-sm sm:text-base text-foreground break-words">
-                {currentDish.dishName}
-              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="font-black text-sm sm:text-base text-foreground break-words">
+                  {currentDish.dishName}
+                </p>
+                {mode === 'reclassify' && currentCuisine && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
+                    Actuel : {getCuisineMeta(currentCuisine).flag} {currentCuisine}
+                  </span>
+                )}
+              </div>
               {currentDish.places.length > 0 && (
                 <p className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5 truncate">
                   <MapPin className="h-3 w-3 shrink-0 text-primary" />
@@ -259,13 +279,19 @@ export function DishSpecialtyLearnerDialog({
             <div className="grid grid-cols-2 gap-2">
               {allCuisineChoices.map((cuisine) => {
                 const meta = getCuisineMeta(cuisine);
+                const isCurrent = mode === 'reclassify' && currentCuisine === cuisine;
                 return (
                   <button
                     key={cuisine}
                     type="button"
                     disabled={isSaving}
                     onClick={() => handleAssignCuisine(cuisine)}
-                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-border/70 bg-muted/25 hover:bg-primary/10 hover:border-primary/40 text-left transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                    className={cn(
+                      'flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50',
+                      isCurrent
+                        ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
+                        : 'border-border/70 bg-muted/25 hover:bg-primary/10 hover:border-primary/40'
+                    )}
                   >
                     <span className="text-lg shrink-0">{meta.flag}</span>
                     <span className="text-xs font-bold text-foreground truncate">{cuisine}</span>

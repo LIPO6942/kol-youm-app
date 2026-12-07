@@ -4007,6 +4007,7 @@ export default function DecisionMaker() {
                     stats={stats.passportStats}
                     visits={userProfile?.visits || []}
                     customDishRules={userProfile?.customDishRules || {}}
+                    outsideChecklistTastings={userProfile?.outsideChecklistTastings || {}}
                   />
                 )}
               </div>

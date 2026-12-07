@@ -311,8 +311,9 @@ export type UserProfile = {
     // Atlas des Saveurs
     specialtyImages?: Record<string, string>; // Map of specialty name to image URL, emoji, or Lucide icon string
     specialtyColors?: Record<string, string>; // Map of specialty name to custom hex color
-    // Passeport Culinaire — Règles personnalisées
+    // Passeport Culinaire — Règles personnalisées & checklist goûtée dehors
     customDishRules?: Record<string, string>; // Map: normalized dish keyword → cuisine label (e.g. { 'osban': 'Tunisien' })
+    outsideChecklistTastings?: Record<string, { label?: string; place?: string; date: number }>; // Map: `${cuisine}::${dishId}` → tasting dehors
     // Push Notifications
     notificationsEnabled?: boolean;
     notificationsEnabledAt?: string;
@@ -357,6 +358,7 @@ export async function createUserProfile(uid: string, data: { email: string | nul
         specialtyImages: {},
         specialtyColors: {},
         customDishRules: {},
+        outsideChecklistTastings: {},
         cinemaTheaters: [],
         brainAttempts: [],
         seenQuestions: [],
@@ -2363,6 +2365,65 @@ export async function updateCustomDishRules(
     }
 
     return updatedRules;
+}
+
+/**
+ * Enregistre ou retire un plat culte du Passeport Culinaire marqué comme « commandé / goûté dehors ».
+ * Passer `null` pour retirer la validation manuelle.
+ */
+export async function updateOutsideChecklistTasting(
+    uid: string,
+    key: string,
+    tasting: { label?: string; place?: string; date: number } | null,
+    baseTastings?: Record<string, { label?: string; place?: string; date: number }>
+): Promise<Record<string, { label?: string; place?: string; date: number }>> {
+    const localProfile = await getUserFromDb(uid);
+    let remoteTastings: Record<string, { label?: string; place?: string; date: number }> = {};
+
+    if (uid && uid !== 'guest') {
+        try {
+            const userSnap = await getDoc(doc(firestoreDb, 'users', uid));
+            if (userSnap.exists() && userSnap.data()?.outsideChecklistTastings) {
+                remoteTastings = userSnap.data()!.outsideChecklistTastings as Record<string, { label?: string; place?: string; date: number }>;
+            }
+        } catch {
+            // fallback offline
+        }
+    }
+
+    const updatedTastings: Record<string, { label?: string; place?: string; date: number }> = {
+        ...remoteTastings,
+        ...(localProfile?.outsideChecklistTastings || {}),
+        ...(baseTastings || {}),
+    };
+
+    if (tasting === null) {
+        delete updatedTastings[key];
+    } else {
+        const cleanedPlace = tasting.place?.trim();
+        const cleanedLabel = tasting.label?.trim();
+        const entry: { label?: string; place?: string; date: number } = { date: tasting.date };
+        if (cleanedLabel) entry.label = cleanedLabel;
+        if (cleanedPlace) entry.place = cleanedPlace;
+        updatedTastings[key] = entry;
+    }
+
+    if (uid && uid !== 'guest') {
+        const userRef = doc(firestoreDb, 'users', uid);
+        await setDoc(userRef, { outsideChecklistTastings: updatedTastings }, { merge: true });
+    }
+
+    if (localProfile) {
+        await storeUserInDb(uid, { ...localProfile, outsideChecklistTastings: updatedTastings });
+    }
+
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kolyoum_outside_tastings_updated', {
+            detail: { outsideChecklistTastings: updatedTastings },
+        }));
+    }
+
+    return updatedTastings;
 }
 
 /**
