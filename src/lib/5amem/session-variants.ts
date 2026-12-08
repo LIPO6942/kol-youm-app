@@ -155,12 +155,16 @@ export function resolveStep5VariantForLanguage(
 
 export function describeSessionVariants(
   variants: CapsuleSessionVariants,
-  lang: ExpressionLanguage = 'fr'
+  lang: ExpressionLanguage = 'fr',
+  options?: { isExpressionReview?: boolean }
 ): string {
   const isEn = lang === 'en';
   const effectiveStep5 = resolveStep5VariantForLanguage(variants.step5, lang);
   const labelForStep = (stepId: number): string => {
     if (stepId === 1) {
+      if (options?.isExpressionReview) {
+        return isEn ? 'Story review' : 'Histoire à trous';
+      }
       return variants.step1 === 'word_order'
         ? isEn
           ? 'Word build'

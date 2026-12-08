@@ -4,6 +4,7 @@ import type {
   DailyCapsule,
   DailyBrainGym,
   DailyRareWord,
+  DailyExpression,
   ExpressionLanguage,
   CapsuleSpecialBadge,
   CapsuleUniverse,
@@ -16,6 +17,12 @@ import {
   STEP_BANNER_POOL,
   pickRotatedLocalImage,
 } from '@/lib/5amem/session-variants';
+import {
+  buildLocalFallbackExpressionReview,
+  parseGeneratedExpressionReview,
+  type ExpressionReviewContext,
+} from '@/lib/5amem/expression-review';
+import { findCapsuleWordCollisions } from '@/lib/5amem/word-guard';
 
 const MOVIE_DISH_FALLBACKS = [
   { dish: 'Ramen', movie: 'Tampopo' },
@@ -676,6 +683,59 @@ function buildWikipediaSearchUrl(term?: string, lang: ExpressionLanguage = 'fr')
   return `https://${lang}.wikipedia.org/w/index.php?search=${encodeURIComponent(term.trim())}`;
 }
 
+function buildReviewPromptInstruction(
+  reviewContext: ExpressionReviewContext | undefined,
+  language: ExpressionLanguage
+): string {
+  if (!reviewContext || reviewContext.targetExpressions.length < 3) return '';
+  const isEn = language === 'en';
+  const targetLines = reviewContext.targetExpressions
+    .map(
+      (item, i) =>
+        `  ${i + 1}. "${item.phrase}"${item.meaning ? ` (meaning: "${item.meaning}")` : ''}`
+    )
+    .join('\n');
+  const decoyList = reviewContext.distractorExpressions.length
+    ? reviewContext.distractorExpressions.map((d) => `"${d.phrase}"`).join(', ')
+    : isEn
+      ? 'none'
+      : 'aucun';
+
+  if (isEn) {
+    return `\nSPECIAL MILESTONE — CAPSULE #${reviewContext.capsuleNumber} EXPRESSION REVIEW STORY (FORMAT B, REPLACES STEP 1):
+- In this milestone English capsule, Step 1 is replaced by a SINGLE continuous connected story ("expressionReview") where the user must slot ONLY these previously learned English idioms:
+${targetLines}
+- Do NOT write any of these target phrases (nor these decoy idioms already in the user's bank: [${decoyList}]) inside "storyWithBlanks"!
+- Write "storyWithBlanks" as ONE cohesive, vivid continuous short story (4 to 6 sentences in clear A2-B1 English) containing exact placeholders [[1]], [[2]], ... [[${reviewContext.targetExpressions.length}]] where each numbered idiom fits smoothly in context.
+- Also output "expressionReview" JSON object:
+  "expressionReview": {
+    "storyTitle": "Short title for the reunion story",
+    "storyContext": "1 short framing sentence",
+    "storyWithBlanks": "Continuous story text placing [[1]]..[[${reviewContext.targetExpressions.length}]] naturally in context WITHOUT leaking the idioms around any marker",
+    "blanks": [
+      { "index": 1, "phrase": "${reviewContext.targetExpressions[0]?.phrase}", "insertedForm": "exact conjugated form that replaces [[1]]" }
+    ],
+    "recapNote": "1 celebratory recap sentence"
+  }`;
+  }
+
+  return `\nÉPREUVE SPÉCIALE — CAPSULE N°${reviewContext.capsuleNumber} HISTOIRE À TROUS DES EXPRESSIONS (FORMAT B, REMPLACE L'ÉTAPE 1) :
+- Pour cette 10e capsule en français, l'Étape 1 est remplacée par UNE SEULE histoire continue à trous ("expressionReview") où l'utilisateur doit replacer UNIQUEMENT ces expressions françaises apprises précédemment :
+${targetLines}
+- INTERDICTION d'écrire ces expressions cibles (ni les leurres déjà appris [${decoyList}]) en clair dans "storyWithBlanks" !
+- Rédige "storyWithBlanks" comme un SEUL récit fluide et cohérent (4 à 6 phrases en français naturel) intégrant exactement les marqueurs [[1]], [[2]], ... [[${reviewContext.targetExpressions.length}]] aux endroits précis où chaque expression s'insère naturellement.
+- Ajoute l'objet JSON "expressionReview" :
+  "expressionReview": {
+    "storyTitle": "Titre court du récit continu",
+    "storyContext": "1 phrase posant le décor",
+    "storyWithBlanks": "Récit continu contenant chaque marqueur [[1]]..[[${reviewContext.targetExpressions.length}]] sans jamais dévoiler l'expression autour du trou",
+    "blanks": [
+      { "index": 1, "phrase": "${reviewContext.targetExpressions[0]?.phrase}", "insertedForm": "forme exacte accordée qui remplace [[1]]" }
+    ],
+    "recapNote": "1 courte phrase de félicitation récapitulant ces expressions."
+  }`;
+}
+
 export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
@@ -683,12 +743,20 @@ export async function generateDailyCapsuleAction(
   language: ExpressionLanguage = 'fr',
   specialContext?: SpecialCapsuleContext,
   reserveHintLetters: string[] = [],
-  reserveBridge?: ReserveBridgeContext
+  reserveBridge?: ReserveBridgeContext,
+  expressionReviewContext?: ExpressionReviewContext
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
+  const activeReviewContext =
+    expressionReviewContext &&
+    expressionReviewContext.language === language &&
+    expressionReviewContext.targetExpressions.length >= 3
+      ? expressionReviewContext
+      : undefined;
   const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
   const reserveBridgeInstruction = buildReserveBridgeInstruction(reserveBridge, language);
+  const reviewPromptInstruction = buildReviewPromptInstruction(activeReviewContext, language);
 
   const pickUniverseConfig = (): UniverseConfig => {
     if (specialContext?.kind === 'visited_country') {
@@ -759,9 +827,13 @@ export async function generateDailyCapsuleAction(
   };
 
   if (!apiKey) {
-    const baseFallback = getFallbackCapsuleForDate(dateStr, language);
+    const baseFallback = getFallbackCapsuleForDate(dateStr, language, excludeWords);
+    const attachedReview = activeReviewContext
+      ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
+      : undefined;
     const fallback = await enrichWithWiki({
       ...baseFallback,
+      ...(attachedReview ? { expressionReview: attachedReview } : {}),
       // Ne jamais masquer un fallback statique sans rapport sous un badge spécial Ciné/Série/Pays/Plat
       climax: {
         ...baseFallback.climax,
@@ -790,12 +862,12 @@ export async function generateDailyCapsuleAction(
       ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
       : '';
   const preferOrderMechanic = Math.random() < 0.45;
-  const recentExclusions = excludeWords.slice(-50).join(', ');
+  const recentExclusions = excludeWords.slice(0, 80).join(', ');
 
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
+Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}
 
 CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
 1. EASY A2-B1 EVERYDAY ENGLISH ONLY (NEVER C1/C2 OR LITERARY!): Write short, simple, everyday sentences (max 10-14 words each!) that any French-speaking learner at A2-B1 level understands immediately on first read. Use common everyday words and short clean grammar. Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
@@ -819,7 +891,8 @@ CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
    - Provide "storyContext" (1 short, easy sentence setting the era, place, and link to "${chosenTheme}").
    - "wikiSearchTerm": exact English Wikipedia page title.
    - "storyText": 2 short, easy sentences continuing naturally from "storyContext" and stopping right before the missing word ("...").
-   - "targetWord": UPPERCASE common concrete English word (**4 to 7 letters ONLY**, A-Z, e.g. "LIGHT", "BRIDGE", "COMPASS", "SIGNAL", "MIRROR", "TICKET") — easy to recognize and fun to assemble! NEVER reuse Step 2's word.
+   - "targetWord": UPPERCASE common concrete English word (**4 to 7 letters ONLY**, A-Z, e.g. "LIGHT", "BRIDGE", "COMPASS", "SIGNAL", "MIRROR", "TICKET") — easy to recognize and fun to assemble!
+   - STRICT ZERO-COLLISION RULE: "targetWord" (including plurals or same grammatical root) MUST NEVER match or appear anywhere inside Step 1 ("expression" / "expressionReview"), Step 2 ("rareWord"), Step 3 ("brainGym"), Step 4 ("flashQuiz"), nor any previously learned word in [${recentExclusions}].
    - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", "mysteryClue", or "secondaryClue".
    - "mysteryClue": a clear, concrete clue in simple A2-B1 English (no abstract poetry).
    - "secondaryClue": a second super helpful angle (concrete everyday example or simple origin) shown when the user asks for a second hint.
@@ -909,7 +982,7 @@ Return strict JSON matching this schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}
 
 RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
@@ -931,7 +1004,8 @@ RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
    - Ne parachute JAMAIS une histoire sans préambule ! Fournis "storyContext" (1 phrase claire qui situe l'époque, le lieu, les enjeux ET le lien direct avec le thème "${chosenTheme}").
    - "wikiSearchTerm" : titre précis d'article Wikipédia en français.
    - "storyText" : 2-3 phrases courtes dans la continuité fluide de "storyContext", s'arrêtant pile avant le mot manquant ("...").
-   - "targetWord" : mot français nuancé, cultivé et NON évident en MAJUSCULES sans accents (6 à 11 lettres, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO, ni de reprendre le mot rare de l'Étape 2.
+   - "targetWord" : mot français nuancé, cultivé et NON évident en MAJUSCULES sans accents (6 à 11 lettres, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO.
+   - RÈGLE ZÉRO COLLISION STRICTE : "targetWord" (ainsi que ses pluriels ou mots de la même famille/racine) NE DOIT JAMAIS figurer nulle part dans l'Étape 1 ("expression" / "expressionReview"), l'Étape 2 ("rareWord"), l'Étape 3 ("brainGym"), l'Étape 4 ("flashQuiz"), ni parmi les mots déjà joués [${recentExclusions}].
    - RÈGLE ANTI-FUITE STRICTE : le "targetWord", son radical ou un mot de la même famille ne doivent JAMAIS apparaître dans "storyTitle", "storyContext", "storyText" ni "mysteryClue".
    - "mysteryClue" : un indice subtil et évocateur (jamais un synonyme trop évident qui donne la réponse d'emblée).
    - "secondaryClue" : une DEUXIÈME explication différente (angle étymologique, métaphore ou nuance culturelle, toujours sans révéler le mot ni sa racine) affichée au 2e clic sur Indice.
@@ -1022,7 +1096,31 @@ Format JSON obligatoire :
   const primaryModel = 'qwen/qwen3.8-27b';
   const fallbackModel = 'llama-3.3-70b-versatile';
 
-  const callGroq = async (model: string, withJsonFormat: boolean) => {
+  const buildSyntheticExpressionPlaceholder = (lang: ExpressionLanguage): DailyExpression => ({
+    expression: activeReviewContext?.targetExpressions[0]?.phrase || chosenTheme,
+    dialogueTarget: activeReviewContext?.targetExpressions[0]?.phrase || chosenTheme,
+    language: lang,
+    meaningFR: activeReviewContext?.targetExpressions[0]?.meaning || chosenTheme,
+    meaningEN: activeReviewContext?.targetExpressions[0]?.meaning || chosenTheme,
+    categoryLabel: lang === 'en' ? 'Review' : 'Révision',
+    howToUse: {
+      context: chosenTheme,
+      dialogue: {
+        speakerA: { name: 'A', text: chosenTheme },
+        speakerB: {
+          name: 'B',
+          text: activeReviewContext?.targetExpressions[0]?.phrase || chosenTheme,
+        },
+      },
+    },
+  });
+
+  const callGroq = async (model: string, withJsonFormat: boolean, retryCorrection: string) => {
+    const baseUserMsg =
+      language === 'en'
+        ? `Generate today's easy A2-B1 English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}". Keep English super clear and natural, targetWord 4-7 letters, extraLetters 2 letters. Reply ONLY with valid JSON.`
+        : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}". Réponds UNIQUEMENT en JSON valide.`;
+
     return fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -1035,10 +1133,7 @@ Format JSON obligatoire :
           { role: 'system', content: systemPrompt },
           {
             role: 'user',
-            content:
-              language === 'en'
-                ? `Generate today's easy A2-B1 English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}". Keep English super clear and natural, targetWord 4-7 letters, extraLetters 2 letters. Reply ONLY with valid JSON.`
-                : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}". Réponds UNIQUEMENT en JSON valide.`,
+            content: retryCorrection ? `${baseUserMsg}\n\n${retryCorrection}` : baseUserMsg,
           },
         ],
         temperature: 0.82,
@@ -1048,22 +1143,51 @@ Format JSON obligatoire :
     });
   };
 
-  const tryExtractCapsuleFromResponse = async (res: Response): Promise<DailyCapsule | null> => {
-    if (!res.ok) return null;
+  const tryExtractCapsuleFromResponse = async (
+    res: Response,
+    allowLocalReviewFallback: boolean
+  ): Promise<{ capsule: DailyCapsule | null; rejectionReason?: string }> => {
+    if (!res.ok) return { capsule: null };
     const data = await res.json().catch(() => null);
     const rawText = data?.choices?.[0]?.message?.content;
-    if (!rawText) return null;
+    if (!rawText) return { capsule: null };
 
     const parsed = cleanAndParseJson(rawText);
     const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
 
+    const parsedReview = activeReviewContext
+      ? parseGeneratedExpressionReview({
+          raw: parsed?.expressionReview,
+          context: activeReviewContext,
+        })
+      : undefined;
+
+    if (activeReviewContext && !parsedReview && !allowLocalReviewFallback) {
+      return {
+        capsule: null,
+        rejectionReason:
+          'CORRECTION REQUIRED: Your "expressionReview" object failed validation. Write one continuous story in "expressionReview.storyWithBlanks" containing exact markers [[1]]..' +
+          `[[${activeReviewContext.targetExpressions.length}]]` +
+          ' once each, using ONLY the provided learned phrases without writing any phrase directly in prose around its marker.',
+      };
+    }
+
+    const effectiveExpression: DailyExpression | null = parsed?.expression?.expression
+      ? {
+          ...parsed.expression,
+          language,
+        }
+      : parsedReview
+        ? buildSyntheticExpressionPlaceholder(language)
+        : null;
+
     if (
-      !parsed?.expression?.expression ||
+      !effectiveExpression ||
       !parsed?.rareWord?.word ||
       !normalizedBrainGym ||
       !parsed?.climax?.targetWord
     ) {
-      return null;
+      return { capsule: null };
     }
 
     const cleanTarget = String(parsed.climax.targetWord)
@@ -1077,8 +1201,19 @@ Format JSON obligatoire :
       .replace(/[^A-Z]/g, '');
 
     if (cleanTarget.length < 4 || cleanTarget.length > 16) {
-      return null;
+      return {
+        capsule: null,
+        rejectionReason: 'CORRECTION REQUIRED: climax.targetWord must be 4 to 16 A-Z letters.',
+      };
     }
+
+    const resolvedReview = activeReviewContext
+      ? parsedReview ||
+        buildLocalFallbackExpressionReview(
+          activeReviewContext,
+          parsed.theme || chosenTheme
+        )
+      : undefined;
 
     const rawHighlight =
       typeof parsed.specialHighlight === 'string' && parsed.specialHighlight.trim()
@@ -1111,10 +1246,8 @@ Format JSON obligatoire :
           ? parsed.heroSearchTerm.trim()
           : undefined,
       specialBadge: resolvedSpecialMeta.specialBadge,
-      expression: {
-        ...parsed.expression,
-        language,
-      },
+      expression: effectiveExpression,
+      ...(resolvedReview ? { expressionReview: resolvedReview } : {}),
       rareWord: {
         ...parsed.rareWord,
         nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
@@ -1133,7 +1266,16 @@ Format JSON obligatoire :
       },
     };
 
-    return await enrichWithWiki(rawCapsule);
+    const collision = findCapsuleWordCollisions(rawCapsule, excludeWords);
+    if (collision.hasCollision) {
+      console.warn('[generateDailyCapsuleAction] Word collision rejected:', collision.reason);
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: ${collision.reason} Choose a completely different targetWord and rareWord that do NOT collide with "${collision.collidedWith}", any word in Steps 1-4, any climax clue/text, or previous capsules.`,
+      };
+    }
+
+    return { capsule: await enrichWithWiki(rawCapsule) };
   };
 
   try {
@@ -1144,18 +1286,27 @@ Format JSON obligatoire :
       [fallbackModel, false],
     ];
 
-    for (const [model, withJson] of attempts) {
+    let retryFeedback = '';
+    for (let idx = 0; idx < attempts.length; idx++) {
+      const [model, withJson] = attempts[idx];
+      const isLastAttempt = idx === attempts.length - 1;
       try {
-        const res = await callGroq(model, withJson);
+        const res = await callGroq(model, withJson, retryFeedback);
         if (res.status === 401) break;
         if (res.ok) {
-          const built = await tryExtractCapsuleFromResponse(res);
+          const { capsule: built, rejectionReason } = await tryExtractCapsuleFromResponse(
+            res,
+            isLastAttempt || idx >= 1
+          );
           if (built) {
             return {
               success: true,
               capsule: built,
               isAiGenerated: true,
             };
+          }
+          if (rejectionReason) {
+            retryFeedback = rejectionReason;
           }
         } else {
           const errSnippet = await res.text().catch(() => '');
@@ -1170,9 +1321,13 @@ Format JSON obligatoire :
   }
 
   // En cas de panne réseau/API, retourner une capsule générique cohérente SANS coller un titre spécial incohérent dessus
-  const baseFallback = getFallbackCapsuleForDate(dateStr, language);
+  const baseFallback = getFallbackCapsuleForDate(dateStr, language, excludeWords);
+  const attachedReview = activeReviewContext
+    ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
+    : undefined;
   const fallback = await enrichWithWiki({
     ...baseFallback,
+    ...(attachedReview ? { expressionReview: attachedReview } : {}),
     climax: {
       ...baseFallback.climax,
       extraLetters: buildRealisticExtraLetters(

@@ -143,6 +143,26 @@ export type CapsuleUniverse =
   | 'arts_culture'
   | 'psychology_strategy';
 
+export interface ExpressionReviewBlankSegment {
+  blankIndex: number;
+  textBefore: string;
+  expectedPhrase: string;
+  insertedForm: string;
+  meaning: string;
+}
+
+export interface DailyExpressionReview {
+  capsuleNumber: number;
+  language: ExpressionLanguage;
+  storyTitle: string;
+  storyContext?: string;
+  segments: ExpressionReviewBlankSegment[];
+  endingText: string;
+  targetPhrases: string[];
+  distractorPhrases: string[];
+  recapNote?: string;
+}
+
 export interface DailyCapsule {
   id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
@@ -160,6 +180,8 @@ export interface DailyCapsule {
   };
   specialBadge?: CapsuleSpecialBadge;
   expression: DailyExpression;
+  /** Activé toutes les 10 capsules dans une langue : remplace l'étape 1 par une histoire continue à trous (Format B) */
+  expressionReview?: DailyExpressionReview;
   rareWord: DailyRareWord;
   brainGym: DailyBrainGym;
   flashQuiz: DailyFlashQuiz;
@@ -211,6 +233,7 @@ export interface CompletedCapsuleRecord {
   storyTitle?: string;
   storyUrl?: string;
   isBonus?: boolean;
+  isExpressionReview?: boolean;
   specialKind?: CapsuleSpecialKind;
   specialReference?: string;
   revealedReward?: RevealedCapsuleRewardSummary;

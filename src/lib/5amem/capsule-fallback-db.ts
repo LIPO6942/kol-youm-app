@@ -1,4 +1,5 @@
 import type { DailyCapsule, ExpressionLanguage } from './capsule-types';
+import { areWordsRelated } from './word-guard';
 
 export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
   {
@@ -309,7 +310,7 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
       explanation: 'La géothermie profite de l’activité volcanique naturelle de l’île.',
     },
     climax: {
-      storyTitle: 'Le Chant sous les Aurores',
+      storyTitle: 'Les Flammes du Ciel Polaire',
       storyContext:
         'Contexte : En Islande, île volcanique de l’Atlantique Nord, les anciens racontent comment le ciel nocturne s’embrase pendant les nuits polaires.',
       wikiSearchTerm: 'Aurore polaire',
@@ -589,7 +590,7 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       definition: 'A repeated shape, sound, or rule that helps you predict what comes next.',
       etymology: 'From Old French "patron", meaning an original model or guide.',
       usageExample: 'Once you notice the daily pattern, solving the puzzle becomes much faster.',
-      whyItsCool: 'Simple and practical—used in math, design, habits, and coding.',
+      whyItsCool: 'Simple and practical—used in math, design, habits, and computing.',
       meaningFR: 'Motif / structure répétée',
       distractorWords: ['Shadow', 'Suitcase'],
       nuanceQuestion: {
@@ -657,7 +658,8 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
 
 export function getFallbackCapsuleForDate(
   dateStr: string,
-  language: ExpressionLanguage = 'fr'
+  language: ExpressionLanguage = 'fr',
+  excludeWords: string[] = []
 ): DailyCapsule {
   const isBonus = dateStr.endsWith('-bonus');
   const baseDate = isBonus ? dateStr.replace(/-bonus$/, '') : dateStr;
@@ -669,8 +671,24 @@ export function getFallbackCapsuleForDate(
     hash |= 0;
   }
   const baseIndex = Math.abs(hash) % pool.length;
-  const index = isBonus ? (baseIndex + 1) % pool.length : baseIndex;
-  const capsule = pool[index];
+  const startIndex = isBonus ? (baseIndex + 1) % pool.length : baseIndex;
+
+  let capsule = pool[startIndex];
+  if (excludeWords.length > 0) {
+    for (let offset = 0; offset < pool.length; offset++) {
+      const candidate = pool[(startIndex + offset) % pool.length];
+      const collidesRare = excludeWords.some((w) =>
+        areWordsRelated(w, candidate.rareWord.word)
+      );
+      const collidesTarget = excludeWords.some((w) =>
+        areWordsRelated(w, candidate.climax.targetWord)
+      );
+      if (!collidesRare && !collidesTarget) {
+        capsule = candidate;
+        break;
+      }
+    }
+  }
 
   return {
     ...capsule,

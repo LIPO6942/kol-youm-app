@@ -33,6 +33,7 @@ import type {
 } from '@/lib/5amem/capsule-types';
 import ScrabbleBoard from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
+import StepExpressionReviewStory from './step-expression-review-story';
 import StepRareWordCard from './step-rareword-card';
 import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
@@ -83,9 +84,14 @@ export default function CapsuleTunnel({
   };
 
   const orderedStepIds = normalizeStepOrder(variants.stepOrder);
-  const orderedMeta = orderedStepIds.map(
-    (id) => STEPS_META.find((s) => s.id === id) || STEPS_META[0]
-  );
+  const getStepMeta = (id: number) => {
+    const base = STEPS_META.find((s) => s.id === id) || STEPS_META[0];
+    if (id === 1 && capsule.expressionReview) {
+      return { ...base, labelFr: 'Révision', labelEn: 'Review' };
+    }
+    return base;
+  };
+  const orderedMeta = orderedStepIds.map(getStepMeta);
 
   // currentStep = index 1..5 dans orderedStepIds (1 = 1re étape de la session)
   const [currentStep, setCurrentStep] = useState(1);
@@ -147,7 +153,7 @@ export default function CapsuleTunnel({
         origin: { y: 0.65 },
         colors: ['#2563eb', '#4f46e5', '#06b6d4', '#10b981', '#e2e8f0'],
       });
-    } catch {}
+    } catch { }
   }, []);
 
   const handleNextStep = () => {
@@ -174,6 +180,7 @@ export default function CapsuleTunnel({
   };
 
   const handleFinalFinish = () => {
+    const review = capsule.expressionReview;
     const record = saveCompletedCapsule({
       date: capsule.date,
       completedAt: Date.now(),
@@ -184,26 +191,35 @@ export default function CapsuleTunnel({
         word: capsule.rareWord.word,
         definition: capsule.rareWord.definition,
       },
-      expression: {
-        phrase: capsule.expression.expression,
-        meaning: isEn
-          ? capsule.expression.meaningEN || capsule.expression.meaningFR
-          : capsule.expression.meaningFR,
-        lang,
-      },
+      expression: review
+        ? {
+          phrase: isEn
+            ? `Capsule #${review.capsuleNumber} Story Review (${review.targetPhrases.length} idioms)`
+            : `Révision n°${review.capsuleNumber} (${review.targetPhrases.length} expressions)`,
+          meaning: review.targetPhrases.join(' • '),
+          lang,
+        }
+        : {
+          phrase: capsule.expression.expression,
+          meaning: isEn
+            ? capsule.expression.meaningEN || capsule.expression.meaningFR
+            : capsule.expression.meaningFR,
+          lang,
+        },
       scrabbleWord: capsule.climax.targetWord,
       quizSuccess,
       comboScore: combo,
       storyTitle: capsule.climax.storyTitle,
       storyUrl: wikipediaUrl,
       isBonus,
+      isExpressionReview: Boolean(review),
       specialKind: capsule.specialBadge?.kind,
       specialReference: capsule.specialBadge?.highlight,
     });
 
     if (user?.uid) {
       // Sauvegarde Cloud asynchrone sans bloquer la transition UI
-      saveCompletedCapsuleToFirestore(user.uid, record).catch(() => {});
+      saveCompletedCapsuleToFirestore(user.uid, record).catch(() => { });
     }
 
     soundFX.playSuccess();
@@ -212,8 +228,8 @@ export default function CapsuleTunnel({
 
   const activeGameId = orderedStepIds[currentStep - 1] ?? 5;
   const nextGameId = orderedStepIds[currentStep];
-  const nextGameMeta = STEPS_META.find((s) => s.id === nextGameId);
-  const currentMeta = orderedMeta[currentStep - 1] || STEPS_META[0];
+  const nextGameMeta = nextGameId !== undefined ? getStepMeta(nextGameId) : undefined;
+  const currentMeta = orderedMeta[currentStep - 1] || getStepMeta(1);
   const canContinue =
     (activeGameId === 1 && step1Done) ||
     (activeGameId === 2 && step2Done) ||
@@ -268,10 +284,10 @@ export default function CapsuleTunnel({
                   isCompleted
                     ? 'bg-blue-600 text-white border-blue-400 shadow-sm cursor-pointer hover:scale-105'
                     : isCurrent
-                    ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
-                    : isUnlocked
-                    ? 'bg-white/90 dark:bg-slate-800 text-blue-600 border-blue-400/50 cursor-pointer'
-                    : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15 cursor-default'
+                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
+                      : isUnlocked
+                        ? 'bg-white/90 dark:bg-slate-800 text-blue-600 border-blue-400/50 cursor-pointer'
+                        : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15 cursor-default'
                 )}
                 title={isEn ? step.labelEn : step.labelFr}
               >
@@ -311,252 +327,259 @@ export default function CapsuleTunnel({
       <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3 max-w-xl mx-auto w-full flex flex-col">
         <div className="w-full my-auto py-1">
           <AnimatePresence mode="wait">
-          {activeGameId === 1 && (
-            <motion.div
-              key="step_1"
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.24 }}
-            >
-              <StepExpressionChat
-                expression={capsule.expression}
-                variant={variants.step1}
-                bannerImageUrl={capsule.stepImages?.step1}
-                isSpeaking={isSpeaking}
-                onPronounce={handlePronounce}
-                onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
-              />
-            </motion.div>
-          )}
-
-          {activeGameId === 2 && (
-            <motion.div
-              key="step_2"
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.24 }}
-            >
-              <StepRareWordCard
-                rareWord={capsule.rareWord}
-                variant={variants.step2}
-                bannerImageUrl={capsule.stepImages?.step2}
-                language={lang}
-                onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
-              />
-            </motion.div>
-          )}
-
-          {activeGameId === 3 && (
-            <motion.div
-              key="step_3"
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.24 }}
-            >
-              <StepBrainGymPuzzle
-                brainGym={capsule.brainGym}
-                variant={variants.step3}
-                bannerImageUrl={capsule.stepImages?.step3}
-                language={lang}
-                onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
-              />
-            </motion.div>
-          )}
-
-          {activeGameId === 4 && (
-            <motion.div
-              key="step_4"
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.24 }}
-            >
-              <StepSwipeQuiz
-                flashQuiz={capsule.flashQuiz}
-                variant={variants.step4}
-                bannerImageUrl={capsule.stepImages?.step4}
-                language={lang}
-                onAllSwiped={(correctCount, totalCount) => {
-                  const isGood = correctCount >= Math.ceil(totalCount / 2);
-                  setQuizSuccess(isGood);
-                  registerStepSolved(correctCount === totalCount, setStep4Done);
-                }}
-              />
-            </motion.div>
-          )}
-
-          {activeGameId === 5 && (
-            <motion.div
-              key="step_5"
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -24 }}
-              transition={{ duration: 0.24 }}
-              className="space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
-                  <Puzzle className="h-3 w-3" />
-                  <span>{isEn ? 'Story Key Word' : 'Mot-Clé de l’Histoire'}</span>
-                </Badge>
-                <span className="text-[11px] font-headline font-bold text-slate-700 dark:text-slate-200 truncate">
-                  {capsule.climax.storyTitle}
-                </span>
-              </div>
-
-              <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(16,185,129,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
-                <div className="relative h-24 sm:h-28 w-full bg-slate-900 overflow-hidden">
-                  <img
-                    src={imgSrc}
-                    alt={capsule.climax.storyTitle}
-                    onError={() => setImgSrc('/images/5amem/anecdote-fallback.jpg')}
-                    className="w-full h-full object-cover object-center opacity-90"
+            {activeGameId === 1 && (
+              <motion.div
+                key="step_1"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                {capsule.expressionReview ? (
+                  <StepExpressionReviewStory
+                    review={capsule.expressionReview}
+                    bannerImageUrl={capsule.stepImages?.step1}
+                    onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/25 to-transparent dark:from-slate-900/95 dark:via-slate-900/25" />
-                  {capsule.climax.imageCaption && (
-                    <span className="absolute bottom-2 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-white/60 dark:border-white/10 text-[10px] text-slate-800 dark:text-slate-200 font-medium">
-                      <Camera className="h-2.5 w-2.5" />
-                      <span>{capsule.climax.imageCaption}</span>
-                    </span>
-                  )}
+                ) : (
+                  <StepExpressionChat
+                    expression={capsule.expression}
+                    variant={variants.step1}
+                    bannerImageUrl={capsule.stepImages?.step1}
+                    isSpeaking={isSpeaking}
+                    onPronounce={handlePronounce}
+                    onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
+                  />
+                )}
+              </motion.div>
+            )}
+
+            {activeGameId === 2 && (
+              <motion.div
+                key="step_2"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepRareWordCard
+                  rareWord={capsule.rareWord}
+                  variant={variants.step2}
+                  bannerImageUrl={capsule.stepImages?.step2}
+                  language={lang}
+                  onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
+                />
+              </motion.div>
+            )}
+
+            {activeGameId === 3 && (
+              <motion.div
+                key="step_3"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepBrainGymPuzzle
+                  brainGym={capsule.brainGym}
+                  variant={variants.step3}
+                  bannerImageUrl={capsule.stepImages?.step3}
+                  language={lang}
+                  onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
+                />
+              </motion.div>
+            )}
+
+            {activeGameId === 4 && (
+              <motion.div
+                key="step_4"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepSwipeQuiz
+                  flashQuiz={capsule.flashQuiz}
+                  variant={variants.step4}
+                  bannerImageUrl={capsule.stepImages?.step4}
+                  language={lang}
+                  onAllSwiped={(correctCount, totalCount) => {
+                    const isGood = correctCount >= Math.ceil(totalCount / 2);
+                    setQuizSuccess(isGood);
+                    registerStepSolved(correctCount === totalCount, setStep4Done);
+                  }}
+                />
+              </motion.div>
+            )}
+
+            {activeGameId === 5 && (
+              <motion.div
+                key="step_5"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
+                    <Puzzle className="h-3 w-3" />
+                    <span>{isEn ? 'Story Key Word' : 'Mot-Clé de l’Histoire'}</span>
+                  </Badge>
+                  <span className="text-[11px] font-headline font-bold text-slate-700 dark:text-slate-200 truncate">
+                    {capsule.climax.storyTitle}
+                  </span>
                 </div>
 
-                <div className="p-4 pt-2 space-y-3.5">
-                  {/* Cadre contextuel pour ne jamais parachuter le récit */}
-                  {capsule.climax.storyContext && (
-                    <div className="p-2.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 flex items-start gap-2 text-[11px] leading-snug text-slate-700 dark:text-slate-200 backdrop-blur-md">
-                      <Compass className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      <span>{capsule.climax.storyContext}</span>
-                    </div>
-                  )}
-
-                  <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
-                    <WordRevealText text={capsule.climax.storyText} wordDelayMs={34} />{' '}
-                    {isScrabbleSolved ? (
-                      <motion.button
-                        type="button"
-                        onClick={() => setShowWordExplanation((prev) => !prev)}
-                        initial={{ scale: 0.85, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        title={
-                          isEn
-                            ? 'Tap this word to read its explanation'
-                            : 'Touchez ce mot pour voir son explication'
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-800 dark:text-emerald-200 font-headline font-black text-xs not-italic align-baseline underline decoration-dotted underline-offset-2 cursor-pointer transition-colors"
-                      >
-                        <span>{capsule.climax.targetWord}</span>
-                        <BookOpen className="h-3 w-3 shrink-0" />
-                      </motion.button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-blue-500/50 bg-blue-500/10 text-blue-700 dark:text-blue-300 font-mono font-bold text-[10px] not-italic animate-pulse align-baseline">
-                        <Lock className="h-2.5 w-2.5" />
-                        <span>
-                          {capsule.climax.targetWord.length} {isEn ? 'LETTERS' : 'LETTRES'}
-                        </span>
+                <Card className="rounded-3xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/80 dark:border-white/10 shadow-[0_8px_32px_rgba(16,185,129,0.08)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
+                  <div className="relative h-24 sm:h-28 w-full bg-slate-900 overflow-hidden">
+                    <img
+                      src={imgSrc}
+                      alt={capsule.climax.storyTitle}
+                      onError={() => setImgSrc('/images/5amem/anecdote-fallback.jpg')}
+                      className="w-full h-full object-cover object-center opacity-90"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/25 to-transparent dark:from-slate-900/95 dark:via-slate-900/25" />
+                    {capsule.climax.imageCaption && (
+                      <span className="absolute bottom-2 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-white/60 dark:border-white/10 text-[10px] text-slate-800 dark:text-slate-200 font-medium">
+                        <Camera className="h-2.5 w-2.5" />
+                        <span>{capsule.climax.imageCaption}</span>
                       </span>
                     )}
                   </div>
 
-                  {isScrabbleSolved && (
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowWordExplanation((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
-                      >
-                        <BookOpen className="h-3 w-3 shrink-0" />
-                        <span>
-                          {showWordExplanation
-                            ? isEn
-                              ? `Hide explanation for "${capsule.climax.targetWord}"`
-                              : `Masquer l’explication de « ${capsule.climax.targetWord} »`
-                            : isEn
-                              ? `Tap "${capsule.climax.targetWord}" above (or on the green tiles) to read its meaning`
-                              : `Touchez le mot « ${capsule.climax.targetWord} » ci-dessus (ou sur les tuiles vertes) pour lire son explication`}
-                        </span>
-                      </button>
+                  <div className="p-4 pt-2 space-y-3.5">
+                    {/* Cadre contextuel pour ne jamais parachuter le récit */}
+                    {capsule.climax.storyContext && (
+                      <div className="p-2.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 flex items-start gap-2 text-[11px] leading-snug text-slate-700 dark:text-slate-200 backdrop-blur-md">
+                        <Compass className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <span>{capsule.climax.storyContext}</span>
+                      </div>
+                    )}
 
-                      <AnimatePresence>
-                        {showWordExplanation && (
-                          <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 'auto' }}
-                            exit={{ opacity: 0, height: 0 }}
-                            className="overflow-hidden"
-                          >
-                            <div className="p-3 rounded-2xl bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/30 text-xs text-slate-800 dark:text-slate-100 leading-relaxed space-y-1">
-                              <span className="font-headline font-black text-blue-700 dark:text-blue-300 uppercase tracking-wide text-[11px] flex items-center gap-1.5">
-                                <BookOpen className="h-3.5 w-3.5" />
-                                <span>{capsule.climax.targetWord}</span>
-                              </span>
-                              <p>
-                                {capsule.climax.wordExplanation ||
-                                  `${capsule.climax.mysteryClue}${
-                                    capsule.climax.storyResolution
+                    <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
+                      <WordRevealText text={capsule.climax.storyText} wordDelayMs={34} />{' '}
+                      {isScrabbleSolved ? (
+                        <motion.button
+                          type="button"
+                          onClick={() => setShowWordExplanation((prev) => !prev)}
+                          initial={{ scale: 0.85, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          title={
+                            isEn
+                              ? 'Tap this word to read its explanation'
+                              : 'Touchez ce mot pour voir son explication'
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-800 dark:text-emerald-200 font-headline font-black text-xs not-italic align-baseline underline decoration-dotted underline-offset-2 cursor-pointer transition-colors"
+                        >
+                          <span>{capsule.climax.targetWord}</span>
+                          <BookOpen className="h-3 w-3 shrink-0" />
+                        </motion.button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-blue-500/50 bg-blue-500/10 text-blue-700 dark:text-blue-300 font-mono font-bold text-[10px] not-italic animate-pulse align-baseline">
+                          <Lock className="h-2.5 w-2.5" />
+                          <span>
+                            {capsule.climax.targetWord.length} {isEn ? 'LETTERS' : 'LETTRES'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+
+                    {isScrabbleSolved && (
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowWordExplanation((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+                        >
+                          <BookOpen className="h-3 w-3 shrink-0" />
+                          <span>
+                            {showWordExplanation
+                              ? isEn
+                                ? `Hide explanation for "${capsule.climax.targetWord}"`
+                                : `Masquer l’explication de « ${capsule.climax.targetWord} »`
+                              : isEn
+                                ? `Tap "${capsule.climax.targetWord}" above (or on the green tiles) to read its meaning`
+                                : `Touchez le mot « ${capsule.climax.targetWord} » ci-dessus (ou sur les tuiles vertes) pour lire son explication`}
+                          </span>
+                        </button>
+
+                        <AnimatePresence>
+                          {showWordExplanation && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="p-3 rounded-2xl bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/30 text-xs text-slate-800 dark:text-slate-100 leading-relaxed space-y-1">
+                                <span className="font-headline font-black text-blue-700 dark:text-blue-300 uppercase tracking-wide text-[11px] flex items-center gap-1.5">
+                                  <BookOpen className="h-3.5 w-3.5" />
+                                  <span>{capsule.climax.targetWord}</span>
+                                </span>
+                                <p>
+                                  {capsule.climax.wordExplanation ||
+                                    `${capsule.climax.mysteryClue}${capsule.climax.storyResolution
                                       ? ` — ${capsule.climax.storyResolution}`
                                       : ''
-                                  }`}
-                              </p>
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  )}
-
-                  <ScrabbleBoard
-                    key={`${capsule.id}_${variants.step5}`}
-                    targetWord={capsule.climax.targetWord}
-                    extraLetters={capsule.climax.extraLetters}
-                    mysteryClue={capsule.climax.mysteryClue}
-                    secondaryClue={capsule.climax.secondaryClue}
-                    variant={resolveStep5VariantForLanguage(variants.step5, lang)}
-                    language={lang}
-                    onSuccess={handleScrabbleSolved}
-                    onWordTap={() => setShowWordExplanation((prev) => !prev)}
-                  />
-
-                  {isScrabbleSolved && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-slate-800 dark:text-slate-100 leading-relaxed space-y-2.5 backdrop-blur-md"
-                    >
-                      <div className="space-y-1">
-                        <span className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 text-[10px] uppercase tracking-wider">
-                          <Sparkles className="h-3 w-3" />
-                          <span>{isEn ? 'Resolution' : 'Dénouement'}</span>
-                        </span>
-                        <p>
-                          <WordRevealText text={capsule.climax.storyResolution} wordDelayMs={34} />
-                        </p>
+                                    }`}
+                                </p>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
+                    )}
 
-                      <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                          {isEn ? 'Want the full story?' : 'Envie d’aller plus loin ?'}
-                        </span>
-                        <a
-                          href={wikipediaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold transition-all shadow-xs"
-                        >
-                          <BookOpen className="h-3 w-3" />
-                          <span>{isEn ? 'Continue on Wikipedia' : 'Continuer sur Wikipédia'}</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                    </motion.div>
-                  )}
-                </div>
-              </Card>
-            </motion.div>
-          )}
+                    <ScrabbleBoard
+                      key={`${capsule.id}_${variants.step5}`}
+                      targetWord={capsule.climax.targetWord}
+                      extraLetters={capsule.climax.extraLetters}
+                      mysteryClue={capsule.climax.mysteryClue}
+                      secondaryClue={capsule.climax.secondaryClue}
+                      variant={resolveStep5VariantForLanguage(variants.step5, lang)}
+                      language={lang}
+                      onSuccess={handleScrabbleSolved}
+                      onWordTap={() => setShowWordExplanation((prev) => !prev)}
+                    />
+
+                    {isScrabbleSolved && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-slate-800 dark:text-slate-100 leading-relaxed space-y-2.5 backdrop-blur-md"
+                      >
+                        <div className="space-y-1">
+                          <span className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 text-[10px] uppercase tracking-wider">
+                            <Sparkles className="h-3 w-3" />
+                            <span>{isEn ? 'Resolution' : 'Dénouement'}</span>
+                          </span>
+                          <p>
+                            <WordRevealText text={capsule.climax.storyResolution} wordDelayMs={34} />
+                          </p>
+                        </div>
+
+                        <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                            {isEn ? 'Want the full story?' : 'Envie d’aller plus loin ?'}
+                          </span>
+                          <a
+                            href={wikipediaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold transition-all shadow-xs"
+                          >
+                            <BookOpen className="h-3 w-3" />
+                            <span>{isEn ? 'Continue on Wikipedia' : 'Continuer sur Wikipédia'}</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </motion.div>
+                    )}
+                  </div>
+                </Card>
+              </motion.div>
+            )}
           </AnimatePresence>
         </div>
       </main>

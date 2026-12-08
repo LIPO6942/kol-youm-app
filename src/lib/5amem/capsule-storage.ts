@@ -3,6 +3,7 @@ import type {
   ExpressionLanguage,
   RevealedCapsuleRewardSummary,
 } from './capsule-types';
+import { normalizeWordASCII } from './word-guard';
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
@@ -179,15 +180,46 @@ export function getLearnedWordsForMonth(year: number, monthIndex: number): Month
   };
 }
 
-export function getAllLearnedWords(): Array<{ word: string; definition: string; date: string }> {
+export function getAllLearnedWords(language?: ExpressionLanguage): Array<{ word: string; definition: string; date: string }> {
   const all = getCompletedCapsules();
   return all
-    .filter(c => c.rareWord && c.rareWord.word)
+    .filter(c => c.rareWord && c.rareWord.word && (!language || getRecordLanguage(c) === language))
     .map(c => ({
       word: c.rareWord.word,
       definition: c.rareWord.definition || '',
       date: c.date,
     }));
+}
+
+/**
+ * Retourne tous les mots déjà vus dans cette langue (rareWord ET scrabbleWord),
+ * triés du plus récent au plus ancien et dédupliqués, afin d'éviter toute répétition
+ * dans les mots rares ou puzzles Scrabble suivants.
+ */
+export function getExcludedVocabularyForLanguage(
+  language: ExpressionLanguage,
+  extraCapsules: CompletedCapsuleRecord[] = []
+): string[] {
+  const merged = mergeCompletedCapsules(getCompletedCapsules(), extraCapsules);
+  const seen = new Set<string>();
+  const excluded: string[] = [];
+
+  const pushWord = (raw?: string) => {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed) return;
+    const key = normalizeWordASCII(trimmed);
+    if (key.length < 3 || seen.has(key)) return;
+    seen.add(key);
+    excluded.push(trimmed);
+  };
+
+  for (const record of merged) {
+    if (getRecordLanguage(record) !== language) continue;
+    pushWord(record.scrabbleWord);
+    pushWord(record.rareWord?.word);
+  }
+
+  return excluded;
 }
 
 export function getTimeUntilMidnight(): { hours: number; minutes: number; seconds: number; formatted: string } {

@@ -42,7 +42,7 @@ import {
   getTodayBonusRecord,
   isBonusUnlockedForStreak,
   calculateCurrentStreak,
-  getAllLearnedWords,
+  getExcludedVocabularyForLanguage,
   getCompletedCapsules,
   mergeCompletedCapsules,
   mergeAndPersistCapsulesLocally,
@@ -52,6 +52,10 @@ import {
   selectSpecialCapsuleContext,
   extractVisitedCountries,
 } from '@/lib/5amem/special-capsule-selector';
+import {
+  selectExpressionReviewContext,
+  buildLocalFallbackExpressionReview,
+} from '@/lib/5amem/expression-review';
 import {
   createEmptyLetterReserveState,
   loadLocalLetterReserveState,
@@ -238,12 +242,31 @@ export default function AmemPage() {
     );
 
     // Mettre à jour l'état visuel immédiatement après fusion Cloud <-> Local
+    const doneFr = getTodayCompletedRecord('fr');
+    const doneEn = getTodayCompletedRecord('en');
     setCompletedByLang({
-      fr: getTodayCompletedRecord('fr'),
-      en: getTodayCompletedRecord('en'),
+      fr: doneFr,
+      en: doneEn,
     });
     setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
     setStreak(calculateCurrentStreak());
+
+    // Si la synchro Cloud révèle qu'une capsule en cache devrait être une révision #10 (ou spéciale), la rafraîchir
+    const shouldBeReviewFr = Boolean(
+      !doneFr && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'fr' })
+    );
+    const shouldBeReviewEn = Boolean(
+      !doneEn && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'en' })
+    );
+    setCapsulesByLang((prev) => {
+      const clearFr = shouldBeReviewFr && prev.fr && !prev.fr.expressionReview;
+      const clearEn = shouldBeReviewEn && prev.en && !prev.en.expressionReview;
+      if (!clearFr && !clearEn) return prev;
+      return {
+        fr: clearFr ? null : prev.fr,
+        en: clearEn ? null : prev.en,
+      };
+    });
 
     if (needsCloudUpload) {
       sync5amemCapsulesToFirestore(user.uid, mergedCapsules, mergedFavorites)
@@ -270,14 +293,18 @@ export default function AmemPage() {
     async function loadCapsuleForLang(lang: ExpressionLanguage) {
       setLoadingLang(lang);
       const latestProfile = userProfileRef.current;
-      const learned = getAllLearnedWords().map((w) => w.word);
       const allCompleted = mergeCompletedCapsules(
         getCompletedCapsules(),
         latestProfile?.completedCapsules
       );
+      const excludedVocabulary = getExcludedVocabularyForLanguage(lang, allCompleted);
       const specialContext = selectSpecialCapsuleContext({
         completedCapsules: allCompleted,
         userProfile: latestProfile,
+      });
+      const expressionReviewContext = selectExpressionReviewContext({
+        completedCapsules: allCompleted,
+        language: lang,
       });
 
       const baseReserve = mergeLetterReserveStates(
@@ -298,6 +325,18 @@ export default function AmemPage() {
       const reserveHints = computeReserveHintLetters(ensuredReserve);
       const reserveBridge = buildReserveBridgeForTarget(ensuredReserve.currentTarget, latestProfile);
 
+      const buildFallbackWithReview = () => {
+        const fb = getFallbackCapsuleForDate(todayDate, lang, excludedVocabulary);
+        if (!expressionReviewContext) return fb;
+        return {
+          ...fb,
+          expressionReview: buildLocalFallbackExpressionReview(
+            expressionReviewContext,
+            fb.theme
+          ),
+        };
+      };
+
       try {
         const clientGroqKey =
           typeof window !== 'undefined'
@@ -306,24 +345,25 @@ export default function AmemPage() {
 
         const res = await generateDailyCapsuleAction(
           todayDate,
-          learned,
+          excludedVocabulary,
           clientGroqKey,
           lang,
           specialContext,
           reserveHints,
-          reserveBridge
+          reserveBridge,
+          expressionReviewContext
         );
         if (isMounted) {
           const loaded = res.success && res.capsule
             ? res.capsule
-            : getFallbackCapsuleForDate(todayDate, lang);
+            : buildFallbackWithReview();
           setCapsulesByLang((prev) => ({ ...prev, [lang]: loaded }));
         }
       } catch {
         if (isMounted) {
           setCapsulesByLang((prev) => ({
             ...prev,
-            [lang]: getFallbackCapsuleForDate(todayDate, lang),
+            [lang]: buildFallbackWithReview(),
           }));
         }
       } finally {
@@ -347,7 +387,15 @@ export default function AmemPage() {
       completedCapsules: allCompleted,
       userProfile,
     });
-    if (nextSpecial) {
+    const nextReviewFr = selectExpressionReviewContext({
+      completedCapsules: allCompleted,
+      language: 'fr',
+    });
+    const nextReviewEn = selectExpressionReviewContext({
+      completedCapsules: allCompleted,
+      language: 'en',
+    });
+    if (nextSpecial || nextReviewFr || nextReviewEn) {
       setCapsulesByLang((prev) => ({
         fr: completedByLang.fr ? prev.fr : null,
         en: completedByLang.en ? prev.en : null,
@@ -526,15 +574,19 @@ export default function AmemPage() {
 
   const handleStartBonusCapsule = useCallback(async () => {
     setIsLoadingBonus(true);
-    const learned = getAllLearnedWords().map((w) => w.word);
     const bonusKey = `${todayDate}-bonus`;
     const allCompleted = mergeCompletedCapsules(
       getCompletedCapsules(),
       userProfile?.completedCapsules
     );
+    const excludedVocabulary = getExcludedVocabularyForLanguage(selectedLang, allCompleted);
     const specialContext = selectSpecialCapsuleContext({
       completedCapsules: allCompleted,
       userProfile,
+    });
+    const expressionReviewContext = selectExpressionReviewContext({
+      completedCapsules: allCompleted,
+      language: selectedLang,
     });
     const currentReserve = mergeLetterReserveStates(
       loadLocalLetterReserveState(),
@@ -542,6 +594,18 @@ export default function AmemPage() {
     );
     const reserveHints = computeReserveHintLetters(currentReserve);
     const reserveBridge = buildReserveBridgeForTarget(currentReserve.currentTarget, userProfile);
+
+    const buildBonusFallbackWithReview = () => {
+      const fb = getFallbackCapsuleForDate(bonusKey, selectedLang, excludedVocabulary);
+      if (!expressionReviewContext) return fb;
+      return {
+        ...fb,
+        expressionReview: buildLocalFallbackExpressionReview(
+          expressionReviewContext,
+          fb.theme
+        ),
+      };
+    };
 
     try {
       const clientGroqKey =
@@ -551,20 +615,21 @@ export default function AmemPage() {
 
       const res = await generateDailyCapsuleAction(
         bonusKey,
-        learned,
+        excludedVocabulary,
         clientGroqKey,
         selectedLang,
         specialContext,
         reserveHints,
-        reserveBridge
+        reserveBridge,
+        expressionReviewContext
       );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
       } else {
-        setBonusCapsule(getFallbackCapsuleForDate(bonusKey, selectedLang));
+        setBonusCapsule(buildBonusFallbackWithReview());
       }
     } catch {
-      setBonusCapsule(getFallbackCapsuleForDate(bonusKey, selectedLang));
+      setBonusCapsule(buildBonusFallbackWithReview());
     } finally {
       setIsLoadingBonus(false);
       setIsBonusTunnelOpen(true);
@@ -750,6 +815,18 @@ export default function AmemPage() {
                         <SpecialBadgePill badge={currentCapsule.specialBadge} />
                       </div>
                     )}
+                    {currentCapsule.expressionReview && (
+                      <div className="mb-1.5 flex justify-center">
+                        <Badge className="bg-sky-500/15 text-sky-800 dark:text-sky-200 border-sky-500/30 text-[10px] font-bold gap-1">
+                          <BookOpen className="h-3 w-3" />
+                          <span>
+                            {isEn
+                              ? `Capsule #${currentCapsule.expressionReview.capsuleNumber} • Story Review (${currentCapsule.expressionReview.targetPhrases.length} idioms)`
+                              : `Capsule n°${currentCapsule.expressionReview.capsuleNumber} • Révision (${currentCapsule.expressionReview.targetPhrases.length} expressions)`}
+                          </span>
+                        </Badge>
+                      </div>
+                    )}
                     <p className="text-[10px] uppercase tracking-widest text-blue-600 dark:text-blue-400 font-bold">
                       {isEn ? 'Daily Thread' : 'Le Fil Rouge du Jour'}
                     </p>
@@ -761,7 +838,9 @@ export default function AmemPage() {
                     </p>
                     <p className="text-[10px] font-medium text-indigo-700 dark:text-indigo-300 pt-0.5">
                       {isEn ? 'Session mix: ' : 'Variante de cette session : '}
-                      {describeSessionVariants(sessionVariants, selectedLang)}
+                      {describeSessionVariants(sessionVariants, selectedLang, {
+                        isExpressionReview: Boolean(currentCapsule.expressionReview),
+                      })}
                     </p>
                   </div>
 
@@ -777,9 +856,12 @@ export default function AmemPage() {
                         { icon: typeof MessageCircle; label: string; color: string }
                       > = {
                         1: {
-                          icon: MessageCircle,
-                          label:
-                            sessionVariants.step1 === 'word_order'
+                          icon: currentCapsule.expressionReview ? BookOpen : MessageCircle,
+                          label: currentCapsule.expressionReview
+                            ? isEn
+                              ? 'Review'
+                              : 'Révision'
+                            : sessionVariants.step1 === 'word_order'
                               ? isEn
                                 ? 'Order'
                                 : 'Ordre'
