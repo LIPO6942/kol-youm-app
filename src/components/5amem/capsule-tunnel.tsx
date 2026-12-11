@@ -23,6 +23,7 @@ import {
   ExternalLink,
   BookOpen,
   Compass,
+  Layers,
 } from 'lucide-react';
 import SpecialBadgePill from './special-badge-pill';
 import type {
@@ -34,6 +35,7 @@ import type {
 import ScrabbleBoard from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
 import StepExpressionReviewStory from './step-expression-review-story';
+import StepWordRecall from './step-word-recall';
 import StepRareWordCard from './step-rareword-card';
 import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
@@ -62,6 +64,7 @@ const STEPS_META = [
   { id: 3, labelFr: 'Cerveau', labelEn: 'Brain Gym', icon: Brain, orb: 'bg-indigo-500/20' },
   { id: 4, labelFr: 'Réflexe', labelEn: 'Reflex', icon: Zap, orb: 'bg-violet-500/20' },
   { id: 5, labelFr: 'Climax', labelEn: 'Climax', icon: Puzzle, orb: 'bg-emerald-400/20' },
+  { id: 6, labelFr: 'Mémoire', labelEn: 'Recall', icon: Layers, orb: 'bg-amber-400/20' },
 ];
 
 export default function CapsuleTunnel({
@@ -83,17 +86,26 @@ export default function CapsuleTunnel({
     stepOrder: [1, 2, 3, 4, 5],
   };
 
-  const orderedStepIds = normalizeStepOrder(variants.stepOrder);
+  const hasWordRecall = Boolean(capsule.wordRecall);
+  const orderedStepIds = normalizeStepOrder(variants.stepOrder, hasWordRecall);
+  const totalSteps = orderedStepIds.length;
   const getStepMeta = (id: number) => {
     const base = STEPS_META.find((s) => s.id === id) || STEPS_META[0];
     if (id === 1 && capsule.expressionReview) {
       return { ...base, labelFr: 'Révision', labelEn: 'Review' };
     }
+    if (id === 6 && capsule.wordRecall) {
+      return capsule.wordRecall.mode === 'place_in_context'
+        ? { ...base, labelFr: 'Placer mots', labelEn: 'Word Slot' }
+        : capsule.wordRecall.mode === 'find_definition'
+          ? { ...base, labelFr: 'Définition', labelEn: 'Meaning' }
+          : { ...base, labelFr: 'Mot appris', labelEn: 'Recall' };
+    }
     return base;
   };
   const orderedMeta = orderedStepIds.map(getStepMeta);
 
-  // currentStep = index 1..5 dans orderedStepIds (1 = 1re étape de la session)
+  // currentStep = index 1..totalSteps dans orderedStepIds (1 = 1re étape de la session)
   const [currentStep, setCurrentStep] = useState(1);
   const [maxStepReached, setMaxStepReached] = useState(1);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -103,6 +115,7 @@ export default function CapsuleTunnel({
   const [step2Done, setStep2Done] = useState(false);
   const [step3Done, setStep3Done] = useState(false);
   const [step4Done, setStep4Done] = useState(false);
+  const [step6Done, setStep6Done] = useState(false);
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
   const [showWordExplanation, setShowWordExplanation] = useState(false);
@@ -158,7 +171,7 @@ export default function CapsuleTunnel({
 
   const handleNextStep = () => {
     soundFX.playTileClick();
-    if (currentStep < STEPS_META.length) {
+    if (currentStep < totalSteps) {
       const next = currentStep + 1;
       setCurrentStep(next);
       setMaxStepReached((m) => Math.max(m, next));
@@ -234,7 +247,8 @@ export default function CapsuleTunnel({
     (activeGameId === 1 && step1Done) ||
     (activeGameId === 2 && step2Done) ||
     (activeGameId === 3 && step3Done) ||
-    (activeGameId === 4 && step4Done);
+    (activeGameId === 4 && step4Done) ||
+    (activeGameId === 6 && step6Done);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/80 dark:bg-slate-950/85 backdrop-blur-2xl flex flex-col justify-between overflow-hidden">
@@ -265,7 +279,7 @@ export default function CapsuleTunnel({
           <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 h-0.5 bg-slate-300/70 dark:bg-white/15 rounded-full" />
           <div
             className="absolute left-4 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-sky-500 via-blue-600 to-emerald-500 rounded-full transition-all duration-500"
-            style={{ width: `${((currentStep - 1) / (STEPS_META.length - 1)) * 88}%` }}
+            style={{ width: `${((currentStep - 1) / Math.max(1, totalSteps - 1)) * 88}%` }}
           />
           {orderedMeta.map((step, posIdx) => {
             const positionNumber = posIdx + 1;
@@ -408,6 +422,22 @@ export default function CapsuleTunnel({
                     setQuizSuccess(isGood);
                     registerStepSolved(correctCount === totalCount, setStep4Done);
                   }}
+                />
+              </motion.div>
+            )}
+
+            {activeGameId === 6 && capsule.wordRecall && (
+              <motion.div
+                key="step_6"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepWordRecall
+                  wordRecall={capsule.wordRecall}
+                  bannerImageUrl={capsule.stepImages?.step2}
+                  onSolved={(firstTry) => registerStepSolved(firstTry, setStep6Done)}
                 />
               </motion.div>
             )}
@@ -598,7 +628,7 @@ export default function CapsuleTunnel({
           <span className="hidden sm:inline">{isEn ? 'Back' : 'Précédent'}</span>
         </Button>
 
-        {currentStep < STEPS_META.length ? (
+        {currentStep < totalSteps ? (
           <Button
             type="button"
             onClick={handleNextStep}

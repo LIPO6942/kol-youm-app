@@ -24,6 +24,11 @@ const BADGE_STYLE_BY_KIND: Record<
     classes:
       'bg-amber-500/15 dark:bg-amber-400/15 border-amber-500/30 text-amber-800 dark:text-amber-200',
   },
+  general_dish: {
+    icon: UtensilsCrossed,
+    classes:
+      'bg-amber-500/15 dark:bg-amber-400/15 border-amber-500/30 text-amber-800 dark:text-amber-200',
+  },
   movie_dish: {
     icon: UtensilsCrossed,
     classes:

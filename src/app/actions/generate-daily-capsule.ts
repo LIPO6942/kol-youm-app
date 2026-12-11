@@ -11,7 +11,10 @@ import type {
   SpecialCapsuleContext,
   ReserveBridgeContext,
 } from '@/lib/5amem/capsule-types';
-import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
+import {
+  getFallbackCapsuleForDate,
+  type FallbackExclusionSignatures,
+} from '@/lib/5amem/capsule-fallback-db';
 import {
   HERO_LOCAL_POOL,
   STEP_BANNER_POOL,
@@ -22,6 +25,11 @@ import {
   parseGeneratedExpressionReview,
   type ExpressionReviewContext,
 } from '@/lib/5amem/expression-review';
+import {
+  buildLocalFallbackWordRecall,
+  parseGeneratedWordRecall,
+  type WordRecallContext,
+} from '@/lib/5amem/word-recall';
 import { findCapsuleWordCollisions } from '@/lib/5amem/word-guard';
 
 const MOVIE_DISH_FALLBACKS = [
@@ -61,15 +69,17 @@ function buildSpecialCapsuleMeta(
 
     const promptInstruction = isEn
       ? `\nSPECIAL EDITION — "CINÉ-CLIMAX" (Capsule #${specialContext.capsuleNumber}):
-- Subtle tribute to a film the user already watched on Tfarrej: "${movie}".
-- Note: "${movie}" may be the French localized title of an international film (for example "Sam, je suis Sam" = "I Am Sam"). Write everything in clear B1-B2 English referencing its real universe, themes, music, psychology, or behind-the-scenes filmmaking facts.
-- NEVER spoil any plot twist or ending of "${movie}" and NEVER switch to an unrelated historical topic!
-- Explicitly mention "${movie}" (or its English title) smoothly in "storyContext" or the idiom's tip.`
+- Dedicated tribute to the film "${movie}" (already watched by the user on Tfarrej).
+- Note: "${movie}" may be the French localized title of an international film (for example "Sam, je suis Sam" = "I Am Sam"). Use clear B1-B2 English referencing its real universe, themes, cinematography, score, psychology, or behind-the-scenes production trivia.
+- MANDATORY DIRECT CONNECTION IN GAMES: Make Step 3 ("brainGym": trivia/logic/order directly about "${movie}" or its real filmmaking craft) AND Step 4 ("flashQuiz": at least 2 of the 3 cards explicitly naming or addressing true facts/myths around "${movie}") AND Step 5 ("climax") authentically rooted in "${movie}"!
+- ZERO SPOILERS about any plot twist or ending of "${movie}"!`
       : `\nÉDITION SPÉCIALE — « CINÉ-CLIMAX » (Capsule n°${specialContext.capsuleNumber}) :
-- Clin d’œil subtil à un film déjà vu par l'utilisateur dans Tfarrej : « ${movie} ».
-- NE DIVULGUE JAMAIS la fin ni aucun rebondissement majeur (zéro spoiler) de « ${movie} » !
-- Tisse les 5 étapes autour d'anecdotes réelles, historiques, scientifiques, psychologiques ou de secrets de tournage et de cinéma liés à l'univers de « ${movie} » (sans jamais dériver vers un autre sujet sans rapport).
-- Évoque naturellement « ${movie} » dans "storyContext" ou dans une explication sans jamais inventer de faux faits sur le film.`;
+- Hommage concret au film « ${movie} » (déjà vu par l'utilisateur dans Tfarrej).
+- CONNEXION DIRECTE OBLIGATOIRE DANS LES JEUX :
+  • Étape 3 ("brainGym") : un défi logique, ordre de création ou énigme culturelle directement ancré dans « ${movie} » (son époque, sa réalisation, sa musique ou ses thèmes) ;
+  • Étape 4 ("flashQuiz") : au moins 2 cartes Vrai/Piège évoquant explicitement « ${movie} » ou des anecdotes vraies sur ce film et ses coulisses ;
+  • Étape 5 ("climax") : une histoire vraie/coulisse liée à l'univers de « ${movie} » (avec « ${movie} » cité naturellement dans "storyContext").
+- ZÉRO SPOILER sur les rebondissements ou la fin de « ${movie} » !`;
 
     return { themeOverride, specialBadge, promptInstruction };
   }
@@ -90,12 +100,12 @@ function buildSpecialCapsuleMeta(
 
     const promptInstruction = isEn
       ? `\nSPECIAL EDITION — "SERIES SPOTLIGHT" (Capsule #${specialContext.capsuleNumber}):
-- Tribute to a TV series already watched on Tfarrej: "${series}".
-- Connect all 5 steps naturally to true cultural background, filmmaking craft, character psychology, or historical inspiration connected to "${series}".
-- ZERO SPOILERS! Always stay genuinely connected to "${series}".`
+- Tribute to the TV series "${series}" (already watched on Tfarrej).
+- MANDATORY DIRECT CONNECTION IN GAMES: Make Step 3 ("brainGym": puzzle/order tied to "${series}"'s world, era, craft, or psychology) AND Step 4 ("flashQuiz": at least 2 of the 3 cards explicitly about verifiable cultural/production facts behind "${series}") AND Step 5 ("climax") directly anchored in "${series}"!
+- ZERO SPOILERS! Never reveal plot endings or shocks.`
       : `\nÉDITION SPÉCIALE — « SÉRIE-CLIMAX TFARREJ » (Capsule n°${specialContext.capsuleNumber}) :
-- Clin d’œil à une série déjà regardée par l'utilisateur dans Tfarrej : « ${series} ».
-- Tisse les 5 étapes autour d'anecdotes vraies (coulisses, psychologie, histoire ou contexte culturel) inspirées de « ${series} ».
+- Hommage direct à la série « ${series} » (déjà regardée dans Tfarrej).
+- CONNEXION DIRECTE OBLIGATOIRE DANS LES JEUX : ancre explicitement l'Étape 3 ("brainGym"), au moins 2 cartes de l'Étape 4 ("flashQuiz") et l'Étape 5 ("climax") dans l'univers, les coulisses, les thèmes ou l'histoire réelle qui inspire « ${series} ».
 - ZÉRO SPOILER sur les rebondissements de « ${series} » !`;
 
     return { themeOverride, specialBadge, promptInstruction };
@@ -126,16 +136,26 @@ function buildSpecialCapsuleMeta(
     return { themeOverride, specialBadge, promptInstruction };
   }
 
-  if (specialContext.kind === 'user_dish' && specialContext.dishName) {
+  if ((specialContext.kind === 'user_dish' || specialContext.kind === 'general_dish') && specialContext.dishName) {
     const dish = specialContext.dishName;
+    const isGeneral = specialContext.kind === 'general_dish';
     const themeOverride = isEn
-      ? `Unusual Plate: The Curious Origins of ${dish}`
-      : `Spécialité Insolite : Les secrets de « ${dish} »`;
+      ? `World Flavors: The Secrets of ${dish}`
+      : isGeneral
+        ? `Saveurs du Monde : Les secrets de « ${dish} »`
+        : `Spécialité Insolite : Les secrets de « ${dish} »`;
     const specialBadge: CapsuleSpecialBadge = {
-      kind: 'user_dish',
-      label: isEn ? 'Khrouj Specialty' : 'Spécialité Khrouj',
+      kind: isGeneral ? 'general_dish' : 'user_dish',
+      label: isEn
+        ? isGeneral
+          ? 'World Dish'
+          : 'Tasted Dish'
+        : isGeneral
+          ? 'Saveurs du Monde'
+          : 'Spécialité Khrouj',
       highlight: dish,
       sublabel:
+        specialContext.countryName ||
         specialContext.placeName ||
         (isEn
           ? `Special #${specialContext.capsuleNumber}`
@@ -143,14 +163,18 @@ function buildSpecialCapsuleMeta(
     };
 
     const promptInstruction = isEn
-      ? `\nSPECIAL EDITION — "UNUSUAL USER SPECIALTY" (Capsule #${specialContext.capsuleNumber}):
-- Spotlight a distinctive dish from the user's real outings: "${dish}".
-- Build all 5 steps (idiom, rare culinary/sensory word, brain gym logic, swipe myths vs facts, and historical story/Scrabble) around true, surprising culinary history, etymology, spice trade, or food science connected to "${dish}".
-- Never fabricate claims about any specific restaurant; stick 100% to verified gastronomic and cultural trivia.`
-      : `\nÉDITION SPÉCIALE — « SPÉCIALITÉ INSOLITE KHROUJ » (Capsule n°${specialContext.capsuleNumber}) :
-- Mets à l'honneur un plat ou une spécialité marquante goûtée par l'utilisateur : « ${dish} ».
-- Construis les 5 étapes (expression savoureuse, mot rare gastronomique ou sensoriel, défi logique culinaire, vrai/faux sur les mythes alimentaires, anecdote historique + Scrabble) autour des origines étonnantes, de l'étymologie ou de la science culinaire liées à « ${dish} ».
-- N'invente aucun détail sur un restaurant en particulier ; reste 100 % fidèle aux faits historiques, étymologiques et gastronomiques réels sur « ${dish} ».`;
+      ? `\nSPECIAL EDITION — "${isGeneral ? 'WORLD DISH' : 'FAVORITE DISH'}" (Capsule #${specialContext.capsuleNumber}):
+- Spotlight the real dish "${dish}"${specialContext.countryName ? ` (${specialContext.countryName})` : ''}.
+- MANDATORY DIRECT CONNECTION IN GAMES: Make Step 2 (sensory/culinary vocabulary), Step 3 ("brainGym": recipe logic, origin puzzle, or cooking order specifically about "${dish}"), Step 4 ("flashQuiz": at least 2 of 3 cards explicitly citing verified gastronomic history/myths about "${dish}"), and Step 5 ("climax") truly about "${dish}" and its real culinary history/culture!
+- Stick 100% to verified gastronomic and cultural facts (do NOT tie it to any restaurant app).`
+      : `\nÉDITION SPÉCIALE — « PLAT À L'HONNEUR : ${dish.toUpperCase()} » (Capsule n°${specialContext.capsuleNumber}) :
+- Mets à l'honneur le plat réel « ${dish} »${specialContext.countryName ? ` (${specialContext.countryName})` : ''}.
+- CONNEXION DIRECTE OBLIGATOIRE DANS LES JEUX :
+  • Étape 2 ("rareWord") : mot culinaire ou sensoriel pertinent ;
+  • Étape 3 ("brainGym") : énigme ou chronologie culinaire citant explicitement « ${dish} », ses ingrédients ou son secret de préparation ;
+  • Étape 4 ("flashQuiz") : au moins 2 cartes Vrai/Piège dédiées directement à l'histoire vraie ou aux idées reçues sur « ${dish} » ;
+  • Étape 5 ("climax") : anecdote historique vraie liée à la naissance ou à la tradition de « ${dish} ».
+- Reste 100 % fidèle aux faits gastronomiques, culturels et étymologiques réels (inutile de mentionner une application ou un restaurant précis).`;
 
     return { themeOverride, specialBadge, promptInstruction };
   }
@@ -544,15 +568,21 @@ function buildReserveBridgeInstruction(
     ? isEn
       ? reserveBridge.isVisitedCountry
         ? ` Also echo the culture or atmosphere of "${reserveBridge.country}" (a country the user already visited — feel free to add 1 short natural wink like "As you may remember from visiting ${reserveBridge.country}..." WITHOUT mentioning any movie/dish/actor title or app name).`
-        : ` Also echo a subtle cultural detail or curiosity linked to "${reserveBridge.country}" (WITHOUT mentioning any specific title or list).`
+        : ` Also echo a subtle cultural curiosity linked to "${reserveBridge.country}" (WITHOUT mentioning any specific title or list).`
       : reserveBridge.isVisitedCountry
         ? ` Glisse également un discret écho culturel à « ${reserveBridge.country} » (pays déjà visité par l'utilisateur — tu peux ajouter une touche complice du style « Puisque tu as déjà visité ${reserveBridge.country}, tu as peut-être déjà remarqué que… » sans jamais citer de titre ni de nom d'application).`
         : ` Glisse également une touche culturelle ou géographique liée à « ${reserveBridge.country} » (sans jamais dévoiler de titre précis).`
     : '';
 
+  const essencePart = reserveBridge.clueEssence
+    ? isEn
+      ? ` Mirror this creative essence in at least one game/clue (${reserveBridge.genreOrOrigin || domainLabel}): "${reserveBridge.clueEssence}" — WITHOUT naming the secret title!`
+      : ` Relie véritablement au moins un des jeux (Étape 3, 4 ou ambiance du Climax) à cet univers (${reserveBridge.genreOrOrigin || domainLabel}) : « ${reserveBridge.clueEssence} » — sans jamais révéler le titre ou nom secret !`
+    : '';
+
   return isEn
-    ? `\nTHEMATIC BRIDGE (SUBTLE, NO SPOILERS): Connect the atmosphere or one detail naturally to ${domainLabel}.${countryPart}`
-    : `\nPONT THÉMATIQUE DISCRET (ZÉRO SPOILER) : Relie subtilement l'ambiance ou un détail à ${domainLabel}.${countryPart}`;
+    ? `\nTHEMATIC BRIDGE (GENUINE LINK, ZERO SPOILERS): Connect the theme mood and 1–2 games naturally to ${domainLabel}.${countryPart}${essencePart}`
+    : `\nPONT THÉMATIQUE RÉEL (ZÉRO SPOILER) : Crée un vrai lien d'ambiance et de jeu avec ${domainLabel}.${countryPart}${essencePart}`;
 }
 
 function buildRealisticExtraLetters(
@@ -736,6 +766,94 @@ ${targetLines}
   }`;
 }
 
+function buildWordRecallPromptInstruction(
+  wordRecallContext: WordRecallContext | undefined,
+  language: ExpressionLanguage
+): string {
+  if (!wordRecallContext || wordRecallContext.targetWords.length === 0) return '';
+  const isEn = language === 'en';
+
+  if (wordRecallContext.mode === 'place_in_context') {
+    const wordLines = wordRecallContext.targetWords
+      .map((w, i) => `  ${i + 1}. "${w.word}" (definition: "${w.definition}")`)
+      .join('\n');
+
+    if (isEn) {
+      return `\nMEMORY RECALL GAME IN THIS CAPSULE (ONLY 1 RECALL GAME — "place_in_context"):
+- The user already unlocked these English words earlier. Craft ONE short, natural 2-3 sentence mini-story ("wordRecall.storyWithBlanks") with placeholders [[1]]..[[${wordRecallContext.targetWords.length}]] where ONLY these words fit:
+${wordLines}
+- NEVER print any of those words directly in the text outside the marker!
+- Output JSON key:
+  "wordRecall": {
+    "title": "Short title",
+    "intro": "1 short prompt sentence",
+    "storyWithBlanks": "Cohesive 2-3 sentence mini-text with exact [[1]]..[[${wordRecallContext.targetWords.length}]] markers",
+    "blanks": [{ "index": 1, "word": "${wordRecallContext.targetWords[0]?.word}", "insertedForm": "exact form in sentence" }],
+    "explanation": "Quick 1-sentence recap"
+  }`;
+    }
+
+    return `\nJEU RAPPEL DE MOTS APPRIS (UN SEUL JEU PAR CAPSULE — "place_in_context") :
+- L'utilisateur a déjà découvert ces mots dans de précédentes capsules. Rédige UN court texte fluide de 2 à 3 phrases ("wordRecall.storyWithBlanks") contenant exactement les marqueurs [[1]]..[[${wordRecallContext.targetWords.length}]] où chacun s'insère au bon endroit :
+${wordLines}
+- INTERDICTION d'écrire ces mots ou leur racine en clair autour des marqueurs !
+- Ajoute le champ JSON "wordRecall" :
+  "wordRecall": {
+    "title": "Titre court du rappel",
+    "intro": "1 courte phrase de consigne",
+    "storyWithBlanks": "Récit cohérent de 2-3 phrases avec [[1]]..[[${wordRecallContext.targetWords.length}]]",
+    "blanks": [{ "index": 1, "word": "${wordRecallContext.targetWords[0]?.word}", "insertedForm": "forme exacte accordée dans la phrase" }],
+    "explanation": "Courte explication récapitulative."
+  }`;
+  }
+
+  const focus = wordRecallContext.targetWords[0];
+  if (wordRecallContext.mode === 'find_definition') {
+    if (isEn) {
+      return `\nMEMORY RECALL GAME IN THIS CAPSULE (ONLY 1 RECALL GAME — "find_definition"):
+- Test whether the user remembers the true meaning of previously learned word "${focus.word}" (true meaning: "${focus.definition}").
+- Add JSON key:
+  "wordRecall": {
+    "title": "Memory Check: True Meaning",
+    "prompt": "Which definition matches '${focus.word}'?",
+    "wrongDefinitions": ["Plausible wrong English definition 1", "Plausible wrong English definition 2"],
+    "explanation": "Short friendly reminder of why '${focus.word}' means that."
+  }`;
+    }
+    return `\nJEU RAPPEL DE MOTS APPRIS (UN SEUL JEU PAR CAPSULE — "find_definition") :
+- Teste si l'utilisateur retrouve la vraie définition du mot déjà appris « ${focus.word} » (vrai sens : « ${focus.definition} »).
+- Ajoute le champ JSON "wordRecall" :
+  "wordRecall": {
+    "title": "Mémoire : Sens du mot appris",
+    "prompt": "Quelle définition correspond exactement à « ${focus.word} » ?",
+    "wrongDefinitions": ["Fausse définition plausible mais inexacte 1", "Fausse définition plausible mais inexacte 2"],
+    "explanation": "Courte explication pédagogique rappelant le vrai sens de « ${focus.word} »."
+  }`;
+  }
+
+  // find_word_from_definition
+  if (isEn) {
+    return `\nMEMORY RECALL GAME IN THIS CAPSULE (ONLY 1 RECALL GAME — "find_word_from_definition"):
+- Show the saved definition "${focus.definition}" and let the user pick "${focus.word}".
+- Add JSON key:
+  "wordRecall": {
+    "title": "Memory Check: Recall the Word",
+    "prompt": "Which previously learned word fits this definition?",
+    "wrongWords": ["DecoyWord1", "DecoyWord2", "DecoyWord3"],
+    "explanation": "1 short recap sentence connecting '${focus.word}' to its meaning."
+  }`;
+  }
+  return `\nJEU RAPPEL DE MOTS APPRIS (UN SEUL JEU PAR CAPSULE — "find_word_from_definition") :
+- Affiche la définition déjà apprise « ${focus.definition} » pour retrouver le mot exact « ${focus.word} ».
+- Ajoute le champ JSON "wordRecall" :
+  "wordRecall": {
+    "title": "Mémoire : Retrouver le mot",
+    "prompt": "Quel mot déjà appris correspond exactement à cette définition ?",
+    "wrongWords": ["AutreMot1", "AutreMot2", "AutreMot3"],
+    "explanation": "1 courte phrase rappelant l'usage de « ${focus.word} »."
+  }`;
+}
+
 export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
@@ -744,7 +862,9 @@ export async function generateDailyCapsuleAction(
   specialContext?: SpecialCapsuleContext,
   reserveHintLetters: string[] = [],
   reserveBridge?: ReserveBridgeContext,
-  expressionReviewContext?: ExpressionReviewContext
+  expressionReviewContext?: ExpressionReviewContext,
+  wordRecallContext?: WordRecallContext,
+  excludeSignatures?: FallbackExclusionSignatures
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
@@ -754,15 +874,30 @@ export async function generateDailyCapsuleAction(
     expressionReviewContext.targetExpressions.length >= 3
       ? expressionReviewContext
       : undefined;
+  const activeWordRecallContext =
+    !activeReviewContext &&
+    wordRecallContext &&
+    wordRecallContext.language === language &&
+    wordRecallContext.targetWords.length >= 1
+      ? wordRecallContext
+      : undefined;
   const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
   const reserveBridgeInstruction = buildReserveBridgeInstruction(reserveBridge, language);
   const reviewPromptInstruction = buildReviewPromptInstruction(activeReviewContext, language);
+  const wordRecallPromptInstruction = buildWordRecallPromptInstruction(
+    activeWordRecallContext,
+    language
+  );
 
   const pickUniverseConfig = (): UniverseConfig => {
     if (specialContext?.kind === 'visited_country') {
       return CAPSULE_UNIVERSE_POOL.find((u) => u.universe === 'country_culture')!;
     }
-    if (specialContext?.kind === 'user_dish' || specialContext?.kind === 'movie_dish') {
+    if (
+      specialContext?.kind === 'user_dish' ||
+      specialContext?.kind === 'general_dish' ||
+      specialContext?.kind === 'movie_dish'
+    ) {
       return CAPSULE_UNIVERSE_POOL.find((u) => u.universe === 'arts_culture')!;
     }
     return CAPSULE_UNIVERSE_POOL[Math.floor(Math.random() * CAPSULE_UNIVERSE_POOL.length)];
@@ -827,14 +962,22 @@ export async function generateDailyCapsuleAction(
   };
 
   if (!apiKey) {
-    const baseFallback = getFallbackCapsuleForDate(dateStr, language, excludeWords);
+    const baseFallback = getFallbackCapsuleForDate(
+      dateStr,
+      language,
+      excludeWords,
+      excludeSignatures
+    );
     const attachedReview = activeReviewContext
       ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
+      : undefined;
+    const attachedRecall = activeWordRecallContext
+      ? buildLocalFallbackWordRecall(activeWordRecallContext)
       : undefined;
     const fallback = await enrichWithWiki({
       ...baseFallback,
       ...(attachedReview ? { expressionReview: attachedReview } : {}),
-      // Ne jamais masquer un fallback statique sans rapport sous un badge spécial Ciné/Série/Pays/Plat
+      ...(attachedRecall ? { wordRecall: attachedRecall } : {}),
       climax: {
         ...baseFallback.climax,
         extraLetters: buildRealisticExtraLetters(
@@ -863,11 +1006,13 @@ export async function generateDailyCapsuleAction(
       : '';
   const preferOrderMechanic = Math.random() < 0.45;
   const recentExclusions = excludeWords.slice(0, 80).join(', ');
+  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 35).join(' | ');
+  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 35).join(' | ');
 
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}
+Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 
 CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
 1. EASY A2-B1 EVERYDAY ENGLISH ONLY (NEVER C1/C2 OR LITERARY!): Write short, simple, everyday sentences (max 10-14 words each!) that any French-speaking learner at A2-B1 level understands immediately on first read. Use common everyday words and short clean grammar. Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
@@ -898,7 +1043,7 @@ CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
    - "secondaryClue": a second super helpful angle (concrete everyday example or simple origin) shown when the user asks for a second hint.
    - "wordExplanation": clear, simple 1-2 sentence explanation of what "targetWord" means.
    - "extraLetters": strictly 2 simple decoy letters (e.g. ["E", "T"]).
-7. Never reuse these already-learned words: [${recentExclusions}].
+7. Never reuse these already-learned words: [${recentExclusions}], nor already-played stories [${recentPlayedStories}], nor already-played idioms [${recentPlayedExpressions}]. Create a fresh, never-played capsule.
 8. NEVER present an answer or fact without a simple, friendly explanation.
 
 Return strict JSON matching this schema:
@@ -982,7 +1127,7 @@ Return strict JSON matching this schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}
+Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 
 RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
@@ -1011,7 +1156,7 @@ RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
    - "secondaryClue" : une DEUXIÈME explication différente (angle étymologique, métaphore ou nuance culturelle, toujours sans révéler le mot ni sa racine) affichée au 2e clic sur Indice.
    - "wordExplanation" : explication claire en 1 à 2 phrases du sens exact, de la nuance et de l'usage de "targetWord" (affichée lorsque l'utilisateur touche le mot après résolution).
    - "extraLetters" : 5 lettres pièges réalistes et fréquentes en français (ex: ["E", "R", "S", "N", "T"]) — ÉVITE les lettres rares trop faciles à éliminer comme X, K, Z, Q.
-7. Ne jamais réutiliser ces mots : [${recentExclusions}].
+7. Ne jamais réutiliser ces mots déjà joués : [${recentExclusions}], ni ces anecdotes déjà jouées : [${recentPlayedStories}], ni ces expressions déjà apprises : [${recentPlayedExpressions}]. Invente une capsule totalement inédite.
 8. Règle absolue : ne donne JAMAIS une information, un fait ou une réponse sans expliquer brièvement le pourquoi.
 
 Format JSON obligatoire :
@@ -1215,6 +1360,27 @@ Format JSON obligatoire :
         )
       : undefined;
 
+    const parsedWordRecall = activeWordRecallContext
+      ? parseGeneratedWordRecall({
+          raw: parsed?.wordRecall,
+          context: activeWordRecallContext,
+        })
+      : undefined;
+
+    if (activeWordRecallContext && !parsedWordRecall && !allowLocalReviewFallback) {
+      return {
+        capsule: null,
+        rejectionReason:
+          activeWordRecallContext.mode === 'place_in_context'
+            ? `CORRECTION REQUIRED: Your "wordRecall" object failed validation. Write one cohesive 2-3 sentence text containing [[1]]..[[${activeWordRecallContext.targetWords.length}]] once each using the exact learned words without leaking them around blanks.`
+            : 'CORRECTION REQUIRED: Your "wordRecall" object was incomplete for the requested memory mode.',
+      };
+    }
+
+    const resolvedWordRecall = activeWordRecallContext
+      ? parsedWordRecall || buildLocalFallbackWordRecall(activeWordRecallContext)
+      : undefined;
+
     const rawHighlight =
       typeof parsed.specialHighlight === 'string' && parsed.specialHighlight.trim()
         ? parsed.specialHighlight.trim()
@@ -1248,6 +1414,7 @@ Format JSON obligatoire :
       specialBadge: resolvedSpecialMeta.specialBadge,
       expression: effectiveExpression,
       ...(resolvedReview ? { expressionReview: resolvedReview } : {}),
+      ...(resolvedWordRecall ? { wordRecall: resolvedWordRecall } : {}),
       rareWord: {
         ...parsed.rareWord,
         nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
@@ -1266,12 +1433,17 @@ Format JSON obligatoire :
       },
     };
 
-    const collision = findCapsuleWordCollisions(rawCapsule, excludeWords);
+    const collision = findCapsuleWordCollisions(rawCapsule, excludeWords, {
+      storyTitles: excludeSignatures?.storyTitles,
+      expressions: excludeSignatures?.expressions,
+      specialContext,
+      requireStrictSpecialSubject: !allowLocalReviewFallback,
+    });
     if (collision.hasCollision) {
-      console.warn('[generateDailyCapsuleAction] Word collision rejected:', collision.reason);
+      console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', collision.reason);
       return {
         capsule: null,
-        rejectionReason: `CORRECTION REQUIRED: ${collision.reason} Choose a completely different targetWord and rareWord that do NOT collide with "${collision.collidedWith}", any word in Steps 1-4, any climax clue/text, or previous capsules.`,
+        rejectionReason: `CORRECTION REQUIRED: ${collision.reason} Choose fresh non-repeating content and keep all games strongly aligned with any active special film/series/dish.`,
       };
     }
 
@@ -1321,13 +1493,22 @@ Format JSON obligatoire :
   }
 
   // En cas de panne réseau/API, retourner une capsule générique cohérente SANS coller un titre spécial incohérent dessus
-  const baseFallback = getFallbackCapsuleForDate(dateStr, language, excludeWords);
+  const baseFallback = getFallbackCapsuleForDate(
+    dateStr,
+    language,
+    excludeWords,
+    excludeSignatures
+  );
   const attachedReview = activeReviewContext
     ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
+    : undefined;
+  const attachedRecall = activeWordRecallContext
+    ? buildLocalFallbackWordRecall(activeWordRecallContext)
     : undefined;
   const fallback = await enrichWithWiki({
     ...baseFallback,
     ...(attachedReview ? { expressionReview: attachedReview } : {}),
+    ...(attachedRecall ? { wordRecall: attachedRecall } : {}),
     climax: {
       ...baseFallback.climax,
       extraLetters: buildRealisticExtraLetters(

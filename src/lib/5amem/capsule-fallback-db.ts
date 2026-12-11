@@ -1,5 +1,5 @@
 import type { DailyCapsule, ExpressionLanguage } from './capsule-types';
-import { areWordsRelated } from './word-guard';
+import { findCapsuleWordCollisions, normalizeWordASCII } from './word-guard';
 
 export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
   {
@@ -324,6 +324,537 @@ export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
       targetWord: 'AURORE',
       extraLetters: ['E', 'N', 'S', 'T'],
       storyResolution: 'Ces aurores visibles en Islande naissent en réalité à plus de 100 km d’altitude grâce aux boucliers magnétiques de la Terre.',
+    },
+  },
+  {
+    id: 'capsule-fr-gard',
+    date: '2026-12-05',
+    language: 'fr',
+    universe: 'arts_culture',
+    theme: 'Les Bâtisseurs Qui Défient le Temps',
+    tagline: 'Tenir debout vingt siècles sans une goutte de colle.',
+    heroSearchTerm: 'Pont du Gard',
+    heroImageUrl: '/images/5amem/capsule-hero.jpg',
+    expression: {
+      expression: 'Mettre la main à la pâte',
+      dialogueTarget: 'mettons la main à la pâte',
+      language: 'fr',
+      pronunciation: '/mɛtʁ la mɛ̃ a la pɑt/',
+      meaningFR: 'Participer concrètement à un effort collectif au lieu de simplement observer.',
+      equivalentEN: 'To pitch in',
+      categoryLabel: 'Action & Collectif',
+      distractorExpressions: ['prenons la poudre d’escampette', 'faisons la sourde oreille'],
+      meaningDistractors: [
+        'Attendre patiemment que d’autres terminent la tâche difficile.',
+        'Abandonner un chantier juste avant la dernière ligne droite.',
+      ],
+      howToUse: {
+        context: 'Quand tout le monde retrousse ses manches pour avancer ensemble.',
+        dialogue: {
+          speakerA: { name: 'Karim', text: 'Le montage de l’expo commence dans vingt minutes et rien n’est prêt !' },
+          speakerB: {
+            name: 'Inès',
+            text: 'Si nous mettons la main à la pâte tous ensemble, tout sera parfait à l’heure.',
+            beforeBlank: 'Si nous ',
+            afterBlank: ' tous ensemble, tout sera parfait à l’heure.',
+          },
+        },
+        tip: 'Vient du boulanger qui plonge directement les mains dans le pétrin au lieu de diriger de loin.',
+      },
+    },
+    rareWord: {
+      word: 'Pérennité',
+      phonetic: '/pe.ʁe.ni.te/',
+      grammaticalType: 'nom féminin',
+      definition: 'Caractère de ce qui traverse les siècles sans se briser ni perdre sa valeur.',
+      etymology: 'Du latin « perennis » : qui dure toute l’année, perpétuel.',
+      usageExample: 'La taille millimétrée des blocs garantit la pérennité de cet ouvrage romain.',
+      whyItsCool: 'Évoque une solidité élégante et durable à l’épreuve des générations.',
+      distractorWords: ['Éphémère', 'Précipitation'],
+      nuanceQuestion: {
+        prompt: 'Qu’assure la « pérennité » d’un monument ?',
+        choices: ['Sa disparition rapide', 'Sa durée solide à travers les siècles', 'Son démontage saisonnier'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Le Secret du Pont du Gard',
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      optionBadges: ['landmark', 'compass', 'shield', 'sparkles'],
+      prompt: 'Trois affirmations sur les aqueducs romains sont vraies. Laquelle est fausse ?',
+      options: [
+        'L’eau avançait uniquement grâce à une pente très douce et précise',
+        'Les plus grands blocs du Pont du Gard pèsent jusqu’à six tonnes chacun',
+        'Des moteurs électriques pompaient l’eau jusqu’au sommet de la vallée',
+        'La gravité et la géométrie maintenaient l’ensemble sans mortier dans les arches',
+      ],
+      correctIndex: 2,
+      explanation: 'Les ingénieurs romains exploitaient uniquement la pente naturelle et le poids des pierres.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Sur 50 kilomètres, l’aqueduc de Nîmes ne descendait parfois que de quelques centimètres par kilomètre.',
+          isTrue: true,
+          feedback: 'Vrai : cette pente minuscule évitait autant l’eau stagnante que l’érosion trop violente.',
+        },
+        {
+          statement: 'Le Pont du Gard a été entièrement soudé avec de l’acier moderne au XIXe siècle.',
+          isTrue: false,
+          feedback: 'Faux (piège) : ses pierres calcaires étaient taillées au millimètre pour tenir par friction et gravité.',
+        },
+        {
+          statement: 'La pérennité d’une construction dépend souvent de la précision de ses appuis.',
+          isTrue: true,
+          feedback: 'Vrai : lorsque les charges sont bien réparties, la compression renforce la stabilité des voûtes.',
+        },
+      ],
+      question: 'Quel principe faisait tenir les arches supérieures du Pont du Gard ?',
+      options: ['Le plastique moulé', 'La taille de précision et la gravité', 'Des câbles en nylon', 'De la colle résine'],
+      correctIndex: 1,
+      explanation: 'Les pierres s’autobloquent par leur poids et leur coupe en coin.',
+    },
+    climax: {
+      storyTitle: 'Les Pierres Sans Mortier du Gard',
+      storyContext:
+        'Contexte : Vers l’an 50 après J.-C. dans le sud de la Gaule, les maîtres d’œuvre relient deux collines pour alimenter toute une cité.',
+      wikiSearchTerm: 'Pont du Gard',
+      imageUrl: '/images/5amem/capsule-hero.jpg',
+      imageCaption: 'Vers-Pont-du-Gard, Ier siècle',
+      storyUrl: 'https://fr.wikipedia.org/wiki/Pont_du_Gard',
+      storyText: 'Dressé à près de quarante-neuf mètres au-dessus du fleuve sans une once de liant entre ses trois étages d’arches, ce monument survit aux crues comme au vent et reste un prodigieux...',
+      mysteryClue: 'Grande construction remarquable bâtie pour durer.',
+      secondaryClue: 'Commence par E et vient du latin « aedificare » (bâtir).',
+      wordExplanation: 'Un édifice désigne une construction architecturale d’importance ou de grande tenue artistique.',
+      targetWord: 'EDIFICE',
+      extraLetters: ['R', 'S', 'N', 'A', 'T'],
+      storyResolution: 'Classé à l’UNESCO, ce chef-d’œuvre a transporté chaque jour plus de trente millions de litres d’eau pendant des siècles.',
+    },
+  },
+  {
+    id: 'capsule-fr-epices',
+    date: '2026-12-06',
+    language: 'fr',
+    universe: 'arts_culture',
+    theme: 'Saveurs Nomades : La Route des Épices',
+    tagline: 'Quand une poignée de pistils valait son poids d’or.',
+    heroSearchTerm: 'Safran',
+    heroImageUrl: '/images/5amem/anecdote-fallback.jpg',
+    expression: {
+      expression: 'Mettre du piment dans sa vie',
+      dialogueTarget: 'mettez du piment dans votre vie',
+      language: 'fr',
+      pronunciation: '/mɛ.te dy pi.mɑ̃ dɑ̃ vɔtʁ vi/',
+      meaningFR: 'Apporter de l’élan, de la fantaisie et de la surprise à un quotidien un peu sage.',
+      equivalentEN: 'Spice up your life',
+      categoryLabel: 'Saveurs & Élan',
+      distractorExpressions: ['restez de marbre', 'broyez du noir'],
+      meaningDistractors: [
+        'Suivre exactement les mêmes horaires sans jamais rien changer.',
+        'Refuser toute invitation pour économiser son énergie.',
+      ],
+      howToUse: {
+        context: 'Pour encourager quelqu’un à oser un peu de nouveauté et de panache.',
+        dialogue: {
+          speakerA: { name: 'Yanis', text: 'Tu as osé changer complètement de recette pour le dîner de ce soir ?' },
+          speakerB: {
+            name: 'Sonia',
+            text: 'Bien sûr ! C’est comme ça que vous mettez du piment dans votre vie et surprenez vos invités.',
+            beforeBlank: 'Bien sûr ! C’est comme ça que vous ',
+            afterBlank: ' et surprenez vos invités.',
+          },
+        },
+        tip: 'Dès le XVIe siècle, les épices venues des Indes et d’Amérique ont enrichi autant nos assiettes que nos métaphores.',
+      },
+    },
+    rareWord: {
+      word: 'Effluve',
+      phonetic: '/e.flyv/',
+      grammaticalType: 'nom masculin',
+      definition: 'Senteur subtile et enveloppante qui s’échappe d’un plat chaud, d’une fleur ou d’un atelier.',
+      etymology: 'Du latin « effluere » : couler dehors, se répandre doucement.',
+      usageExample: 'Un effluve de cardamome et d’orange amère embaumait toute la ruelle.',
+      whyItsCool: 'Un mot masculin raffiné souvent confondu au féminin, parfait pour décrire un parfum d’atmosphère.',
+      distractorWords: ['Silhouettes', 'Rumeur'],
+      nuanceQuestion: {
+        prompt: 'Que désigne un « effluve » au sens culinaire ?',
+        choices: ['Un ustensile en fonte', 'Un parfum délicat qui flotte dans l’air', 'Une erreur de cuisson'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Chronologie d’un Trésor Floral',
+      challengeType: 'order',
+      mechanic: 'order',
+      optionBadges: ['search', 'sparkles', 'compass', 'award'],
+      prompt: 'Remettez dans l’ordre la récolte du safran, l’épice la plus précieuse au monde :',
+      options: [
+        'Sécher délicatement les stigmates rouges pour libérer l’arôme',
+        'Cueillir les fleurs violettes à l’aube avant que le soleil ne les fane',
+        'Infuser quelques filaments dans de l’eau tiède avant de cuisiner',
+        'Séparer à la main les trois fragiles filaments de chaque fleur',
+      ],
+      correctIndex: 0,
+      correctOrder: [1, 3, 0, 2],
+      explanation: 'Il faut cueillir très tôt le matin, extraire à la main, sécher, puis infuser juste avant d’assaisonner.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Il faut environ cent cinquante mille fleurs de crocus pour obtenir un seul kilo de safran sec.',
+          isTrue: true,
+          feedback: 'Vrai : chaque fleur ne donne que trois minuscules stigmates cueillis à la main.',
+        },
+        {
+          statement: 'Dans les marchés médiévaux, le poivre était si banal qu’on le donnait gratuitement.',
+          isTrue: false,
+          feedback: 'Faux (piège) : le poivre servait parfois de monnaie pour payer des loyers ou des taxes portuaires.',
+        },
+        {
+          statement: 'Le mot « effluve » est un nom masculin même si beaucoup le croient féminin.',
+          isTrue: true,
+          feedback: 'Vrai : on dit bien « un effluve » (par exemple « un doux effluve de cannelle »).',
+        },
+      ],
+      question: 'Combien de stigmates utiles produit chaque fleur de safran ?',
+      options: ['Trois seulement', 'Une trentaine', 'Aucun', 'Douze'],
+      correctIndex: 0,
+      explanation: 'Chaque crocus sativus ne renferme que trois stigmates rouges.',
+    },
+    climax: {
+      storyTitle: 'L’Or Rouge de la Soie',
+      storyContext:
+        'Contexte : Au XIVe siècle entre l’Asie centrale et Venise, marchands et navigateurs traversent déserts et cols montagneux pour rapporter cannelle et safran.',
+      wikiSearchTerm: 'Route des épices',
+      imageUrl: '/images/5amem/anecdote-fallback.jpg',
+      imageCaption: 'Venise, XIVe siècle',
+      storyUrl: 'https://fr.wikipedia.org/wiki/Histoire_du_commerce_des_%C3%A9pices',
+      storyText: 'Pour franchir les plateaux brûlants sans perdre leurs précieuses cargaisons parfumées, des dizaines de marchands unissaient leurs chameaux et leurs gardes en une longue...',
+      mysteryClue: 'Long cortège de voyageurs et de bêtes traversant ensemble le désert.',
+      secondaryClue: 'Commence par C et vient du persan « karwan ».',
+      wordExplanation: 'Une caravane désigne un convoi organisé de marchands voyageant groupés pour sécuriser de longues traversées.',
+      targetWord: 'CARAVANE',
+      extraLetters: ['E', 'S', 'T', 'L', 'O'],
+      storyResolution: 'Ces convois ont mêlé non seulement les cuisines de trois continents, mais aussi les sciences et les alphabets.',
+    },
+  },
+  {
+    id: 'capsule-fr-hedy',
+    date: '2026-12-07',
+    language: 'fr',
+    universe: 'remarkable_figure',
+    theme: 'L’Audace des Pionniers : Hedy Lamarr',
+    tagline: 'Star d’écran le jour, inventrice géniale la nuit.',
+    heroSearchTerm: 'Hedy Lamarr',
+    heroImageUrl: '/images/5amem/daily_quiz.png',
+    expression: {
+      expression: 'Sortir des sentiers battus',
+      dialogueTarget: 'sorti des sentiers battus',
+      language: 'fr',
+      pronunciation: '/sɔʁ.ti de sɑ̃.tje ba.ty/',
+      meaningFR: 'Innover avec audace loin des idées toutes faites et des habitudes attendues.',
+      equivalentEN: 'Think outside the box',
+      categoryLabel: 'Créativité',
+      distractorExpressions: ['tourné en rond', 'baissé les bras'],
+      meaningDistractors: [
+        'Copier prudemment la méthode la plus courante.',
+        'Remettre une expérience au lendemain par peur d’échouer.',
+      ],
+      howToUse: {
+        context: 'Pour saluer une idée originale à laquelle personne n’avait pensé.',
+        dialogue: {
+          speakerA: { name: 'Rami', text: 'Comment une comédienne a-t-elle conçu un principe utile aux transmissions modernes ?' },
+          speakerB: {
+            name: 'Claire',
+            text: 'En croisant musique et radio, elle est vraiment sortie des sentiers battus.',
+            beforeBlank: 'En croisant musique et radio, elle est vraiment ',
+            afterBlank: '.',
+          },
+        },
+        tip: 'Vient du vocabulaire forestier : quitter le chemin déjà tassé par tout le monde pour tracer sa propre voie.',
+      },
+    },
+    rareWord: {
+      word: 'Ingéniosité',
+      phonetic: '/ɛ̃.ʒe.njo.zi.te/',
+      grammaticalType: 'nom féminin',
+      definition: 'Art de trouver des solutions malignes et élégantes avec des moyens parfois modestes.',
+      etymology: 'Du latin « ingenium » : talent naturel, esprit inventif.',
+      usageExample: 'Son ingéniosité a transformé un mécanisme de piano en principe de communication.',
+      whyItsCool: 'Valorise l’intelligence pratique plutôt que la simple force brute.',
+      distractorWords: ['Monotonie', 'Oisiveté'],
+      nuanceQuestion: {
+        prompt: 'Qu’est-ce qui caractérise l’ingéniosité ?',
+        choices: ['La débrouillardise inventive et fine', 'La répétition mécanique', 'L’indifférence totale'],
+        correctIndex: 0,
+      },
+    },
+    brainGym: {
+      title: 'Détecteur de Vrai ou Faux : Hedy Lamarr',
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      optionBadges: ['zap', 'sparkles', 'compass', 'award'],
+      prompt: 'Trois faits sur Hedy Lamarr sont authentiques. Lequel est faux ?',
+      options: [
+        'Elle imagina avec George Antheil le saut de fréquence radio en 1941',
+        'Le concept s’inspirait en partie des rouleaux perforés d’un piano mécanique',
+        'Son invention servait à empêcher le brouillage des signaux à distance',
+        'Elle fit ses études d’ingénieure sur la station spatiale internationale',
+      ],
+      correctIndex: 3,
+      explanation: 'Autodidacte brillante dans les années 1940, elle bricolait ses plans sur sa table à dessin à Hollywood.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Le principe de saut de fréquence consiste à changer très vite de canal pour résister au brouillage.',
+          isTrue: true,
+          feedback: 'Vrai : émetteur et récepteur sautent de concert d’une fréquence à l’autre de façon synchronisée.',
+        },
+        {
+          statement: 'Hedy Lamarr travaillait uniquement sur des recettes de pâtisserie entre deux tournages.',
+          isTrue: false,
+          feedback: 'Faux (piège) : sa loge de studio abritait un véritable atelier de croquis techniques et brevets.',
+        },
+        {
+          statement: 'Ses idées posèrent des jalons reconnus bien plus tard pour les communications sans fil modernes.',
+          isTrue: true,
+          feedback: 'Vrai : le spectre étalé par saut de fréquence a inspiré les technologies Bluetooth et sans-fil.',
+        },
+      ],
+      question: 'Avec quel instrument de musique le brevet de 1942 partageait-il sa logique ?',
+      options: ['Le violoncelle', 'Le piano mécanique', 'La batterie', 'La harpe'],
+      correctIndex: 1,
+      explanation: 'Les rouleaux synchronisés du piano mécanique ont inspiré les changements rapides de fréquence.',
+    },
+    climax: {
+      storyTitle: 'Le Brevet Caché d’Hollywood',
+      storyContext:
+        'Contexte : En 1941 en Californie, entre deux plateaux de cinéma, l’actrice Hedy Lamarr et le compositeur George Antheil ébauchent un système anti-brouillage révolutionnaire.',
+      wikiSearchTerm: 'Hedy Lamarr',
+      imageUrl: '/images/5amem/daily_quiz.png',
+      imageCaption: 'Los Angeles, 1941',
+      storyUrl: 'https://fr.wikipedia.org/wiki/Hedy_Lamarr',
+      storyText: 'Pour transmettre un signal sans fil discret capable de guider un navire loin de tout fil physique, les ondes doivent impérativement être captées et diffusées par une fine...',
+      mysteryClue: 'Tige ou dispositif captant et diffusant des ondes dans l’air.',
+      secondaryClue: 'Commence par A et se trouve aussi sur les toits ou les téléphones.',
+      wordExplanation: 'Une antenne convertit l’énergie électrique en ondes électromagnétiques (et inversement) pour communiquer sans fil.',
+      targetWord: 'ANTENNE',
+      extraLetters: ['R', 'S', 'I', 'L', 'O'],
+      storyResolution: 'En 1997 seulement, Hedy Lamarr reçut le prix pionnier saluant une invention devenue pilier de nos réseaux modernes.',
+    },
+  },
+  {
+    id: 'capsule-fr-acoustique',
+    date: '2026-12-08',
+    language: 'fr',
+    universe: 'science_invention',
+    theme: 'Les Secrets de la Musique & du Son',
+    tagline: 'Comment une vibration devient émotion pure.',
+    heroSearchTerm: 'Diapason',
+    heroImageUrl: '/images/5amem/talla3.png',
+    expression: {
+      expression: 'Accorder ses violons',
+      dialogueTarget: 'accordions nos violons',
+      language: 'fr',
+      pronunciation: '/a.kɔʁ.de se vjɔ.lɔ̃/',
+      meaningFR: 'Se mettre d’accord à l’avance sur une même ligne avant d’agir ou de décider ensemble.',
+      equivalentEN: 'Get on the same page',
+      categoryLabel: 'Harmonie',
+      distractorExpressions: ['partions en vrille', 'jetions l’huile sur le feu'],
+      meaningDistractors: [
+        'Parler chacun de son côté sans écouter les arguments voisins.',
+        'Reporter sans fin une réunion importante.',
+      ],
+      howToUse: {
+        context: 'Avant une présentation d’équipe pour vérifier que tout le monde est aligné.',
+        dialogue: {
+          speakerA: { name: 'Mehdi', text: 'On présente deux chiffres différents dans nos diapositives !' },
+          speakerB: {
+            name: 'Nora',
+            text: 'Bien vu, heureusement que nous accordions nos violons avant la réunion.',
+            beforeBlank: 'Bien vu, heureusement que nous ',
+            afterBlank: ' avant la réunion.',
+          },
+        },
+        tip: 'Dans un orchestre, tous les instruments s’alignent d’abord sur la note « la » avant la moindre mesure.',
+      },
+    },
+    rareWord: {
+      word: 'Cadence',
+      phonetic: '/ka.dɑ̃s/',
+      grammaticalType: 'nom féminin',
+      definition: 'Rythme régulier, élan fluide ou chute harmonieuse d’une phrase musicale ou d’un geste.',
+      etymology: 'De l’italien « cadenza » et du latin « cadere » (tomber en mesure).',
+      usageExample: 'Le batteur imposait une cadence régulière qui portait toute la salle.',
+      whyItsCool: 'Unit la précision d’un battement d’horloge et l’élégance musicale.',
+      distractorWords: ['Discordance', 'Lenteur'],
+      nuanceQuestion: {
+        prompt: 'Que reflète une belle « cadence » ?',
+        choices: ['Un silence absolu', 'Un rythme maîtrisé et régulier', 'Une fausse note'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Logique du Son : Le Diapason',
+      challengeType: 'paradoxe',
+      mechanic: 'grid',
+      optionBadges: ['zap', 'search', 'compass', 'award'],
+      prompt: 'Pourquoi l’orchestre s’accorde-t-il sur le « la » de référence à 440 Hz plutôt qu’au hasard ?',
+      options: [
+        'Parce que sans référence commune, les accords sonneraient faux d’un instrument à l’autre',
+        'Parce que le bois des guitares refuse de vibrer sous 500 Hz',
+        'Parce que le chef d’orchestre ne lit que cette note',
+        'Parce que les autres notes s’éteignent dans l’air',
+      ],
+      correctIndex: 0,
+      explanation: 'Le la 440 Hz fournit un repère universel afin que tous les musiciens jouent exactement à l’unisson.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Le son se propage plus rapidement dans l’eau ou l’acier que dans l’air ambiant.',
+          isTrue: true,
+          feedback: 'Vrai : des molécules plus resserrées transmettent bien plus vite l’onde de vibration mécanique.',
+        },
+        {
+          statement: 'Dans le vide parfait de l’espace, un tambour frappé fort s’entend à des kilomètres.',
+          isTrue: false,
+          feedback: 'Faux (piège) : sans air ni matière pour vibrer, aucune onde sonore ne peut voyager dans le vide.',
+        },
+        {
+          statement: 'Un diapason en U produit une onde particulièrement pure car ses deux branches annulent les parasites.',
+          isTrue: true,
+          feedback: 'Vrai : ses deux branches vibrent en opposition, laissant dominer la fréquence fondamentale.',
+        },
+      ],
+      question: 'À quelle vitesse approximative le son voyage-t-il dans l’air à 20 °C ?',
+      options: ['34 mètres par seconde', '340 mètres par seconde', '3 400 km par seconde', '12 mètres par heure'],
+      correctIndex: 1,
+      explanation: 'Le son parcourt environ 340 m/s dans l’air ambiant.',
+    },
+    climax: {
+      storyTitle: 'Le Manuscrit de Vienne',
+      storyContext:
+        'Contexte : Dans la Vienne musicale du XVIIIe siècle, compositeurs et copistes couchent chaque nuance sur du papier réglé à la main avant la grande répétition.',
+      wikiSearchTerm: 'Partition (musique)',
+      imageUrl: '/images/5amem/talla3.png',
+      imageCaption: 'Vienne, XVIIIe siècle',
+      storyUrl: 'https://fr.wikipedia.org/wiki/Partition_(musique)',
+      storyText: 'Pour que quatre-vingts musiciens entrent exactement à la bonne mesure sans jamais se tromper de ligne ni de tempo, chaque pupitre garde les yeux fixés sur la...',
+      mysteryClue: 'Cahier ou document imprimé réunissant toutes les notes d’une œuvre musicale.',
+      secondaryClue: 'Commence par P et guide tout un orchestre mesure par mesure.',
+      wordExplanation: 'Une partition est la transcription graphique complète d’une œuvre permettant de la lire et de l’interpréter fidèlement.',
+      targetWord: 'PARTITION',
+      extraLetters: ['E', 'S', 'L', 'M', 'C'],
+      storyResolution: 'Grâce à cette écriture universelle, une symphonie composée il y a deux cents ans peut encore résonner ce soir à l’identique.',
+    },
+  },
+  {
+    id: 'capsule-fr-kintsugi',
+    date: '2026-12-09',
+    language: 'fr',
+    universe: 'country_culture',
+    theme: 'Escales Insolites : L’Art du Japon',
+    tagline: 'Sublimer la fêlure plutôt que la cacher.',
+    heroSearchTerm: 'Kintsugi',
+    heroImageUrl: '/images/5amem/capsule-hero.jpg',
+    expression: {
+      expression: 'Prendre le taureau par les cornes',
+      dialogueTarget: 'prends le taureau par les cornes',
+      language: 'fr',
+      pronunciation: '/pʁɑ̃dʁ lə to.ʁo paʁ le kɔʁn/',
+      meaningFR: 'Affronter un obstacle de face avec détermination au lieu de contourner le souci.',
+      equivalentEN: 'Take the bull by the horns',
+      categoryLabel: 'Courage & Maîtrise',
+      distractorExpressions: ['remets tout aux calendes grecques', 'jette l’éponge'],
+      meaningDistractors: [
+        'Cacher discrètement un problème sous le tapis.',
+        'Attendrir son discours pour éviter toute question difficile.',
+      ],
+      howToUse: {
+        context: 'Quand vous décidez de réparer ou régler un vrai problème tout de suite.',
+        dialogue: {
+          speakerA: { name: 'Lina', text: 'Le bol fêlé de ta grand-mère t’inquiète encore ?' },
+          speakerB: {
+            name: 'Tarek',
+            text: 'Non, je prends le taureau par les cornes et je vais le réparer à l’or fin !',
+            beforeBlank: 'Non, je ',
+            afterBlank: ' et je vais le réparer à l’or fin !',
+          },
+        },
+        tip: 'Vient des exercices d’adresse traditionnels consistant à saisir l’animal de front pour le maîtriser.',
+      },
+    },
+    rareWord: {
+      word: 'Frugalité',
+      phonetic: '/fʁy.ɡa.li.te/',
+      grammaticalType: 'nom féminin',
+      definition: 'Sobriété choisie qui tire le maximum de beauté ou d’utilité de ressources simples.',
+      etymology: 'Du latin « frugalis » : modéré, attaché à l’essentiel.',
+      usageExample: 'La frugalité des lignes d’un jardin japonais amplifie chaque détail de mousse et de pierre.',
+      whyItsCool: 'Rappelle que le luxe véritable réside parfois dans la simplicité épurée.',
+      distractorWords: ['Démesure', 'Surcharge'],
+      nuanceQuestion: {
+        prompt: 'Que reflète la « frugalité » dans un art de vivre ?',
+        choices: ['La recherche du superflu extravagant', 'La simplicité sobre et juste', 'Le gaspillage permanent'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Sagesse de Kyoto : L’Art du Kintsugi',
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      optionBadges: ['sparkles', 'gem', 'compass', 'award'],
+      prompt: 'Trois principes décrivent authentiquement l’art japonais du Kintsugi. Lequel est faux ?',
+      options: [
+        'Les fêlures réparées restent visibles au lieu d’être dissimulées',
+        'On mêle de la poudre d’or ou de métal précieux à la laque végétale',
+        'On jette aussitôt tout objet brisé pour effacer son passé',
+        'Une pièce réparée acquiert une histoire encore plus précieuse qu’avant',
+      ],
+      correctIndex: 2,
+      explanation: 'Tout l’esprit du Kintsugi consiste au contraire à honorer les réparations d’un objet plutôt que le jeter.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Le mot « kintsugi » signifie littéralement « jointure en or » en japonais.',
+          isTrue: true,
+          feedback: 'Vrai : « kin » veut dire or et « tsugi » jointure ou raccord.',
+        },
+        {
+          statement: 'Dans la technique traditionnelle, la colle utilisée est une glu synthétique industrielle.',
+          isTrue: false,
+          feedback: 'Faux (piège) : les maîtres utilisent de la sève naturelle de laquier (« urushi »), très résistante.',
+        },
+        {
+          statement: 'L’esthétique wabi-sabi célèbre la beauté discrète de l’imperfection et du passage du temps.',
+          isTrue: true,
+          feedback: 'Vrai : patine, asymétrie et traces du vécu sont perçues comme porteuses de noblesse.',
+        },
+      ],
+      question: 'Que met délibérément en valeur le Kintsugi ?',
+      options: ['Le plastique neuf', 'Les lignes de réparation dorées', 'Le bruit urbain', 'Les néons colorés'],
+      correctIndex: 1,
+      explanation: 'Les cicatrices dorées deviennent la signature artistique de l’objet.',
+    },
+    climax: {
+      storyTitle: 'L’Or dans les Fissures',
+      storyContext:
+        'Contexte : À Kyoto au XVe siècle, un bol précieux revient brisé en morceaux — au lieu de le remplacer, on confie son destin à un maître patient.',
+      wikiSearchTerm: 'Kintsugi',
+      imageUrl: '/images/5amem/capsule-hero.jpg',
+      imageCaption: 'Kyoto, Japon',
+      storyUrl: 'https://fr.wikipedia.org/wiki/Kintsugi',
+      storyText: 'Pendant des semaines, il ajuste chaque éclat avec une sève précieuse avant de tracer un fil d’or le long des cassures, signant ainsi le savoir-faire minutieux d’un véritable...',
+      mysteryClue: 'Créateur manuel maîtrisant un savoir-faire traditionnel de précision.',
+      secondaryClue: 'Commence par A et rime avec « talent d’atelier ».',
+      wordExplanation: 'Un artisan exerce un métier manuel exigeant maîtrise technique, patience et sens esthétique.',
+      targetWord: 'ARTISAN',
+      extraLetters: ['E', 'S', 'O', 'L', 'U'],
+      storyResolution: 'Le bol raccommodé fut jugé si poétique que certains collectionneurs enviaient désormais ces pièces réparées à l’or.',
     },
   },
 ];
@@ -654,12 +1185,561 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
       storyResolution: 'Over 170 years later, every line of modern software still echoes Ada Lovelace’s leap of imagination.',
     },
   },
+  {
+    id: 'capsule-en-silkroad',
+    date: '2026-12-05',
+    language: 'en',
+    universe: 'country_culture',
+    theme: 'Crossroads of Old Trade Routes',
+    tagline: 'Paths where spice, silk, and ideas met.',
+    heroSearchTerm: 'Silk Road',
+    heroImageUrl: '/images/5amem/capsule-hero.jpg',
+    expression: {
+      expression: 'Off the beaten track',
+      dialogueTarget: 'off the beaten track',
+      language: 'en',
+      pronunciation: '/ɔːf ðə ˈbiː.tən træk/',
+      meaningFR: 'Hors des sentiers battus : loin des endroits touristiques classiques et très fréquentés.',
+      meaningEN: 'In a quiet, less crowded place far away from common tourist paths.',
+      equivalentFR: 'Hors des sentiers battus',
+      categoryLabel: 'Travel & Discovery',
+      distractorExpressions: ['at the last minute', 'on cloud nine'],
+      meaningDistractors: [
+        'Right in the middle of the busiest shopping street.',
+        'Always arriving too late for the final train.',
+      ],
+      howToUse: {
+        context: 'Use when recommending a peaceful little village, café, or mountain trail.',
+        dialogue: {
+          speakerA: { name: 'Sara', text: 'Was that tiny mountain village hard to find?' },
+          speakerB: {
+            name: 'Leo',
+            text: 'Yes, it sits far off the beaten track, and that is why it feels so peaceful.',
+            beforeBlank: 'Yes, it sits far ',
+            afterBlank: ', and that is why it feels so peaceful.',
+          },
+        },
+        tip: 'Comes from rural footpaths literally flattened (“beaten”) by centuries of walkers.',
+      },
+    },
+    rareWord: {
+      word: 'Voyage',
+      phonetic: '/ˈvɔɪ.ɪdʒ/',
+      grammaticalType: 'noun',
+      definition: 'A long, memorable journey by sea, land, or across new horizons.',
+      etymology: 'From Old French "voiage", meaning travel provisions and journeying.',
+      usageExample: 'Their summer voyage across two coastlines brought back dozens of recipes.',
+      whyItsCool: 'Carries more wonder and adventure than a quick daily trip.',
+      meaningFR: 'Grand voyage / périple',
+      distractorWords: ['Errand', 'Traffic'],
+      nuanceQuestion: {
+        prompt: 'What best describes a "voyage"?',
+        choices: ['A quick five-minute walk to a corner shop', 'A long, meaningful journey to new places', 'Waiting in a traffic jam'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Silk Road Facts Check',
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      optionBadges: ['compass', 'landmark', 'sparkles', 'shield'],
+      prompt: 'Three facts about the ancient Silk Road are true. Which one is false?',
+      options: [
+        'It connected East Asia with the Mediterranean for centuries',
+        'Caravans traded paper, glass, tea, spices, and silk',
+        'A single nonstop high-speed train ran from Rome to Xi’an',
+        'Ideas in astronomy, medicine, and music traveled along with goods',
+      ],
+      correctIndex: 2,
+      explanation: 'Travelers moved in stages by camel, horse, and ship—not by modern rail.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Saying a café is "off the beaten track" means few tourists know about it yet.',
+          isTrue: true,
+          feedback: 'True: it refers to quiet places away from crowded main routes.',
+        },
+        {
+          statement: 'A "voyage" usually means a boring walk down your own hallway.',
+          isTrue: false,
+          feedback: 'False (trap): a voyage is a long, exciting trip across distance or water.',
+        },
+        {
+          statement: 'Caravan stops called caravanserais gave travelers safe rest and fresh water.',
+          isTrue: true,
+          feedback: 'True: walled courtyard inns stood a day’s march apart across deserts.',
+        },
+      ],
+      question: 'Which phrase means a quiet place away from tourist crowds?',
+      options: ['Once in a blue moon', 'Off the beaten track', 'Piece of cake', 'Hit the sack'],
+      correctIndex: 1,
+      explanation: 'Off the beaten track means away from popular busy routes.',
+    },
+    climax: {
+      storyTitle: 'Guiding Ships Without Stars',
+      storyContext:
+        'Context: Around the 11th century, sailors cross open seas under thick clouds where neither sun nor coast can be seen.',
+      wikiSearchTerm: 'Compass',
+      imageUrl: '/images/5amem/capsule-hero.jpg',
+      imageCaption: 'Open Sea, 11th century',
+      storyUrl: 'https://en.wikipedia.org/wiki/Compass',
+      storyText: 'Even when storm clouds hid every constellation at night, a tiny magnetized needle floating in water kept pointing steadily north inside the navigator’s trusty...',
+      mysteryClue: 'Round pocket tool whose moving needle shows north, south, east, and west.',
+      secondaryClue: 'Starts with C and has 7 letters.',
+      wordExplanation: 'A compass is a navigation instrument with a magnetic pointer aligned to Earth’s north pole.',
+      targetWord: 'COMPASS',
+      extraLetters: ['T', 'N'],
+      storyResolution: 'From Chinese rivers to Mediterranean ports, the magnetic needle opened safe ocean trade across the world.',
+    },
+  },
+  {
+    id: 'capsule-en-kitchen',
+    date: '2026-12-06',
+    language: 'en',
+    universe: 'science_invention',
+    theme: 'Everyday Kitchen Magic',
+    tagline: 'Simple warmth transforms flour and sugar.',
+    heroSearchTerm: 'Sourdough',
+    heroImageUrl: '/images/5amem/step1-expression.jpg',
+    expression: {
+      expression: 'Piece of cake',
+      dialogueTarget: 'a piece of cake',
+      language: 'en',
+      pronunciation: '/piːs əv keɪk/',
+      meaningFR: 'C’est du gâteau : quelque chose de très facile à réussir sans effort particulier.',
+      meaningEN: 'Something remarkably easy and pleasant to do.',
+      equivalentFR: 'C’est du gâteau / Fastoche',
+      categoryLabel: 'Everyday English',
+      distractorExpressions: ['out of the blue', 'under the weather'],
+      meaningDistractors: [
+        'An endless puzzle that takes years to solve.',
+        'A rainy morning that spoils your trip.',
+      ],
+      howToUse: {
+        context: 'Use when a test, recipe, or task feels much simpler than you expected.',
+        dialogue: {
+          speakerA: { name: 'Mina', text: 'Were you nervous about baking bread at home for the first time?' },
+          speakerB: {
+            name: 'Noah',
+            text: 'Once I checked the steps, kneading the dough was a piece of cake.',
+            beforeBlank: 'Once I checked the steps, kneading the dough was ',
+            afterBlank: '.',
+          },
+        },
+        tip: 'Popularized in the 1930s—because eating a slice of cake requires almost zero effort.',
+      },
+    },
+    rareWord: {
+      word: 'Flavor',
+      phonetic: '/ˈfleɪ.vər/',
+      grammaticalType: 'noun',
+      definition: 'The unique taste and aroma you sense when eating food or drinking.',
+      etymology: 'From Old French "flaur", meaning pleasant scent floating upward.',
+      usageExample: 'Fresh lemon peel adds bright flavor to roasted vegetables.',
+      whyItsCool: 'Essential in every travel trip, restaurant menu, and kitchen.',
+      meaningFR: 'Saveur / goût',
+      distractorWords: ['Weight', 'Shadow'],
+      nuanceQuestion: {
+        prompt: 'What gives a warm dish its distinctive "flavor"?',
+        choices: ['The color of the paper menu', 'Its combination of spices, herbs, and aroma', 'The height of the table'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Steps to Crispy Toast & Bread',
+      challengeType: 'order',
+      mechanic: 'order',
+      optionBadges: ['search', 'zap', 'sparkles', 'award'],
+      prompt: 'Put these 4 steps of traditional bread making in logical order:',
+      options: [
+        'Bake in a hot oven until golden and hollow-sounding',
+        'Mix flour, water, salt, and natural yeast into dough',
+        'Let the covered dough rest so tiny pockets grow inside',
+        'Shape the risen dough gently on a floured bench',
+      ],
+      correctIndex: 0,
+      correctOrder: [1, 2, 3, 0],
+      explanation: 'Mix ingredients first, let the dough rest and rise, shape it gently, then bake in high heat.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Saying a task is "a piece of cake" means it is very easy to finish.',
+          isTrue: true,
+          feedback: 'True: it is one of the friendliest ways in English to say "easy".',
+        },
+        {
+          statement: 'Much of what we call taste actually comes from aromas rising to our nose while chewing.',
+          isTrue: true,
+          feedback: 'True: smell and taste work together, which is why food feels bland when you have a cold.',
+        },
+        {
+          statement: 'Boiling cold water always adds crunchy golden browning to toast.',
+          isTrue: false,
+          feedback: 'False (trap): golden Maillard browning needs dry heat above 140 degrees Celsius.',
+        },
+      ],
+      question: 'What creates the golden aroma on toasted bread?',
+      options: ['Freezing ice crystals', 'Gentle dry heat browning sugars and proteins', 'Dark blue lighting', 'Cold rainwater'],
+      correctIndex: 1,
+      explanation: 'High dry heat browns surface sugars and proteins for rich toasted notes.',
+    },
+    climax: {
+      storyTitle: 'How Bread Rises in Warmth',
+      storyContext:
+        'Context: In ancient kitchens long before thermometers existed, bakers noticed warm dough quietly doubling inside clay bowls.',
+      wikiSearchTerm: 'Yeast',
+      imageUrl: '/images/5amem/step1-expression.jpg',
+      imageCaption: 'Bakery Oven, ancient craft',
+      storyUrl: 'https://en.wikipedia.org/wiki/Baker%27s_yeast',
+      storyText: 'As friendly yeasts feast on wheat sugars, they release tiny gas pockets trapped in stretchy dough, puffing each loaf with air so every slice stays light like a floating...',
+      mysteryClue: 'Round airy pocket of gas trapped in soap, soda, or soft baked dough.',
+      secondaryClue: 'Starts with B and has 6 letters with three Bs.',
+      wordExplanation: 'A bubble is a small pocket of air or gas surrounded by liquid, soap film, or soft bread crumb.',
+      targetWord: 'BUBBLE',
+      extraLetters: ['N', 'S'],
+      storyResolution: 'Even today, holding a slice of good sourdough up to the light reveals a network of airy crumb pockets born from wild yeast.',
+    },
+  },
+  {
+    id: 'capsule-en-kingfisher',
+    date: '2026-12-07',
+    language: 'en',
+    universe: 'science_invention',
+    theme: 'Nature’s Smartest Engineers',
+    tagline: 'Wild birds solved a high-speed train puzzle.',
+    heroSearchTerm: 'Shinkansen',
+    heroImageUrl: '/images/5amem/trivia.png',
+    expression: {
+      expression: 'Think outside the box',
+      dialogueTarget: 'thought outside the box',
+      language: 'en',
+      pronunciation: '/θɪŋk ˌaʊtˈsaɪd ðə bɑːks/',
+      meaningFR: 'Sortir des sentiers battus / penser autrement de façon créative et originale.',
+      meaningEN: 'To look for creative solutions beyond standard routine rules.',
+      equivalentFR: 'Penser hors du cadre',
+      categoryLabel: 'Ideas & Innovation',
+      distractorExpressions: ['missed the boat', 'bit my tongue'],
+      meaningDistractors: [
+        'Always copy the oldest instruction book word for word.',
+        'Lock all tools inside a wooden drawer before leaving.',
+      ],
+      howToUse: {
+        context: 'Great when someone solves a stubborn problem from a completely unexpected angle.',
+        dialogue: {
+          speakerA: { name: 'Claire', text: 'Why did the railway team study river birds to quiet their fast train?' },
+          speakerB: {
+            name: 'Ben',
+            text: 'Because the lead engineer was a birdwatcher who thought outside the box!',
+            beforeBlank: 'Because the lead engineer was a birdwatcher who ',
+            afterBlank: '!',
+          },
+        },
+        tip: 'Comes from a classic nine-dot drawing puzzle where lines only connect if you draw past the imaginary square.',
+      },
+    },
+    rareWord: {
+      word: 'Mimic',
+      phonetic: '/ˈmɪm.ɪk/',
+      grammaticalType: 'verb',
+      definition: 'To closely copy the shape, sound, or movement of something else.',
+      etymology: 'From Greek "mimikos", linked to performers imitating real life.',
+      usageExample: 'Clean solar panels mimic green leaves by catching sunlight efficiently.',
+      whyItsCool: 'Short, punchy verb behind modern green engineering and design.',
+      meaningFR: 'Imiter / reproduire',
+      distractorWords: ['Erase', 'Ignore'],
+      nuanceQuestion: {
+        prompt: 'If designers "mimic" a bird’s wing, what do they do?',
+        choices: ['Study and copy its natural shape', 'Avoid looking at animals forever', 'Hide underground'],
+        correctIndex: 0,
+      },
+    },
+    brainGym: {
+      title: 'Odd One Out: Nature Inspirations',
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      optionBadges: ['compass', 'zap', 'sparkles', 'search'],
+      prompt: 'Three real designs mimic nature (biomimicry). Which one is completely made up?',
+      options: [
+        'Velcro hooks inspired by sticky forest plant burrs',
+        'Bullet train noses shaped like the kingfisher bird’s long beak',
+        'Aeroplane wingtips curled up like soaring eagle tips',
+        'Wooden pencils grown directly as finished yellow sticks on oak trees',
+      ],
+      correctIndex: 3,
+      explanation: 'Pencils are crafted in factories from cedar wood and graphite, while the other three truly copy nature.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Fast trains entering tunnels used to push compressed air out with a loud bang.',
+          isTrue: true,
+          feedback: 'True: flat train noses acted like pistons pushing air rapidly through narrow rock tunnels.',
+        },
+        {
+          statement: 'Kingfisher birds splash loudly every time they dive vertically for fish.',
+          isTrue: false,
+          feedback: 'False (trap): their narrow streamlined beak enters the water smoothly with almost zero splash.',
+        },
+        {
+          statement: 'Copying the bird’s long tapered beak made Japan’s train both quieter and faster using less power.',
+          isTrue: true,
+          feedback: 'True: smooth curved shaping cut air resistance dramatically and ended tunnel noise.',
+        },
+      ],
+      question: 'Why did engineer Eiji Nakatsu study kingfishers?',
+      options: ['To paint train seats bright orange', 'To stop loud air booms when fast trains hit tunnels', 'To teach birds to read maps', 'To slow trains down'],
+      correctIndex: 1,
+      explanation: 'The bird slips between air and water smoothly without pressure waves.',
+    },
+    climax: {
+      storyTitle: 'The Silent Train of Japan',
+      storyContext:
+        'Context: In 1990s Japan, bullet trains exceeded 270 km/h—until residents near mountain tunnels heard booms like thunder.',
+      wikiSearchTerm: 'Eiji Nakatsu',
+      imageUrl: '/images/5amem/trivia.png',
+      imageCaption: 'Kyushu, Japan',
+      storyUrl: 'https://en.wikipedia.org/wiki/Eiji_Nakatsu',
+      storyText: 'Watching a tiny blue kingfisher slip from thin air into deep river water without disturbing a ripple, engineer Eiji Nakatsu marveled at every smooth aerodynamic...',
+      mysteryClue: 'Soft light quill growing on a bird’s wing or tail.',
+      secondaryClue: 'Starts with F and keeps birds light and warm in flight.',
+      wordExplanation: 'A feather is a light, layered natural structure covering birds that allows smooth flight and warmth.',
+      targetWord: 'FEATHER',
+      extraLetters: ['S', 'T'],
+      storyResolution: 'The redesigned nose cut energy use by 15% and kept fast trains silent across Japanese neighborhoods.',
+    },
+  },
+  {
+    id: 'capsule-en-tides',
+    date: '2026-12-08',
+    language: 'en',
+    universe: 'true_fact',
+    theme: 'Quiet Rhythms of Sky and Sea',
+    tagline: 'A distant moon pulls entire oceans twice a day.',
+    heroSearchTerm: 'Mont-Saint-Michel',
+    heroImageUrl: '/images/5amem/capsule-hero.jpg',
+    expression: {
+      expression: 'Once in a blue moon',
+      dialogueTarget: 'once in a blue moon',
+      language: 'en',
+      pronunciation: '/wʌns ɪn ə bluː muːn/',
+      meaningFR: 'Tous les trente-six du mois : très rarement, de façon tout à fait exceptionnelle.',
+      meaningEN: 'Very rarely—something special that almost never happens.',
+      equivalentFR: 'Tous les trente-six du mois',
+      categoryLabel: 'Rare Moments',
+      distractorExpressions: ['every single day', 'around the clock'],
+      meaningDistractors: [
+        'Three times every morning before breakfast.',
+        'Whenever someone flips a light switch indoors.',
+      ],
+      howToUse: {
+        context: 'Use when talking about a rare visit, a surprise snowfall, or a special sky event.',
+        dialogue: {
+          speakerA: { name: 'Adam', text: 'Do snowstorms ever reach this sunny seaside town?' },
+          speakerB: {
+            name: 'Lily',
+            text: 'Almost never—maybe once in a blue moon during winter.',
+            beforeBlank: 'Almost never—maybe ',
+            afterBlank: ' during winter.',
+          },
+        },
+        tip: 'Often linked to having two full moons inside a single calendar month—about once every 2.7 years.',
+      },
+    },
+    rareWord: {
+      word: 'Orbit',
+      phonetic: '/ˈɔːr.bɪt/',
+      grammaticalType: 'noun / verb',
+      definition: 'The curved path a moon, planet, or satellite follows around a larger body.',
+      etymology: 'From Latin "orbita", originally meaning a wheel track left on a road.',
+      usageExample: 'Our Moon completes one steady orbit around Earth roughly every four weeks.',
+      whyItsCool: 'Short space word used both in science and in everyday metaphors.',
+      meaningFR: 'Orbite / trajectoire circulaire',
+      distractorWords: ['Basement', 'Puddle'],
+      nuanceQuestion: {
+        prompt: 'What happens when a satellite stays in "orbit"?',
+        choices: ['It keeps circling smoothly around a planet', 'It sinks directly into deep ocean sand', 'It sits parked in a garage'],
+        correctIndex: 0,
+      },
+    },
+    brainGym: {
+      title: 'Ocean Tide Logic',
+      challengeType: 'paradoxe',
+      mechanic: 'grid',
+      optionBadges: ['compass', 'clock', 'sparkles', 'search'],
+      prompt: 'Around Mont-Saint-Michel in France, the tide rises faster than a walking person. What mainly pulls that ocean wave?',
+      options: [
+        'Thousands of ferry boats rowing together at noon',
+        'Gravity from the Moon circling around Earth',
+        'Fisherman nets lifting the seafloor',
+        'Hot coffee spilled on coastal beaches',
+      ],
+      correctIndex: 1,
+      explanation: 'Lunar gravity pulls gently on global sea water, lifting high tides along coastlines twice daily.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Saying "once in a blue moon" means something happens very rarely.',
+          isTrue: true,
+          feedback: 'True: it describes rare surprises rather than everyday routines.',
+        },
+        {
+          statement: 'During a real "blue moon" calendar date, the Moon literally turns bright electric blue.',
+          isTrue: false,
+          feedback: 'False (trap): it normally looks white or gold—only rare volcanic dust makes it appear bluish.',
+        },
+        {
+          statement: 'Both the Moon and the Sun gently tug on Earth’s oceans to shape high and low tides.',
+          isTrue: true,
+          feedback: 'True: when Sun, Moon, and Earth align, tides climb noticeably higher.',
+        },
+      ],
+      question: 'Roughly how long does one full lunar month (new moon to new moon) take?',
+      options: ['4 days', '29.5 days', '120 days', '2 hours'],
+      correctIndex: 1,
+      explanation: 'Earth’s moon completes its monthly phase cycle in about 29.5 days.',
+    },
+    climax: {
+      storyTitle: 'When Noon Turned Quiet',
+      storyContext:
+        'Context: Twice a year when Moon and Earth align with pinpoint geometry, the Moon slips straight across the bright Sun at midday.',
+      wikiSearchTerm: 'Solar eclipse',
+      imageUrl: '/images/5amem/capsule-hero.jpg',
+      imageCaption: 'Daylight Shadow, astronomical cycle',
+      storyUrl: 'https://en.wikipedia.org/wiki/Solar_eclipse',
+      storyText: 'In 585 BC, two rival armies halted mid-battle when bright afternoon suddenly cooled into dusk and birds went silent for a total solar...',
+      mysteryClue: 'Rare sky event when one world casts its shadow across the Sun or Moon.',
+      secondaryClue: 'Starts with E and lasts only a few minutes at totality.',
+      wordExplanation: 'An eclipse happens when one space body moves into the shadow of another or blocks its light temporarily.',
+      targetWord: 'ECLIPSE',
+      extraLetters: ['R', 'A'],
+      storyResolution: 'Amazed by daylight turning into twilight, the opposing generals laid down swords and signed an immediate peace treaty.',
+    },
+  },
+  {
+    id: 'capsule-en-lantern',
+    date: '2026-12-09',
+    language: 'en',
+    universe: 'country_culture',
+    theme: 'Warm Crafts Across Continents',
+    tagline: 'Silk, bamboo, and glowing evening streets.',
+    heroSearchTerm: 'Hội An',
+    heroImageUrl: '/images/5amem/daily_quiz.png',
+    expression: {
+      expression: 'In the same boat',
+      dialogueTarget: 'in the same boat',
+      language: 'en',
+      pronunciation: '/ɪn ðə seɪm boʊt/',
+      meaningFR: 'Dans le même bateau : partager exactement la même situation ou le même défi.',
+      meaningEN: 'Sharing the exact same situation or challenge alongside others.',
+      equivalentFR: 'Dans le même bateau',
+      categoryLabel: 'Teamwork',
+      distractorExpressions: ['behind closed doors', 'head in the clouds'],
+      meaningDistractors: [
+        'Winning every prize without helping your friends.',
+        'Traveling first class alone with zero luggage.',
+      ],
+      howToUse: {
+        context: 'Use when friends or teammates share an identical test, storm, or tight deadline.',
+        dialogue: {
+          speakerA: { name: 'Hana', text: 'Everyone on the river boat forgot their raincoats today!' },
+          speakerB: {
+            name: 'Sam',
+            text: 'Well, we are all in the same boat, so let us laugh and paddle together.',
+            beforeBlank: 'Well, we are all ',
+            afterBlank: ', so let us laugh and paddle together.',
+          },
+        },
+        tip: 'Comes from sailors traveling in small open wooden boats—what affected one passenger affected everyone.',
+      },
+    },
+    rareWord: {
+      word: 'Thread',
+      phonetic: '/θred/',
+      grammaticalType: 'noun',
+      definition: 'A very thin strand of silk, cotton, or wool spun for sewing or weaving.',
+      etymology: 'From Old English "thraed", meaning a twisted strand.',
+      usageExample: 'The tailor used bright golden thread to stitch tiny stars along the hem.',
+      whyItsCool: 'Used for both fabrics and connected conversation ideas.',
+      meaningFR: 'Fil / trame conductrice',
+      distractorWords: ['Boulder', 'Anvil'],
+      nuanceQuestion: {
+        prompt: 'What is a fine silk "thread" used for?',
+        choices: ['Paving wide stone highways', 'Weaving cloth and sewing neatly', 'Freezing lakes'],
+        correctIndex: 1,
+      },
+    },
+    brainGym: {
+      title: 'Order of Silk Lamp Craft',
+      challengeType: 'order',
+      mechanic: 'order',
+      optionBadges: ['compass', 'sparkles', 'award', 'search'],
+      prompt: 'Put these 4 steps for making a traditional bamboo silk lamp in order:',
+      options: [
+        'Hang the finished glowing lamp along a quiet river lane',
+        'Bend thin dried bamboo strips into a light round cage',
+        'Place a soft bulb safely inside the wooden ring',
+        'Stretch colorful woven silk tightly over the bamboo frame',
+      ],
+      correctIndex: 0,
+      correctOrder: [1, 3, 2, 0],
+      explanation: 'Build the light frame first, wrap silk tight, fit the gentle light safely, then hang outside.',
+    },
+    flashQuiz: {
+      swipeCards: [
+        {
+          statement: 'Saying two people are "in the same boat" means they face the exact same challenge.',
+          isTrue: true,
+          feedback: 'True: it reminds teammates they share the same situation together.',
+        },
+        {
+          statement: 'In Hoi An, Vietnam, electric street lamps shine brighter on Full Moon nights to hide stars.',
+          isTrue: false,
+          feedback: 'False (trap): shopkeepers turn off electric bulbs once a month so soft colorful silk lamps glow by the river.',
+        },
+        {
+          statement: 'Dried bamboo bends smoothly without snapping when steamed over warm air.',
+          isTrue: true,
+          feedback: 'True: gentle moisture lets artisans curve flexible ribs cleanly.',
+        },
+      ],
+      question: 'What happens in Hoi An once a month on Full Moon evening?',
+      options: ['Neon billboards turn up high', 'Streets dim electric lights so silk glow fills the town', 'Cars race down bridges', 'Doors close for a week'],
+      correctIndex: 1,
+      explanation: 'Families replace bright modern bulbs with warm colorful silk glow.',
+    },
+    climax: {
+      storyTitle: 'Warm Streets of Old Hoi An',
+      storyContext:
+        'Context: Along Vietnam’s Thu Bon River, artisans have woven bamboo ribs and bright silk shades for four hundred years.',
+      wikiSearchTerm: 'Hội An',
+      imageUrl: '/images/5amem/daily_quiz.png',
+      imageCaption: 'Hoi An, Vietnam',
+      storyUrl: 'https://en.wikipedia.org/wiki/H%E1%BB%99i_An',
+      storyText: 'Once a month at full moon, shops switch off neon signs so hundreds of silk colors shimmer across the river, each held aloft inside a handmade bamboo...',
+      mysteryClue: 'Portable or hanging lamp covered in paper, glass, or silk to guard a warm light.',
+      secondaryClue: 'Starts with L and glows softly along festive night streets.',
+      wordExplanation: 'A lantern is a protective lamp with a handle or frame that shields a warm light indoors or outside.',
+      targetWord: 'LANTERN',
+      extraLetters: ['S', 'O'],
+      storyResolution: 'Visitors float tiny glowing paper boats down the river beside the colorful town lights in complete calm.',
+    },
+  },
 ];
+
+export interface FallbackExclusionSignatures {
+  storyTitles?: string[];
+  expressions?: string[];
+  themes?: string[];
+}
 
 export function getFallbackCapsuleForDate(
   dateStr: string,
   language: ExpressionLanguage = 'fr',
-  excludeWords: string[] = []
+  excludeWords: string[] = [],
+  excludeSignatures: FallbackExclusionSignatures = {}
 ): DailyCapsule {
   const isBonus = dateStr.endsWith('-bonus');
   const baseDate = isBonus ? dateStr.replace(/-bonus$/, '') : dateStr;
@@ -673,20 +1753,25 @@ export function getFallbackCapsuleForDate(
   const baseIndex = Math.abs(hash) % pool.length;
   const startIndex = isBonus ? (baseIndex + 1) % pool.length : baseIndex;
 
+  const excludedTitles = new Set(
+    (excludeSignatures.storyTitles || []).map((t) => normalizeWordASCII(t)).filter(Boolean)
+  );
+  const excludedExprs = new Set(
+    (excludeSignatures.expressions || []).map((e) => normalizeWordASCII(e)).filter(Boolean)
+  );
+
   let capsule = pool[startIndex];
-  if (excludeWords.length > 0) {
-    for (let offset = 0; offset < pool.length; offset++) {
-      const candidate = pool[(startIndex + offset) % pool.length];
-      const collidesRare = excludeWords.some((w) =>
-        areWordsRelated(w, candidate.rareWord.word)
-      );
-      const collidesTarget = excludeWords.some((w) =>
-        areWordsRelated(w, candidate.climax.targetWord)
-      );
-      if (!collidesRare && !collidesTarget) {
-        capsule = candidate;
-        break;
-      }
+  for (let offset = 0; offset < pool.length; offset++) {
+    const candidate = pool[(startIndex + offset) % pool.length];
+    const collisions = findCapsuleWordCollisions(candidate, excludeWords, {
+      storyTitles: excludeSignatures.storyTitles,
+      expressions: excludeSignatures.expressions,
+    });
+    const sameTitle = excludedTitles.has(normalizeWordASCII(candidate.climax.storyTitle));
+    const sameExpr = excludedExprs.has(normalizeWordASCII(candidate.expression.expression));
+    if (!collisions.hasCollision && !sameTitle && !sameExpr) {
+      capsule = candidate;
+      break;
     }
   }
 

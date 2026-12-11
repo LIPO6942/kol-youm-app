@@ -222,6 +222,51 @@ export function getExcludedVocabularyForLanguage(
   return excluded;
 }
 
+export interface ExcludedCapsuleSignatures {
+  storyTitles: string[];
+  expressions: string[];
+  themes: string[];
+  specialReferences: string[];
+}
+
+/**
+ * Retourne les signatures déjà accomplies par l'utilisateur (histoires, expressions,
+ * thèmes et références spéciales) afin qu'une capsule déjà jouée ne réapparaisse plus.
+ */
+export function getExcludedCapsuleSignatures(
+  language: ExpressionLanguage,
+  extraCapsules: CompletedCapsuleRecord[] = []
+): ExcludedCapsuleSignatures {
+  const merged = mergeCompletedCapsules(getCompletedCapsules(), extraCapsules);
+  const storyTitles = new Set<string>();
+  const expressions = new Set<string>();
+  const themes = new Set<string>();
+  const specialReferences = new Set<string>();
+
+  for (const record of merged) {
+    if (record.specialReference?.trim()) {
+      specialReferences.add(record.specialReference.trim());
+    }
+    if (getRecordLanguage(record) !== language) continue;
+    if (record.storyTitle?.trim()) {
+      storyTitles.add(record.storyTitle.trim());
+    }
+    if (!record.isExpressionReview && record.expression?.phrase?.trim()) {
+      expressions.add(record.expression.phrase.trim());
+    }
+    if (record.theme?.trim()) {
+      themes.add(record.theme.trim());
+    }
+  }
+
+  return {
+    storyTitles: Array.from(storyTitles),
+    expressions: Array.from(expressions),
+    themes: Array.from(themes),
+    specialReferences: Array.from(specialReferences),
+  };
+}
+
 export function getTimeUntilMidnight(): { hours: number; minutes: number; seconds: number; formatted: string } {
   const now = new Date();
   const tomorrow = new Date(now);

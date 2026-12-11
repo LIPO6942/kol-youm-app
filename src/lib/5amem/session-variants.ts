@@ -6,6 +6,7 @@ import type {
   Step3Variant,
   Step4Variant,
   Step5Variant,
+  WordRecallMode,
 } from '@/lib/5amem/capsule-types';
 
 const LAST_VARIANTS_KEY = 'kolyoum_5amem_last_session_variants_v2';
@@ -19,6 +20,11 @@ const STEP5_OPTIONS: Step5Variant[] = [
   'prefilled_slots',
   'vowels_locked',
   'letter_blocks',
+];
+const WORD_RECALL_MODES: WordRecallMode[] = [
+  'place_in_context',
+  'find_definition',
+  'find_word_from_definition',
 ];
 
 export const HERO_LOCAL_POOL = [
@@ -57,12 +63,26 @@ function shuffleStepOrder(randomFn: () => number): number[] {
   return [...base, 5];
 }
 
-export function normalizeStepOrder(stepOrder?: number[]): number[] {
-  if (!Array.isArray(stepOrder) || stepOrder.length !== 5) {
-    return [1, 2, 3, 4, 5];
+export function normalizeStepOrder(stepOrder?: number[], includeRecall = false): number[] {
+  const validBase =
+    Array.isArray(stepOrder) &&
+    stepOrder.length >= 5 &&
+    [1, 2, 3, 4, 5].every((n) => stepOrder.includes(n))
+      ? stepOrder.filter((n) => n >= 1 && n <= 5)
+      : [1, 2, 3, 4, 5];
+
+  const preClimax = validBase.filter((n) => n !== 5);
+  if (!includeRecall) {
+    return [...preClimax, 5];
   }
-  const hasAll = [1, 2, 3, 4, 5].every((n) => stepOrder.includes(n));
-  return hasAll ? stepOrder : [1, 2, 3, 4, 5];
+  // Insérer le jeu de rappel (6) parmi les mini-jeux précédant le Climax (5)
+  const insertPos = Math.max(1, Math.min(preClimax.length, (preClimax[0] + preClimax[1]) % (preClimax.length + 1)));
+  const withRecall = [
+    ...preClimax.slice(0, insertPos),
+    6,
+    ...preClimax.slice(insertPos),
+  ];
+  return [...withRecall, 5];
 }
 
 function pickOne<T>(items: T[], randomFn: () => number): T {
@@ -90,6 +110,14 @@ export function pickFreshSessionVariants(
   previous?: CapsuleSessionVariants | null,
   randomFn: () => number = Math.random
 ): CapsuleSessionVariants {
+  const prevRecallIdx = previous?.wordRecallMode
+    ? WORD_RECALL_MODES.indexOf(previous.wordRecallMode)
+    : -1;
+  const rotatedRecallMode =
+    prevRecallIdx !== -1
+      ? WORD_RECALL_MODES[(prevRecallIdx + 1) % WORD_RECALL_MODES.length]
+      : pickOne(WORD_RECALL_MODES, randomFn);
+
   let candidate: CapsuleSessionVariants = {
     step1: pickOne(STEP1_OPTIONS, randomFn),
     step2: pickOne(STEP2_OPTIONS, randomFn),
@@ -97,6 +125,7 @@ export function pickFreshSessionVariants(
     step4: pickOne(STEP4_OPTIONS, randomFn),
     step5: pickOne(STEP5_OPTIONS, randomFn),
     stepOrder: shuffleStepOrder(randomFn),
+    wordRecallMode: rotatedRecallMode,
   };
 
   if (previous && areVariantsIdentical(candidate, previous)) {
@@ -108,6 +137,7 @@ export function pickFreshSessionVariants(
       step4: STEP4_OPTIONS[(STEP4_OPTIONS.indexOf(previous.step4) + 1) % STEP4_OPTIONS.length],
       step5: STEP5_OPTIONS[(STEP5_OPTIONS.indexOf(previous.step5) + 1) % STEP5_OPTIONS.length],
       stepOrder: shuffleStepOrder(() => (randomFn() + 0.37) % 1),
+      wordRecallMode: WORD_RECALL_MODES[(Math.max(0, prevRecallIdx) + 1) % WORD_RECALL_MODES.length],
     };
   }
 
@@ -123,6 +153,7 @@ export function loadAndRotateSessionVariants(): CapsuleSessionVariants {
       step4: 'swipe_cards',
       step5: 'classic_scrabble',
       stepOrder: [1, 2, 3, 4, 5],
+      wordRecallMode: 'place_in_context',
     };
   }
 
@@ -156,11 +187,20 @@ export function resolveStep5VariantForLanguage(
 export function describeSessionVariants(
   variants: CapsuleSessionVariants,
   lang: ExpressionLanguage = 'fr',
-  options?: { isExpressionReview?: boolean }
+  options?: { isExpressionReview?: boolean; wordRecallMode?: WordRecallMode }
 ): string {
   const isEn = lang === 'en';
   const effectiveStep5 = resolveStep5VariantForLanguage(variants.step5, lang);
   const labelForStep = (stepId: number): string => {
+    if (stepId === 6) {
+      if (options?.wordRecallMode === 'find_definition') {
+        return isEn ? 'Old definition' : 'Sens ancien mot';
+      }
+      if (options?.wordRecallMode === 'find_word_from_definition') {
+        return isEn ? 'Word recall' : 'Retrouver le mot';
+      }
+      return isEn ? 'Place old words' : 'Mots en contexte';
+    }
     if (stepId === 1) {
       if (options?.isExpressionReview) {
         return isEn ? 'Story review' : 'Histoire à trous';
@@ -230,7 +270,7 @@ export function describeSessionVariants(
             : 'Cases pré-remplies'
           : 'Scrabble';
   };
-  const order = normalizeStepOrder(variants.stepOrder);
+  const order = normalizeStepOrder(variants.stepOrder, Boolean(options?.wordRecallMode));
   return order.map(labelForStep).join(' • ');
 }
 

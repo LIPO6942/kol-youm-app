@@ -112,6 +112,7 @@ export type CapsuleSpecialKind =
   | 'cine_climax'
   | 'serie_climax'
   | 'user_dish'
+  | 'general_dish'
   | 'movie_dish'
   | 'visited_country';
 
@@ -163,6 +164,40 @@ export interface DailyExpressionReview {
   recapNote?: string;
 }
 
+export type WordRecallMode =
+  | 'place_in_context'
+  | 'find_definition'
+  | 'find_word_from_definition';
+
+export interface WordRecallBlankSegment {
+  blankIndex: number;
+  textBefore: string;
+  expectedWord: string;
+  insertedForm: string;
+  definition: string;
+}
+
+export interface DailyWordRecall {
+  mode: WordRecallMode;
+  language: ExpressionLanguage;
+  title: string;
+  intro?: string;
+  /** Mode 'place_in_context' */
+  segments?: WordRecallBlankSegment[];
+  endingText?: string;
+  targetWords?: string[];
+  distractorWords?: string[];
+  /** Modes 'find_definition' & 'find_word_from_definition' */
+  focusWord?: string;
+  focusDefinition?: string;
+  sourceTheme?: string;
+  sourceDate?: string;
+  prompt?: string;
+  choices?: string[];
+  correctIndex?: number;
+  explanation?: string;
+}
+
 export interface DailyCapsule {
   id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
@@ -182,6 +217,8 @@ export interface DailyCapsule {
   expression: DailyExpression;
   /** Activé toutes les 10 capsules dans une langue : remplace l'étape 1 par une histoire continue à trous (Format B) */
   expressionReview?: DailyExpressionReview;
+  /** Nouveau jeu unique par capsule : réactiver un ou plusieurs anciens mots appris (hors capsule révision #10) */
+  wordRecall?: DailyWordRecall;
   rareWord: DailyRareWord;
   brainGym: DailyBrainGym;
   flashQuiz: DailyFlashQuiz;
@@ -209,6 +246,10 @@ export interface ReserveBridgeContext {
   country?: string;
   countryOrOrigin?: string;
   isVisitedCountry?: boolean;
+  /** Genre ciné ou origine culinaire sans spoiler le titre exact */
+  genreOrOrigin?: string;
+  /** Indice thématique masqué (sans le titre) pour ancrer réellement les jeux de la capsule dans le sujet */
+  clueEssence?: string;
 }
 
 export interface CompletedCapsuleRecord {
@@ -294,6 +335,8 @@ export interface CapsuleSessionVariants {
   step3: Step3Variant;
   step4: Step4Variant;
   step5: Step5Variant;
-  /** Ordre surprise des 4 premiers mini-jeux avant le Climax (5) */
+  /** Ordre surprise des premiers mini-jeux avant le Climax (5) */
   stepOrder?: number[];
+  /** Mode diversifié du jeu Rappel de mots appris (un seul par capsule) */
+  wordRecallMode?: WordRecallMode;
 }

@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Globe,
   Cloud,
+  Layers,
 } from 'lucide-react';
 import SpecialBadgePill from '@/components/5amem/special-badge-pill';
 import type {
@@ -43,6 +44,7 @@ import {
   isBonusUnlockedForStreak,
   calculateCurrentStreak,
   getExcludedVocabularyForLanguage,
+  getExcludedCapsuleSignatures,
   getCompletedCapsules,
   mergeCompletedCapsules,
   mergeAndPersistCapsulesLocally,
@@ -56,6 +58,10 @@ import {
   selectExpressionReviewContext,
   buildLocalFallbackExpressionReview,
 } from '@/lib/5amem/expression-review';
+import {
+  selectWordRecallContext,
+  buildLocalFallbackWordRecall,
+} from '@/lib/5amem/word-recall';
 import {
   createEmptyLetterReserveState,
   loadLocalLetterReserveState,
@@ -86,7 +92,7 @@ import { cn } from '@/lib/utils';
 
 export default function AmemPage() {
   const { user, userProfile, loading: authLoading, updateUserProfile } = useAuth();
-  const [todayDate] = useState(() => getTodayDateString());
+  const [todayDate, setTodayDate] = useState(() => getTodayDateString());
   const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
   const [cloudSynced, setCloudSynced] = useState(false);
 
@@ -157,18 +163,44 @@ export default function AmemPage() {
     []
   );
 
-  // État local initial (complétions FR/EN + bonus + streak + Réserve de lettres)
+  // État local initial + synchronisation changement de jour / autre onglet
   useEffect(() => {
-    setCompletedByLang({
-      fr: getTodayCompletedRecord('fr'),
-      en: getTodayCompletedRecord('en'),
-    });
-    if (isBonusCapsuleCompletedToday()) {
-      setBonusRecord(getTodayBonusRecord());
-    }
-    setStreak(calculateCurrentStreak());
-    setReserveState(loadLocalLetterReserveState());
+    const syncLocalState = () => {
+      const latestDate = getTodayDateString();
+      setTodayDate((prev) => {
+        if (prev !== latestDate) {
+          setCapsulesByLang({ fr: null, en: null });
+          setBonusCapsule(null);
+          return latestDate;
+        }
+        return prev;
+      });
+      const doneFr = getTodayCompletedRecord('fr');
+      const doneEn = getTodayCompletedRecord('en');
+      setCompletedByLang({ fr: doneFr, en: doneEn });
+      setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
+      setStreak(calculateCurrentStreak());
+      setReserveState(loadLocalLetterReserveState());
+      setCapsulesByLang((prev) => ({
+        fr: doneFr ? null : prev.fr,
+        en: doneEn ? null : prev.en,
+      }));
+    };
+
+    syncLocalState();
     setSessionVariants(loadAndRotateSessionVariants());
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncLocalState();
+    };
+    window.addEventListener('storage', syncLocalState);
+    window.addEventListener('kolyoum_5amem_updated', syncLocalState);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('storage', syncLocalState);
+      window.removeEventListener('kolyoum_5amem_updated', syncLocalState);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   // Synchro Cloud Firestore bidirectionnelle + initialisation Réserve de lettres (6/7/8 capsules)
@@ -184,13 +216,13 @@ export default function AmemPage() {
       mergedReserve.currentTarget || mergedReserve.pendingReward
         ? mergedReserve
         : {
-            ...mergedReserve,
-            currentTarget: selectNextReserveTarget({
-              userProfile: latestProfile,
-              completedHistory: mergedReserve.completedHistory,
-            }),
-            updatedAt: Date.now(),
-          };
+          ...mergedReserve,
+          currentTarget: selectNextReserveTarget({
+            userProfile: latestProfile,
+            completedHistory: mergedReserve.completedHistory,
+          }),
+          updatedAt: Date.now(),
+        };
 
     saveLocalLetterReserveState(initializedReserve);
     setReserveState((prev) => {
@@ -227,8 +259,10 @@ export default function AmemPage() {
         saveLocalLetterReserveState(nextReserve);
         setReserveState(nextReserve);
         if (user?.uid && user.uid !== 'guest') {
-          saveLetterReserveToFirestore(user.uid, nextReserve).catch(() => {});
+          saveLetterReserveToFirestore(user.uid, nextReserve).catch(() => { });
         }
+        // Rafraîchir une capsule non jouée en cache pour qu'elle reflète véritablement le nouveau film/série TMDB
+        setCapsulesByLang({ fr: null, en: null });
       });
     }
   }, [authLoading, user?.uid, userProfile?.letterReserveState, fetchUnseenTmdbTarget]);
@@ -251,7 +285,7 @@ export default function AmemPage() {
     setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
     setStreak(calculateCurrentStreak());
 
-    // Si la synchro Cloud révèle qu'une capsule en cache devrait être une révision #10 (ou spéciale), la rafraîchir
+    // Ne jamais laisser en cache une capsule déjà jouée ou obsolète face à une révision #10
     const shouldBeReviewFr = Boolean(
       !doneFr && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'fr' })
     );
@@ -259,8 +293,8 @@ export default function AmemPage() {
       !doneEn && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'en' })
     );
     setCapsulesByLang((prev) => {
-      const clearFr = shouldBeReviewFr && prev.fr && !prev.fr.expressionReview;
-      const clearEn = shouldBeReviewEn && prev.en && !prev.en.expressionReview;
+      const clearFr = Boolean(doneFr && prev.fr) || Boolean(shouldBeReviewFr && prev.fr && !prev.fr.expressionReview);
+      const clearEn = Boolean(doneEn && prev.en) || Boolean(shouldBeReviewEn && prev.en && !prev.en.expressionReview);
       if (!clearFr && !clearEn) return prev;
       return {
         fr: clearFr ? null : prev.fr,
@@ -273,15 +307,20 @@ export default function AmemPage() {
         .then((res) => {
           if (res) setCloudSynced(true);
         })
-        .catch(() => {});
+        .catch(() => { });
     } else {
       setCloudSynced(true);
     }
   }, [user?.uid, userProfile?.completedCapsules, userProfile?.favoritesSavoir]);
 
-  // Charger la capsule de la langue sélectionnée (mise en cache en mémoire)
+  // Charger la capsule de la langue sélectionnée (jamais si déjà jouée aujourd'hui)
   useEffect(() => {
     if (authLoading) return;
+
+    if (completedByLang[selectedLang]) {
+      setLoadingLang(null);
+      return;
+    }
 
     if (capsulesByLang[selectedLang]) {
       setLoadingLang(null);
@@ -297,7 +336,22 @@ export default function AmemPage() {
         getCompletedCapsules(),
         latestProfile?.completedCapsules
       );
+
+      // Double sécurité : si la capsule du jour dans cette langue est déjà réalisée, l'effacer et ne pas la régénérer
+      const alreadyCompletedToday = allCompleted.find(
+        (c) => c.date === todayDate && !c.isBonus && (c.language || c.expression?.lang || 'fr') === lang
+      );
+      if (alreadyCompletedToday) {
+        if (isMounted) {
+          setCompletedByLang((prev) => ({ ...prev, [lang]: alreadyCompletedToday }));
+          setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
+          setLoadingLang(null);
+        }
+        return;
+      }
+
       const excludedVocabulary = getExcludedVocabularyForLanguage(lang, allCompleted);
+      const excludedSignatures = getExcludedCapsuleSignatures(lang, allCompleted);
       const specialContext = selectSpecialCapsuleContext({
         completedCapsules: allCompleted,
         userProfile: latestProfile,
@@ -305,6 +359,12 @@ export default function AmemPage() {
       const expressionReviewContext = selectExpressionReviewContext({
         completedCapsules: allCompleted,
         language: lang,
+      });
+      const wordRecallContext = selectWordRecallContext({
+        completedCapsules: allCompleted,
+        language: lang,
+        preferredMode: sessionVariants.wordRecallMode,
+        isExpressionReview: Boolean(expressionReviewContext),
       });
 
       const baseReserve = mergeLetterReserveStates(
@@ -315,25 +375,36 @@ export default function AmemPage() {
         baseReserve.currentTarget || baseReserve.pendingReward
           ? baseReserve
           : {
-              ...baseReserve,
-              currentTarget: selectNextReserveTarget({
-                userProfile: latestProfile,
-                completedHistory: baseReserve.completedHistory,
-              }),
-              updatedAt: Date.now(),
-            };
+            ...baseReserve,
+            currentTarget: selectNextReserveTarget({
+              userProfile: latestProfile,
+              completedHistory: baseReserve.completedHistory,
+            }),
+            updatedAt: Date.now(),
+          };
       const reserveHints = computeReserveHintLetters(ensuredReserve);
       const reserveBridge = buildReserveBridgeForTarget(ensuredReserve.currentTarget, latestProfile);
 
-      const buildFallbackWithReview = () => {
-        const fb = getFallbackCapsuleForDate(todayDate, lang, excludedVocabulary);
-        if (!expressionReviewContext) return fb;
+      const buildFallbackWithExtras = () => {
+        const fb = getFallbackCapsuleForDate(
+          todayDate,
+          lang,
+          excludedVocabulary,
+          excludedSignatures
+        );
         return {
           ...fb,
-          expressionReview: buildLocalFallbackExpressionReview(
-            expressionReviewContext,
-            fb.theme
-          ),
+          ...(expressionReviewContext
+            ? {
+              expressionReview: buildLocalFallbackExpressionReview(
+                expressionReviewContext,
+                fb.theme
+              ),
+            }
+            : {}),
+          ...(wordRecallContext
+            ? { wordRecall: buildLocalFallbackWordRecall(wordRecallContext) }
+            : {}),
         };
       };
 
@@ -351,19 +422,21 @@ export default function AmemPage() {
           specialContext,
           reserveHints,
           reserveBridge,
-          expressionReviewContext
+          expressionReviewContext,
+          wordRecallContext,
+          excludedSignatures
         );
         if (isMounted) {
           const loaded = res.success && res.capsule
             ? res.capsule
-            : buildFallbackWithReview();
+            : buildFallbackWithExtras();
           setCapsulesByLang((prev) => ({ ...prev, [lang]: loaded }));
         }
       } catch {
         if (isMounted) {
           setCapsulesByLang((prev) => ({
             ...prev,
-            [lang]: buildFallbackWithReview(),
+            [lang]: buildFallbackWithExtras(),
           }));
         }
       } finally {
@@ -376,7 +449,7 @@ export default function AmemPage() {
     return () => {
       isMounted = false;
     };
-  }, [authLoading, todayDate, selectedLang, capsulesByLang]);
+  }, [authLoading, todayDate, selectedLang, capsulesByLang, completedByLang, sessionVariants.wordRecallMode]);
 
   const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
     const allCompleted = mergeCompletedCapsules(
@@ -424,7 +497,7 @@ export default function AmemPage() {
       saveLocalLetterReserveState(updated);
       setReserveState(updated);
       if (user?.uid && user.uid !== 'guest') {
-        saveLetterReserveToFirestore(user.uid, updated).catch(() => {});
+        saveLetterReserveToFirestore(user.uid, updated).catch(() => { });
       }
     },
     [user?.uid, userProfile]
@@ -469,7 +542,7 @@ export default function AmemPage() {
         setCompletedByLang((prev) => ({ ...prev, [recLang]: updated }));
       }
       if (user?.uid && user.uid !== 'guest') {
-        saveCompletedCapsuleToFirestore(user.uid, updated).catch(() => {});
+        saveCompletedCapsuleToFirestore(user.uid, updated).catch(() => { });
       }
     },
     [completedByLang, bonusRecord, selectedLang, user?.uid]
@@ -480,6 +553,8 @@ export default function AmemPage() {
       const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
       recordLettersFromFinishedCapsule(capsulesByLang[lang]);
       setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
+      // Supprimer immédiatement la capsule jouée du cache jouable pour qu'elle ne puisse plus réapparaître
+      setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
       setStreak(record.streak);
       setIsTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
@@ -491,6 +566,7 @@ export default function AmemPage() {
     (record: CompletedCapsuleRecord) => {
       recordLettersFromFinishedCapsule(bonusCapsule);
       setBonusRecord(record);
+      setBonusCapsule(null);
       setStreak(record.streak);
       setIsBonusTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
@@ -518,7 +594,7 @@ export default function AmemPage() {
         };
         saveLocalLetterReserveState(updated);
         setReserveState(updated);
-        saveLetterReserveToFirestore(user.uid, updated).catch(() => {});
+        saveLetterReserveToFirestore(user.uid, updated).catch(() => { });
       }
     },
     [user?.uid, updateUserProfile]
@@ -539,7 +615,7 @@ export default function AmemPage() {
       saveLocalLetterReserveState(next);
       setReserveState(next);
       if (user?.uid && user.uid !== 'guest') {
-        saveLetterReserveToFirestore(user.uid, next).catch(() => {});
+        saveLetterReserveToFirestore(user.uid, next).catch(() => { });
       }
 
       const nextKind = next.currentTarget?.kind;
@@ -563,7 +639,7 @@ export default function AmemPage() {
             saveLocalLetterReserveState(upgraded);
             setReserveState(upgraded);
             if (user?.uid && user.uid !== 'guest') {
-              saveLetterReserveToFirestore(user.uid, upgraded).catch(() => {});
+              saveLetterReserveToFirestore(user.uid, upgraded).catch(() => { });
             }
           }
         }
@@ -573,6 +649,7 @@ export default function AmemPage() {
   );
 
   const handleStartBonusCapsule = useCallback(async () => {
+    if (isBonusCapsuleCompletedToday()) return;
     setIsLoadingBonus(true);
     const bonusKey = `${todayDate}-bonus`;
     const allCompleted = mergeCompletedCapsules(
@@ -580,6 +657,7 @@ export default function AmemPage() {
       userProfile?.completedCapsules
     );
     const excludedVocabulary = getExcludedVocabularyForLanguage(selectedLang, allCompleted);
+    const excludedSignatures = getExcludedCapsuleSignatures(selectedLang, allCompleted);
     const specialContext = selectSpecialCapsuleContext({
       completedCapsules: allCompleted,
       userProfile,
@@ -588,6 +666,12 @@ export default function AmemPage() {
       completedCapsules: allCompleted,
       language: selectedLang,
     });
+    const wordRecallContext = selectWordRecallContext({
+      completedCapsules: allCompleted,
+      language: selectedLang,
+      preferredMode: sessionVariants.wordRecallMode,
+      isExpressionReview: Boolean(expressionReviewContext),
+    });
     const currentReserve = mergeLetterReserveStates(
       loadLocalLetterReserveState(),
       userProfile?.letterReserveState
@@ -595,15 +679,26 @@ export default function AmemPage() {
     const reserveHints = computeReserveHintLetters(currentReserve);
     const reserveBridge = buildReserveBridgeForTarget(currentReserve.currentTarget, userProfile);
 
-    const buildBonusFallbackWithReview = () => {
-      const fb = getFallbackCapsuleForDate(bonusKey, selectedLang, excludedVocabulary);
-      if (!expressionReviewContext) return fb;
+    const buildBonusFallbackWithExtras = () => {
+      const fb = getFallbackCapsuleForDate(
+        bonusKey,
+        selectedLang,
+        excludedVocabulary,
+        excludedSignatures
+      );
       return {
         ...fb,
-        expressionReview: buildLocalFallbackExpressionReview(
-          expressionReviewContext,
-          fb.theme
-        ),
+        ...(expressionReviewContext
+          ? {
+            expressionReview: buildLocalFallbackExpressionReview(
+              expressionReviewContext,
+              fb.theme
+            ),
+          }
+          : {}),
+        ...(wordRecallContext
+          ? { wordRecall: buildLocalFallbackWordRecall(wordRecallContext) }
+          : {}),
       };
     };
 
@@ -621,20 +716,22 @@ export default function AmemPage() {
         specialContext,
         reserveHints,
         reserveBridge,
-        expressionReviewContext
+        expressionReviewContext,
+        wordRecallContext,
+        excludedSignatures
       );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
       } else {
-        setBonusCapsule(buildBonusFallbackWithReview());
+        setBonusCapsule(buildBonusFallbackWithExtras());
       }
     } catch {
-      setBonusCapsule(buildBonusFallbackWithReview());
+      setBonusCapsule(buildBonusFallbackWithExtras());
     } finally {
       setIsLoadingBonus(false);
       setIsBonusTunnelOpen(true);
     }
-  }, [todayDate, selectedLang, userProfile]);
+  }, [todayDate, selectedLang, userProfile, sessionVariants.wordRecallMode]);
 
   const currentCompleted = completedByLang[selectedLang];
   const otherLang: ExpressionLanguage = selectedLang === 'fr' ? 'en' : 'fr';
@@ -667,7 +764,7 @@ export default function AmemPage() {
             </span>
           </h2>
           <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-0.5">
-            2 capsules par jour : Français &amp; English, 5 mini-jeux visuels.
+            2 capsules par jour : Français &amp; English, mini-jeux visuels &amp; rappels.
           </p>
         </div>
 
@@ -840,13 +937,22 @@ export default function AmemPage() {
                       {isEn ? 'Session mix: ' : 'Variante de cette session : '}
                       {describeSessionVariants(sessionVariants, selectedLang, {
                         isExpressionReview: Boolean(currentCapsule.expressionReview),
+                        wordRecallMode: currentCapsule.wordRecall?.mode,
                       })}
                     </p>
                   </div>
 
                   {/* Parcours visuel compact dans l'ordre surprise de la session */}
-                  <div className="grid grid-cols-5 gap-1.5 pt-1">
-                    {normalizeStepOrder(sessionVariants.stepOrder).map((stepId) => {
+                  <div
+                    className={cn(
+                      'grid gap-1.5 pt-1',
+                      currentCapsule.wordRecall ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
+                    )}
+                  >
+                    {normalizeStepOrder(
+                      sessionVariants.stepOrder,
+                      Boolean(currentCapsule.wordRecall)
+                    ).map((stepId) => {
                       const eff5 = resolveStep5VariantForLanguage(
                         sessionVariants.step5,
                         selectedLang
@@ -855,6 +961,23 @@ export default function AmemPage() {
                         number,
                         { icon: typeof MessageCircle; label: string; color: string }
                       > = {
+                        6: {
+                          icon: Layers,
+                          label:
+                            currentCapsule.wordRecall?.mode === 'find_definition'
+                              ? isEn
+                                ? 'Meaning'
+                                : 'Définition'
+                              : currentCapsule.wordRecall?.mode === 'find_word_from_definition'
+                                ? isEn
+                                  ? 'Recall'
+                                  : 'Mot appris'
+                                : isEn
+                                  ? 'Word Slot'
+                                  : 'Placer',
+                          color:
+                            'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+                        },
                         1: {
                           icon: currentCapsule.expressionReview ? BookOpen : MessageCircle,
                           label: currentCapsule.expressionReview

@@ -7,6 +7,7 @@ import type {
   UnlockedReserveReward,
 } from '@/lib/5amem/capsule-types';
 import { extractVisitedCountries } from '@/lib/5amem/special-capsule-selector';
+import { WORLD_DISH_CATALOG, type WorldDishSeed } from '@/lib/5amem/world-dishes';
 
 const LETTER_RESERVE_STORAGE_KEY = 'kolyoum_5amem_letter_reserve_v1';
 
@@ -59,13 +60,7 @@ interface CuratedActorSeed {
   description: string;
 }
 
-interface CuratedDishSeed {
-  title: string;
-  origin: string;
-  country: string;
-  ingredientsHint: string;
-  description: string;
-}
+type CuratedDishSeed = WorldDishSeed;
 
 export const CURATED_RESERVE_MOVIES: CuratedMovieSeed[] = [
   {
@@ -449,134 +444,7 @@ export const CURATED_RESERVE_ACTORS: CuratedActorSeed[] = [
   },
 ];
 
-export const CURATED_RESERVE_DISHES: CuratedDishSeed[] = [
-  {
-    title: 'Tajine',
-    origin: 'Cuisine Maghrébine',
-    country: 'Maroc',
-    ingredientsHint: 'Cuisson lente en plat conique, épices douces, olives et citron confit',
-    description: 'Un mijoté parfumé aux épices douces, olives et citron confit cuit en plat de terre.',
-  },
-  {
-    title: 'Ceviche',
-    origin: 'Cuisine Péruvienne',
-    country: 'Pérou',
-    ingredientsHint: 'Poisson frais cru « cuit » au citron vert avec coriandre, piment et oignon rouge',
-    description: 'Poisson frais mariné à vif dans le citron vert, piment doux, coriandre et oignon rouge.',
-  },
-  {
-    title: 'Biryani',
-    origin: 'Cuisine Indienne',
-    country: 'Inde',
-    ingredientsHint: 'Riz basmati parfumé en strates avec safran, cardamome et oignons caramélisés',
-    description: 'Riz basmati royal infusé au safran, cardamome, oignons frits et herbes fraîches.',
-  },
-  {
-    title: 'Paella',
-    origin: 'Cuisine Espagnole',
-    country: 'Espagne',
-    ingredientsHint: 'Grande poêle plate, riz doré au safran et fond légèrement grillé (socarrat)',
-    description: 'Riz doré au safran et socarrat croustillant préparé à la poêle large traditionnelle.',
-  },
-  {
-    title: 'Gnocchi',
-    origin: 'Cuisine Italienne',
-    country: 'Italie',
-    ingredientsHint: 'Petits coussins tendres de pomme de terre roulés à la fourchette avec beurre de sauge',
-    description: 'Coussins fondants de pomme de terre sautés au beurre de sauge ou sauce tomate rôtie.',
-  },
-  {
-    title: 'Risotto',
-    origin: 'Cuisine Italienne',
-    country: 'Italie',
-    ingredientsHint: 'Riz rond nacré cuit louche après louche au bouillon chaud et parmesan',
-    description: 'Riz crémeux cuit louche après louche au bouillon chaud et parmigiano affiné.',
-  },
-  {
-    title: 'Churros',
-    origin: 'Douceur Ibérique',
-    country: 'Espagne',
-    ingredientsHint: 'Pâte cannelée frite bien dorée à tremper dans un chocolat chaud épais',
-    description: 'Bâtonnets dorés et croustillants à tremper dans un chocolat chaud épais.',
-  },
-  {
-    title: 'Tiramisu',
-    origin: 'Dessert Italien',
-    country: 'Italie',
-    ingredientsHint: 'Café espresso, crème onctueuse au mascarpone et voile de cacao amer',
-    description: 'Biscuits imbibés d’espresso corsé, crème mascarpone aérienne et voile de cacao pur.',
-  },
-  {
-    title: 'Focaccia',
-    origin: 'Boulangerie Italienne',
-    country: 'Italie',
-    ingredientsHint: 'Mie ultra moelleuse à l’huile d’olive vierge, romarin frais et fleur de sel',
-    description: 'Pain alvéolé à l’huile d’olive vierge, romarin frais et fleur de sel croquante.',
-  },
-  {
-    title: 'Bibimbap',
-    origin: 'Cuisine Coréenne',
-    country: 'Corée du Sud',
-    ingredientsHint: 'Grand bol de riz, légumes colorés sautés, œuf coulant et pointe de gochujang',
-    description: 'Bol chaud de riz croquant garni de légumes sautés, œuf coulant et sauce gochujang.',
-  },
-  {
-    title: 'Shakshuka',
-    origin: 'Cuisine Tunisienne & Orientale',
-    country: 'Tunisie',
-    ingredientsHint: 'Tomates confites, poivrons grillés, cumin, ail et œufs pochés à saucer',
-    description: 'Poêlée vibrante de tomates, poivrons grillés, cumin et œufs pochés à saucer au pain chaud.',
-  },
-  {
-    title: 'Carpaccio',
-    origin: 'Cuisine Italienne',
-    country: 'Italie',
-    ingredientsHint: 'Tranches très fines arrosées d’huile d’olive, câpres, citron et copeaux de parmesan',
-    description: 'Tranches fines nacrées relevées d’huile d’olive, câpres, roquette et copeaux de parmesan.',
-  },
-  {
-    title: 'Mloukhia',
-    origin: 'Spécialité Tunisienne',
-    country: 'Tunisie',
-    ingredientsHint: 'Feuilles de corète réduites en poudre, mijotées de longues heures jusqu’au noir brillant',
-    description: 'Ragoût noir velouté aux feuilles de corète longuement confites, un monument de patience.',
-  },
-  {
-    title: 'Kammounia',
-    origin: 'Spécialité Tunisienne',
-    country: 'Tunisie',
-    ingredientsHint: 'Sauce onctueuse très parfumée au cumin torréfié et à l’ail fondant',
-    description: 'Plat emblématique richement parfumé au cumin torréfié et à l’ail fondant.',
-  },
-  {
-    title: 'Khachapuri',
-    origin: 'Cuisine Géorgienne',
-    country: 'Géorgie',
-    ingredientsHint: 'Pain chaud en forme de barque garni de fromage fondant et d’un jaune d’œuf',
-    description: 'Barque de pain doré fourrée au fromage filant, surmontée d’un jaune d’œuf fondant.',
-  },
-  {
-    title: 'Bruschetta',
-    origin: 'Antipasti Italien',
-    country: 'Italie',
-    ingredientsHint: 'Pain grillé frotté à l’ail frais, dés de tomates mûres et basilic',
-    description: 'Tartine de pain grillé frottée à l’ail avec tomates mûres, basilic et huile fruitée.',
-  },
-  {
-    title: 'Quesadilla',
-    origin: 'Cuisine Mexicaine',
-    country: 'Mexique',
-    ingredientsHint: 'Tortilla pliée et toastée garnie de fromage fondant et d’épices douces',
-    description: 'Tortilla toastée garnie de fromage fondu, épices fumées et avocat frais.',
-  },
-  {
-    title: 'Ratatouille',
-    origin: 'Cuisine Provençale',
-    country: 'France',
-    ingredientsHint: 'Aubergines, courgettes, poivrons et tomates confits au thym et huile d’olive',
-    description: 'Mijoté solaire de légumes d’été confits doucement au thym et à l’huile d’olive.',
-  },
-];
+export const CURATED_RESERVE_DISHES: CuratedDishSeed[] = WORLD_DISH_CATALOG;
 
 const COUNTRY_EQUIVALENTS: Record<string, string[]> = {
   etatsunis: ['usa', 'us', 'unitedstates', 'unitedstatesofamerica', 'amerique', 'etatsunis'],
@@ -977,9 +845,9 @@ export function buildReserveItemFromDish(dish: CuratedDishSeed): ReserveChalleng
     title: dish.title,
     normalizedWord,
     requiredCapsules,
-    subtitle: `${dish.origin} • Spécialité à savourer`,
+    subtitle: `${dish.origin} • Spécialité du monde`,
     description: dish.description,
-    actionPrompt: `Vos lettres révèlent une envie de « ${dish.title} » ! Jouez le jeu lors de votre prochaine sortie Khrouj et allez goûter ce plat.`,
+    actionPrompt: `Vos lettres révèlent une envie de « ${dish.title} » (${dish.country}) ! À cuisiner chez soi ou à savourer lors d’une prochaine sortie.`,
     hints: [
       `${dish.origin} • Pays d’origine : ${dish.country}`,
       dish.ingredientsHint,
@@ -1139,7 +1007,22 @@ export function computeReserveHintLetters(state?: LetterReserveState | null): st
   return missing.slice(0, quota);
 }
 
-/** Construit le pont thématique discret pour lier la capsule au pays ou domaine du défi Réserve. */
+/** Masque les mots du titre secret dans une description avant de la passer comme pont thématique sans spoiler. */
+function maskReserveTitleInText(text: string, secretTitle: string): string {
+  if (!text) return '';
+  let masked = text;
+  const words = secretTitle
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter((w) => w.length >= 3);
+  for (const w of words) {
+    const rx = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    masked = masked.replace(rx, '••••');
+  }
+  return masked;
+}
+
+/** Construit le pont thématique discret pour lier réellement les jeux de la capsule au film, série ou plat de la Réserve. */
 export function buildReserveBridgeForTarget(
   target?: ReserveChallengeItem | null,
   userProfile?: UserProfile | null
@@ -1147,11 +1030,22 @@ export function buildReserveBridgeForTarget(
   if (!target) return undefined;
   const visitedCountries = extractVisitedCountries(userProfile);
   const matched = matchVisitedCountryName(target.country || target.countryOrOrigin, visitedCountries);
+  const rawEssence =
+    target.kind === 'dish'
+      ? `${target.countryOrOrigin || ''} — ${target.hints?.[1] || target.description || ''}`
+      : `${target.hints?.[0] || target.subtitle || ''} — ${target.description || ''}`;
+  const clueEssence = maskReserveTitleInText(rawEssence, target.title)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+
   return {
     kind: target.kind,
     country: matched || target.country || undefined,
     countryOrOrigin: target.countryOrOrigin,
     isVisitedCountry: Boolean(matched),
+    genreOrOrigin: target.countryOrOrigin || target.subtitle?.split('•')[0]?.trim(),
+    clueEssence: clueEssence || undefined,
   };
 }
 

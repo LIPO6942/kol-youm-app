@@ -82,8 +82,8 @@ const KIND_META: Record<
     iconColor: 'text-emerald-600',
   },
   dish: {
-    badgeLabel: 'Défi Gourmand Khrouj',
-    nextTypeLabel: 'Plat surprise Khrouj',
+    badgeLabel: 'Défi Saveurs du Monde',
+    nextTypeLabel: 'Plat du monde surprise',
     promptTitle: 'Assemblez le plat caché dans vos lettres !',
     icon: UtensilsCrossed,
     iconColor: 'text-amber-600',
@@ -577,7 +577,7 @@ export default function LetterReserveCard({
                     className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shadow-sm"
                   >
                     <UtensilsCrossed className="h-3.5 w-3.5" />
-                    <span>Aller goûter ce plat sur Khrouj</span>
+                    <span>Explorer ce plat</span>
                     <ExternalLink className="h-3 w-3" />
                   </Link>
                 )}
