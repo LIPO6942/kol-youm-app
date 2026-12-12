@@ -112,6 +112,115 @@ const getInitialLocalDateTime = () => {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 };
 
+const EMPTY_VISITS: VisitLog[] = [];
+const EMPTY_RULES: Record<string, string> = {};
+const EMPTY_OUTSIDE_TASTINGS: Record<string, { label?: string; place?: string; date: number }> = {};
+
+type DecisionPlace = { name: string; category: string; zone: string; specialties: string[] };
+type CombinedDecisionPlace = DecisionPlace & { visitCount: number; lastVisited?: number };
+type ClosedPlaceInfo = { replacedBy?: string; category?: string; closedAt?: string; reason?: string };
+
+const cleanPlaceName = (name: string) => {
+  return name.split('[')[0].trim();
+};
+
+const normalizeMomentyUrl = (url: string, category?: string) => {
+  let cleanUrl = url.replace('momenty.vercel.app', 'momenty-ten.vercel.app');
+  if (category === 'Kharjet' || category === 'Balade') {
+    if (cleanUrl.includes('/timeline?id=')) {
+      cleanUrl = cleanUrl.replace('/timeline?id=', '/?instant=');
+    } else if (cleanUrl.includes('/plats?id=')) {
+      cleanUrl = cleanUrl.replace('/plats?id=', '/?instant=');
+    }
+  } else {
+    if (cleanUrl.includes('/timeline?id=')) {
+      cleanUrl = cleanUrl.replace('/timeline?id=', '/plats?id=');
+    } else if (cleanUrl.includes('/?instant=')) {
+      cleanUrl = cleanUrl.replace('/?instant=', '/plats?id=');
+    }
+  }
+  return cleanUrl;
+};
+
+const isMomentyVisit = (visit?: Partial<VisitLog> | null): boolean => {
+  if (!visit) return false;
+  const v = visit as any;
+  return Boolean(
+    (typeof v.source === 'string' && v.source.toLowerCase() === 'momenty') ||
+    v.momentyUrl ||
+    v.instantId ||
+    v.momentyImageUrl
+  );
+};
+
+const getMomentyLink = (visit?: Partial<VisitLog> | null): string => {
+  const v = (visit || {}) as any;
+  const isKharjet = v.category === 'Kharjet' || v.category === 'Balade';
+  if (v.momentyUrl) {
+    return normalizeMomentyUrl(v.momentyUrl, v.category);
+  }
+  if (v.instantId) {
+    return isKharjet
+      ? `https://momenty-ten.vercel.app/?instant=${v.instantId}`
+      : `https://momenty-ten.vercel.app/plats?id=${v.instantId}`;
+  }
+  return isKharjet ? 'https://momenty-ten.vercel.app/timeline' : 'https://momenty-ten.vercel.app/plats';
+};
+
+const triggerFireworks = () => {
+  const duration = 5 * 1000;
+  const animationEnd = Date.now() + duration;
+  const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 9999 };
+
+  const randomInRange = (min: number, max: number) => {
+    return Math.random() * (max - min) + min;
+  };
+
+  const interval: any = setInterval(() => {
+    const timeLeft = animationEnd - Date.now();
+
+    if (timeLeft <= 0) {
+      return clearInterval(interval);
+    }
+
+    const particleCount = 50 * (timeLeft / duration);
+    confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } } as any);
+    confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } } as any);
+  }, 250);
+};
+
+const triggerCategoryAnimation = (emojis: string[]) => {
+  const duration = 3 * 1000;
+  const end = Date.now() + duration;
+
+  const interval: any = setInterval(() => {
+    if (Date.now() > end) {
+      return clearInterval(interval);
+    }
+
+    confetti({
+      spread: 360,
+      ticks: 60,
+      gravity: 0.8,
+      decay: 0.94,
+      startVelocity: 30,
+      zIndex: 9999,
+      particleCount: 15,
+      scalar: 2.5,
+      shapes: ['text'],
+      shapeOptions: {
+        text: {
+          value: emojis
+        }
+      },
+      origin: {
+        x: Math.random(),
+        y: Math.random() - 0.2
+      }
+    } as any);
+  }, 200);
+};
+
 
 
 
@@ -228,14 +337,14 @@ export default function DecisionMaker() {
 
   // Check for pending visits from Momenty
   useEffect(() => {
-    if (userProfile?.visits) {
-      const pending = userProfile.visits.find(v => v.isPending);
-      if (pending) {
-        setPendingVisit(pending);
-      } else {
-        setPendingVisit(null);
+    if (!userProfile?.visits) return;
+    const pending = userProfile.visits.find(v => v.isPending) || null;
+    setPendingVisit(prev => {
+      if (prev?.id === pending?.id && prev?.isPending === pending?.isPending) {
+        return prev;
       }
-    }
+      return pending;
+    });
   }, [userProfile?.visits]);
 
   const resolvePendingVisit = async (category: string) => {
@@ -324,6 +433,8 @@ export default function DecisionMaker() {
     fetchAllPlaces();
   }, []);
 
+  const syncedKharjetNamesRef = useRef<Set<string>>(new Set());
+
   // Retroactive sync: push Kharjet visit-places that are missing from Firestore
   useEffect(() => {
     if (!userProfile?.visits || allPlaces.length === 0) return;
@@ -337,9 +448,10 @@ export default function DecisionMaker() {
       allPlaces.filter(p => p.category === 'Kharjet').map(p => p.name.toLowerCase())
     );
 
-    const missing = kharjetVisits.filter(
-      (v: VisitLog) => !kharjetInDb.has(v.placeName.toLowerCase())
-    );
+    const missing = kharjetVisits.filter((v: VisitLog) => {
+      const key = (v.placeName || '').toLowerCase();
+      return Boolean(key) && !kharjetInDb.has(key) && !syncedKharjetNamesRef.current.has(key);
+    });
 
     if (missing.length === 0) return;
 
@@ -349,41 +461,52 @@ export default function DecisionMaker() {
       const key = v.placeName.toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
+      syncedKharjetNamesRef.current.add(key);
       return true;
     });
 
-    // Push each missing place to Firestore silently
-    uniqueMissing.forEach(async (v: VisitLog) => {
-      try {
-        // Try to find zone from visit itself, combinedPlaces, or fallback to 'La Marsa'
-        const knownPlace = combinedPlaces.find(
-          p => p.name.toLowerCase() === v.placeName.toLowerCase() && p.category === 'Kharjet'
-        );
-        const zone = (v as any).zone || (v as any).cityName || knownPlace?.zone || (v.category === 'Kharjet' ? kharjetZones[0] : 'La Marsa') || 'La Marsa';
-        const tags = (v.orderedItem || '').split(',').map((s: string) => s.trim()).filter(Boolean);
-        await fetch('/api/places-database-firestore', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'addPlace',
-            zone,
-            category: 'kharjet',
-            placeName: v.placeName,
-            specialties: tags
-          })
-        });
-        // Update local state
+    let cancelled = false;
+    (async () => {
+      const added: DecisionPlace[] = [];
+      await Promise.allSettled(
+        uniqueMissing.map(async (v: VisitLog) => {
+          try {
+            const knownPlace = combinedPlaces.find(
+              p => p.name.toLowerCase() === v.placeName.toLowerCase() && p.category === 'Kharjet'
+            );
+            const zone = (v as any).zone || (v as any).cityName || knownPlace?.zone || (v.category === 'Kharjet' ? kharjetZones[0] : 'La Marsa') || 'La Marsa';
+            const tags = (v.orderedItem || '').split(',').map((s: string) => s.trim()).filter(Boolean);
+            await fetch('/api/places-database-firestore', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'addPlace',
+                zone,
+                category: 'kharjet',
+                placeName: v.placeName,
+                specialties: tags
+              })
+            });
+            added.push({ name: v.placeName, category: 'Kharjet', zone, specialties: tags });
+          } catch (e) {
+            console.error('Retroactive Kharjet sync failed for', v.placeName, e);
+          }
+        })
+      );
+      if (!cancelled && added.length > 0) {
         setAllPlaces(prev => {
-          const alreadyThere = prev.some(
-            p => p.name.toLowerCase() === v.placeName.toLowerCase() && p.category === 'Kharjet'
+          const existing = new Set(
+            prev.filter(p => p.category === 'Kharjet').map(p => p.name.toLowerCase())
           );
-          if (alreadyThere) return prev;
-          return [...prev, { name: v.placeName, category: 'Kharjet', zone, specialties: tags }];
+          const filteredNew = added.filter(a => !existing.has(a.name.toLowerCase()));
+          return filteredNew.length > 0 ? [...prev, ...filteredNew] : prev;
         });
-      } catch (e) {
-        console.error('Retroactive Kharjet sync failed for', v.placeName, e);
       }
-    });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allPlaces.length, userProfile?.visits]);
 
@@ -607,54 +730,6 @@ export default function DecisionMaker() {
     }
   };
 
-  const cleanPlaceName = (name: string) => {
-    return name.split('[')[0].trim();
-  };
-
-  // Normalize Momenty URLs
-  const normalizeMomentyUrl = (url: string, category?: string) => {
-    let cleanUrl = url.replace('momenty.vercel.app', 'momenty-ten.vercel.app');
-    if (category === 'Kharjet' || category === 'Balade') {
-      if (cleanUrl.includes('/timeline?id=')) {
-        cleanUrl = cleanUrl.replace('/timeline?id=', '/?instant=');
-      } else if (cleanUrl.includes('/plats?id=')) {
-        cleanUrl = cleanUrl.replace('/plats?id=', '/?instant=');
-      }
-    } else {
-      if (cleanUrl.includes('/timeline?id=')) {
-        cleanUrl = cleanUrl.replace('/timeline?id=', '/plats?id=');
-      } else if (cleanUrl.includes('/?instant=')) {
-        cleanUrl = cleanUrl.replace('/?instant=', '/plats?id=');
-      }
-    }
-    return cleanUrl;
-  };
-
-  const isMomentyVisit = (visit?: Partial<VisitLog> | null): boolean => {
-    if (!visit) return false;
-    const v = visit as any;
-    return Boolean(
-      (typeof v.source === 'string' && v.source.toLowerCase() === 'momenty') ||
-      v.momentyUrl ||
-      v.instantId ||
-      v.momentyImageUrl
-    );
-  };
-
-  const getMomentyLink = (visit?: Partial<VisitLog> | null): string => {
-    const v = (visit || {}) as any;
-    const isKharjet = v.category === 'Kharjet' || v.category === 'Balade';
-    if (v.momentyUrl) {
-      return normalizeMomentyUrl(v.momentyUrl, v.category);
-    }
-    if (v.instantId) {
-      return isKharjet
-        ? `https://momenty-ten.vercel.app/?instant=${v.instantId}`
-        : `https://momenty-ten.vercel.app/plats?id=${v.instantId}`;
-    }
-    return isKharjet ? 'https://momenty-ten.vercel.app/timeline' : 'https://momenty-ten.vercel.app/plats';
-  };
-
   const handleVisit = async (suggestion: Suggestion) => {
     if (!user) return;
     try {
@@ -726,6 +801,7 @@ export default function DecisionMaker() {
   const stats = useMemo(() => {
     const defaultStats = {
       total: 0,
+      allTotal: 0,
       byCategory: {} as Record<string, number>,
       byPlace: [] as [string, { count: number; category: string; dates: number[]; zone?: string }][],
       byZone: {} as Record<string, { count: number; uniquePlaces: Set<string>; totalInDb: number; categoryCounts: Record<string, number> }>,
@@ -938,8 +1014,369 @@ export default function DecisionMaker() {
     };
   }, [userProfile?.visits, userProfile?.customDishRules, allPlaces, selectedYear]);
 
+  if (isLoading) {
+    return (
+      <Card className="max-w-2xl mx-auto min-h-[400px] flex items-center justify-center">
+        <LoadingAnimation category={selectedCategory} />
+      </Card>
+    )
+  }
 
-  const ManualVisitForm = ({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) => {
+  if (view === 'stats') {
+    return (
+      <div className="space-y-4 animate-in fade-in-50">
+        <div className="flex items-center gap-4 max-w-2xl mx-auto">
+          <Button variant="outline" size="icon" onClick={() => setView('search')}>
+            <ArrowLeft className="h-4 w-4" />
+            <span className="sr-only">Retour</span>
+          </Button>
+          <div>
+            <h2 className="text-2xl font-bold font-headline tracking-tight">Mes Statistiques Sorties</h2>
+            <p className="text-muted-foreground text-sm">Visualise tes pépites préférées et tes habitudes de sortie.</p>
+          </div>
+        </div>
+        <Card className="max-w-2xl mx-auto">
+          <CardContent className="p-3 sm:p-6">
+            <StatsDashboard
+              historyOpen={historyOpen}
+              setHistoryOpen={setHistoryOpen}
+              stats={stats}
+              selectedYear={selectedYear}
+              setSelectedYear={setSelectedYear}
+              setView={setView}
+              allPlaces={allPlaces}
+              setAllPlaces={setAllPlaces}
+              closedPlacesMap={closedPlacesMap}
+              setClosedPlacesMap={setClosedPlacesMap}
+              combinedPlaces={combinedPlaces}
+              generalZones={generalZones}
+              kharjetZones={kharjetZones}
+              promptLearningIfUnknown={promptLearningIfUnknown}
+              manualFormOpen={manualFormOpen}
+              setManualFormOpen={setManualFormOpen}
+              zoneDialogOpen={zoneDialogOpen}
+              setZoneDialogOpen={setZoneDialogOpen}
+              specialtyDialogOpen={specialtyDialogOpen}
+              setSpecialtyDialogOpen={setSpecialtyDialogOpen}
+              showAllFrequent={showAllFrequent}
+              setShowAllFrequent={setShowAllFrequent}
+            />
+          </CardContent>
+        </Card>
+        <DishSpecialtyLearnerDialog
+          open={learnerDialogOpen}
+          onOpenChange={setLearnerDialogOpen}
+          dishes={dishesToLearn}
+        />
+      </div>
+    );
+  }
+
+  if (suggestions.length > 0 && selectedCategory) {
+    return (
+      <div className="space-y-4 animate-in fade-in-50">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Button variant="outline" size="icon" onClick={handleReset}>
+              <ArrowLeft className="h-4 w-4" />
+              <span className="sr-only">Retour</span>
+            </Button>
+            <div>
+              <h2 className="text-2xl font-bold font-headline tracking-tight">Suggestions de {selectedCategory.label}s</h2>
+              <p className="text-muted-foreground">Voici quelques idées pour vous.</p>
+            </div>
+          </div>
+          <Button variant="ghost" size="sm" className="sm:gap-2" onClick={() => setView('stats')}>
+            <BarChart3 className="h-4 w-4 text-primary" />
+            <span className="hidden sm:inline">Stats</span>
+          </Button>
+        </div>
+
+        <Carousel setApi={setCarouselApi} className="w-full max-w-xs mx-auto">
+          <CarouselContent>
+            {suggestions.map((suggestion: Suggestion, index: number) => {
+              const Icon = outingOptions.find(o => o.id === selectedCategory.id)?.icon || MapPin;
+              return (
+                <CarouselItem key={index}>
+                  <div className="p-1">
+                    <Card className="flex flex-col h-[380px]">
+                      <CardHeader>
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <CardTitle className="font-headline text-2xl text-primary">{suggestion.placeName}</CardTitle>
+                            <CardDescription>{suggestion.location}</CardDescription>
+                          </div>
+                          <div className="p-2 bg-primary/10 rounded-full ml-4 flex-shrink-0">
+                            <Icon className="h-6 w-6 text-primary" />
+                          </div>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="flex-grow">
+                        <p className="text-muted-foreground text-sm italic">"{suggestion.description}"</p>
+                      </CardContent>
+                      <CardFooter className="flex flex-col gap-2">
+                        <Button className="w-full h-11" onClick={() => handleVisit(suggestion)}>
+                          <MapPin className="mr-2 h-4 w-4" /> J'y vais !
+                        </Button>
+                        <Link href={suggestion.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="w-full">
+                          <Button variant="ghost" className="w-full text-xs h-8">
+                            Voir photos & infos
+                          </Button>
+                        </Link>
+                      </CardFooter>
+                    </Card>
+                  </div>
+                </CarouselItem>
+              );
+            })}
+            <CarouselItem>
+              <div className="p-1">
+                <Card className="flex flex-col h-[380px] items-center justify-center text-center">
+                  <CardHeader>
+                    <CardTitle>Plus d'idées ?</CardTitle>
+                    <CardDescription>Demandez à l'IA de nouvelles suggestions.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button onClick={handleRefresh} disabled={isLoading}>
+                      {isLoading ? <RotateCw className="mr-2 h-4 w-4 animate-spin" /> : <RotateCw className="mr-2 h-4 w-4" />}
+                      Actualiser
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
+            </CarouselItem>
+          </CarouselContent>
+          <CarouselPrevious className="left-[-50px]" />
+          <CarouselNext className="right-[-50px]" />
+        </Carousel>
+      </div>
+    );
+  }
+
+  const seasonalBg = getSeasonalBackground();
+
+  const userName = user?.displayName || userProfile?.email?.split('@')[0] || '';
+  const firstName = userName ? userName.split(/[\s._-]/)[0] : '';
+  const capitalizedName = firstName ? firstName.charAt(0).toUpperCase() + firstName.slice(1) : '';
+
+  const getSeasonalEmoji = () => {
+    const month = new Date().getMonth();
+    if (month === 11 || month === 0 || month === 1) return "❄️";
+    if (month >= 2 && month <= 4) return "🌸";
+    if (month >= 5 && month <= 7) return "☀️";
+    return "🍂";
+  };
+
+  const isFemale = userProfile?.gender === 'Femme';
+  const hesitatingWord = isFemale ? "Hésitante" : "Hésitant";
+  const seasonalEmoji = getSeasonalEmoji();
+
+  const subtitleText = capitalizedName
+    ? `${hesitatingWord}, ${capitalizedName} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`
+    : `${hesitatingWord} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="animate-in fade-in-50 duration-500">
+        <h2 className={cn(
+          "text-3xl font-extrabold font-headline tracking-tight bg-clip-text text-transparent bg-gradient-to-r",
+          seasonalBg.titleGradient
+        )}>
+          Décide pour moi !
+        </h2>
+        <p className="text-muted-foreground text-sm sm:text-base mt-1 font-medium">
+          {subtitleText}
+        </p>
+      </div>
+
+      <Card className={`relative overflow-hidden border ${seasonalBg.borderColor} shadow-lg max-w-2xl mx-auto animate-in fade-in-50`}>
+        {/* Cinematic Tunisian Seasonal Outing Background with Dynamic Fade Overlay */}
+        <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-75 transform scale-105 transition-all duration-1000 ease-in-out"
+            style={{ backgroundImage: `url('${seasonalBg.url}')` }}
+          />
+          {/* Soft card linear gradient to fade and blend into the active light/dark theme */}
+          <div className="absolute inset-0 bg-gradient-to-b from-card/85 via-card/15 to-card/90" />
+        </div>
+
+        <CardHeader className="relative z-10 text-center pb-3 pt-4">
+          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary mb-2 backdrop-blur-sm animate-pulse mx-auto">
+            <span>Ambiance : {seasonalBg.label}</span>
+          </div>
+          <CardTitle className="font-headline text-2xl mb-1">Quelle est votre envie ?</CardTitle>
+        </CardHeader>
+        <CardContent className="relative z-10 space-y-3 pb-4">
+          <Collapsible className="space-y-2">
+            <div className="flex flex-wrap justify-center items-center gap-2">
+              <CollapsibleTrigger asChild>
+                <Button variant="default" className="h-10 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white shadow-md border-0">
+                  <Filter className="mr-2 h-4 w-4 text-white" />
+                  <span className="hidden sm:inline font-medium">{getFilterButtonText()}</span>
+                  <span className="sm:hidden font-medium">Zones</span>
+                </Button>
+              </CollapsibleTrigger>
+
+              <Select value={searchQuery} onValueChange={setSearchQuery}>
+                <SelectTrigger className="w-[180px] sm:w-[220px] h-10 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-md border-0 transition-all font-medium data-[state=open]:ring-2 data-[state=open]:ring-orange-400">
+                  <SelectValue placeholder="Spécialité ?" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Toutes spécialités</SelectItem>
+                  {AVAILABLE_SPECIALTIES.map(s => (
+                    <SelectItem key={s.label} value={s.label}>
+                      {s.emoji} {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Button variant="default" className="h-10 sm:gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-md border-0" onClick={() => setView('stats')}>
+                <BarChart3 className="h-4 w-4 text-white" />
+                <span className="hidden sm:inline font-medium">Mes Stats</span>
+              </Button>
+
+              {selectedZones.length > 0 && (
+                <Button variant="ghost" size="icon" className="h-10 w-10 text-red-500 hover:bg-red-500/20 hover:text-red-600 transition-colors" onClick={handleClearZones}>
+                  <X className="h-5 w-5" />
+                </Button>
+              )}
+            </div>
+
+            <CollapsibleContent>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-60 overflow-y-auto p-2 border rounded-md bg-card/65 backdrop-blur-md">
+                {generalZones.map((zone: string) => (
+                  <div key={zone} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={zone}
+                      checked={selectedZones.includes(zone)}
+                      onCheckedChange={(checked: boolean | 'indeterminate') => handleZoneChange(zone, !!checked)}
+                    />
+                    <Label
+                      htmlFor={zone}
+                      className="text-sm font-normal cursor-pointer"
+                    >
+                      {zone}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+
+          <div className="grid gap-4 grid-cols-2">
+            {outingOptions.filter(o => o.id !== 'cinema' && o.id !== 'kharjet' && o.id !== 'shopping').map((option: (typeof outingOptions)[0]) => {
+              const Icon = option.icon;
+
+              // Map categories to high-end frosted glass variants of their respective accent colors
+              let glassBg = "bg-primary/5 hover:bg-primary/10 border-primary/20";
+              let textColor = option.colorClass;
+
+              switch (option.id) {
+                case 'fast-food':
+                  glassBg = "bg-orange-500/10 hover:bg-orange-500/20 border-orange-500/20 hover:border-orange-500/30";
+                  textColor = "text-orange-600 dark:text-orange-400";
+                  break;
+                case 'cafe':
+                  glassBg = "bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/20 hover:border-amber-500/30";
+                  textColor = "text-amber-600 dark:text-amber-400";
+                  break;
+                case 'brunch':
+                  glassBg = "bg-yellow-500/10 hover:bg-yellow-500/20 border-yellow-500/20 hover:border-yellow-500/30";
+                  textColor = "text-yellow-600 dark:text-yellow-400";
+                  break;
+                case 'restaurant':
+                  glassBg = "bg-red-500/10 hover:bg-red-500/20 border-red-500/20 hover:border-red-500/30";
+                  textColor = "text-red-600 dark:text-red-400";
+                  break;
+              }
+
+              return (
+                <div
+                  key={option.id}
+                  onClick={() => handleCategorySelect(option)}
+                  className={cn(
+                    "group flex flex-col items-center justify-center rounded-2xl border-2 p-5 text-card-foreground shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 cursor-pointer space-y-2 backdrop-blur-md",
+                    glassBg
+                  )}
+                >
+                  <Icon className={cn("h-8 w-8 mb-1 transition-transform duration-300 group-hover:scale-110", textColor)} />
+                  <h3 className={cn("text-md font-bold transition-colors duration-300", textColor)}>{option.label}</h3>
+                  <p className="text-xs text-center text-muted-foreground/90 font-medium">{option.description}</p>
+                </div>
+              )
+            })}
+          </div>
+        </CardContent>
+
+        <Dialog open={!!pendingVisit} onOpenChange={(open) => !open && setPendingVisit(null)}>
+          <DialogContent className="sm:max-w-md rounded-3xl">
+            <DialogHeader className="items-center text-center">
+              <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4 animate-bounce">
+                <MapPin className="h-8 w-8 text-primary" />
+              </div>
+              <DialogTitle className="text-2xl font-black font-headline tracking-tight">Où avez-vous mangé ?</DialogTitle>
+              <DialogDescription className="text-base font-medium">
+                Le lieu <span className="text-primary font-bold">"{pendingVisit?.placeName}"</span> appartient à plusieurs catégories. Choisissez celle qui convient pour cette sortie :
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-2 gap-3 py-4">
+              {pendingVisit?.possibleCategories?.map((catLabel) => {
+                const option = outingOptions.find(o => o.label === catLabel) || outingOptions[0];
+                const Icon = option.icon;
+                return (
+                  <Button
+                    key={catLabel}
+                    variant="outline"
+                    className={cn(
+                      "flex flex-col items-center justify-center h-28 gap-2 rounded-2xl border-2 transition-all duration-300 hover:scale-105 active:scale-95",
+                      option.bgClass,
+                      option.hoverClass,
+                      "border-muted hover:border-primary/50"
+                    )}
+                    onClick={() => resolvePendingVisit(catLabel)}
+                  >
+                    <Icon className={cn("h-7 w-7", option.colorClass)} />
+                    <span className={cn("font-bold text-sm", option.colorClass)}>{catLabel}</span>
+                  </Button>
+                );
+              })}
+            </div>
+          </DialogContent>
+        </Dialog>
+      </Card>
+    </div>
+  );
+}
+
+interface ManualVisitFormProps {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  allPlaces: DecisionPlace[];
+  setAllPlaces: React.Dispatch<React.SetStateAction<DecisionPlace[]>>;
+  closedPlacesMap: Record<string, ClosedPlaceInfo>;
+  setClosedPlacesMap: React.Dispatch<React.SetStateAction<Record<string, ClosedPlaceInfo>>>;
+  combinedPlaces: CombinedDecisionPlace[];
+  generalZones: string[];
+  kharjetZones: string[];
+  promptLearningIfUnknown: (rawOrderedItem?: string, placeName?: string, category?: string) => void;
+}
+
+function ManualVisitForm({
+  open,
+  onOpenChange,
+  allPlaces,
+  setAllPlaces,
+  closedPlacesMap,
+  setClosedPlacesMap,
+  combinedPlaces,
+  generalZones,
+  kharjetZones,
+  promptLearningIfUnknown,
+}: ManualVisitFormProps) {
+  const { user, userProfile } = useAuth();
+  const { toast } = useToast();
+  const searchParams = useSearchParams();
     const [selectedPlace, setSelectedPlace] = useState("");
     const [selectedCat, setSelectedCat] = useState("Café");
     const [selectedZoneToAdd, setSelectedZoneToAdd] = useState<string>("La Marsa");
@@ -1978,9 +2415,19 @@ export default function DecisionMaker() {
         </DialogContent>
       </Dialog>
     );
-  };
+}
 
-  const VisitHistoryList = ({ placeName, dates }: { placeName: string; dates: number[] }) => {
+function VisitHistoryList({
+  placeName,
+  dates,
+  promptLearningIfUnknown,
+}: {
+  placeName: string;
+  dates: number[];
+  promptLearningIfUnknown: (rawOrderedItem?: string, placeName?: string, category?: string) => void;
+}) {
+  const { user, userProfile } = useAuth();
+  const { toast } = useToast();
     const [editingDateId, setEditingDateId] = useState<string | null>(null);
     const [editedDate, setEditedDate] = useState<string>('');
     const [editedDish, setEditedDish] = useState<string>('');
@@ -2170,9 +2617,15 @@ export default function DecisionMaker() {
         </div>
       </ScrollArea>
     );
-  };
+}
 
-  const GlobalHistoryList = () => {
+function GlobalHistoryList({
+  closedPlacesMap,
+}: {
+  closedPlacesMap: Record<string, ClosedPlaceInfo>;
+}) {
+  const { user, userProfile, restoreFromFirestore, loading } = useAuth();
+  const { toast } = useToast();
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearchFocused, setIsSearchFocused] = useState(false);
     const [onlyMomenty, setOnlyMomenty] = useState(false);
@@ -2709,9 +3162,21 @@ export default function DecisionMaker() {
         </Dialog>
       </div>
     );
-  };
+}
 
-  const ZoneExplorationDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) => {
+function ZoneExplorationDialog({
+  open,
+  onOpenChange,
+  stats,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  stats: {
+    total: number;
+    byZone: Record<string, { count: number; uniquePlaces: Set<string>; totalInDb: number; categoryCounts: Record<string, number> }>;
+    qgDuMois: { name: string; count: number; category: string } | null;
+  };
+}) {
     const sortedZones = Object.entries(stats.byZone)
       .filter(([_, data]) => data.totalInDb > 0 || data.count > 0)
       .sort((a, b) => b[1].count - a[1].count);
@@ -2971,9 +3436,21 @@ export default function DecisionMaker() {
         </DialogContent>
       </Dialog >
     );
-  };
+}
 
-  const SpecialtyMasteryDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) => {
+function SpecialtyMasteryDialog({
+  open,
+  onOpenChange,
+  stats,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  stats: {
+    bySpecialty: Record<string, { count: number; topPlaces: Record<string, number>; emoji: string }>;
+  };
+}) {
+  const { user, userProfile } = useAuth();
+  const { toast } = useToast();
     const sortedSpecialties = Object.entries(stats.bySpecialty).sort((a, b) => b[1].count - a[1].count);
     const [editingSpecialty, setEditingSpecialty] = useState<{ name: string, current: string } | null>(null);
     const [newVal, setNewVal] = useState('');
@@ -3308,74 +3785,20 @@ export default function DecisionMaker() {
         </DialogContent>
       </Dialog>
     );
-  };
+}
 
-  const triggerFireworks = () => {
-    const duration = 5 * 1000;
-    const animationEnd = Date.now() + duration;
-    const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 9999 };
-
-    const randomInRange = (min: number, max: number) => {
-      return Math.random() * (max - min) + min;
-    };
-
-    const interval: any = setInterval(() => {
-      const timeLeft = animationEnd - Date.now();
-
-      if (timeLeft <= 0) {
-        return clearInterval(interval);
-      }
-
-      const particleCount = 50 * (timeLeft / duration);
-      confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } } as any);
-      confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } } as any);
-    }, 250);
-  };
-
-  const triggerCategoryAnimation = (emojis: string[]) => {
-    const duration = 3 * 1000;
-    const end = Date.now() + duration;
-
-    const interval: any = setInterval(() => {
-      if (Date.now() > end) {
-        return clearInterval(interval);
-      }
-
-      confetti({
-        spread: 360,
-        ticks: 60,
-        gravity: 0.8,
-        decay: 0.94,
-        startVelocity: 30,
-        zIndex: 9999,
-        particleCount: 15,
-        scalar: 2.5,
-        shapes: ['text'],
-        shapeOptions: {
-          text: {
-            value: emojis
-          }
-        },
-        origin: {
-          x: Math.random(),
-          y: Math.random() - 0.2
-        }
-      } as any);
-    }, 200);
-  };
-
-  // Sub-component for category dialog content — needs its own state for "show all" toggle
-  const CategoryDialogContent = ({
-    opt,
-    categoryVisits,
-    sortedPlaces,
-    count,
-  }: {
-    opt: (typeof outingOptions)[0];
-    categoryVisits: VisitLog[];
-    sortedPlaces: [string, { count: number; lastDate: number; dates: number[]; orderedItems: string[] }][];
-    count: number;
-  }) => {
+// Sub-component for category dialog content — needs its own state for "show all" toggle
+function CategoryDialogContent({
+  opt,
+  categoryVisits,
+  sortedPlaces,
+  count,
+}: {
+  opt: (typeof outingOptions)[0];
+  categoryVisits: VisitLog[];
+  sortedPlaces: [string, { count: number; lastDate: number; dates: number[]; orderedItems: string[] }][];
+  count: number;
+}) {
     const INITIAL_SHOWN = 5;
     const [showAllVisits, setShowAllVisits] = useState(false);
     const visibleVisits = showAllVisits ? categoryVisits : categoryVisits.slice(0, INITIAL_SHOWN);
@@ -3507,9 +3930,82 @@ export default function DecisionMaker() {
         </div>
       </ScrollArea>
     );
-  };
+}
 
-  const StatsDashboard = ({ historyOpen, setHistoryOpen }: { historyOpen: boolean; setHistoryOpen: (v: boolean) => void }) => {
+interface StatsDashboardProps {
+  historyOpen: boolean;
+  setHistoryOpen: (v: boolean) => void;
+  stats: {
+    total: number;
+    allTotal: number;
+    byCategory: Record<string, number>;
+    byPlace: [string, { count: number; category: string; dates: number[]; zone?: string }][];
+    byZone: Record<string, { count: number; uniquePlaces: Set<string>; totalInDb: number; categoryCounts: Record<string, number> }>;
+    bySpecialty: Record<string, { count: number; topPlaces: Record<string, number>; emoji: string }>;
+    qgDuMois: { name: string; count: number; category: string } | null;
+    weekendHQ: ReturnType<typeof getWeekendHQ>;
+    passportStats: ReturnType<typeof getCulinaryPassport>;
+    unclassifiedCount: number;
+    frequencyStats: ReturnType<typeof getVisitFrequencies>;
+    heatmap: number[];
+    monthlyHeatmap: number[];
+    yearlyHeatmap: number[];
+  };
+  selectedYear: number;
+  setSelectedYear: (year: number) => void;
+  setView: (view: 'search' | 'stats') => void;
+  allPlaces: DecisionPlace[];
+  setAllPlaces: React.Dispatch<React.SetStateAction<DecisionPlace[]>>;
+  closedPlacesMap: Record<string, ClosedPlaceInfo>;
+  setClosedPlacesMap: React.Dispatch<React.SetStateAction<Record<string, ClosedPlaceInfo>>>;
+  combinedPlaces: CombinedDecisionPlace[];
+  generalZones: string[];
+  kharjetZones: string[];
+  promptLearningIfUnknown: (rawOrderedItem?: string, placeName?: string, category?: string) => void;
+  manualFormOpen: boolean;
+  setManualFormOpen: (v: boolean) => void;
+  zoneDialogOpen: boolean;
+  setZoneDialogOpen: (v: boolean) => void;
+  specialtyDialogOpen: boolean;
+  setSpecialtyDialogOpen: (v: boolean) => void;
+  showAllFrequent: boolean;
+  setShowAllFrequent: (v: boolean) => void;
+}
+
+function StatsDashboard({
+  historyOpen,
+  setHistoryOpen,
+  stats,
+  selectedYear,
+  setSelectedYear,
+  setView,
+  allPlaces,
+  setAllPlaces,
+  closedPlacesMap,
+  setClosedPlacesMap,
+  combinedPlaces,
+  generalZones,
+  kharjetZones,
+  promptLearningIfUnknown,
+  manualFormOpen,
+  setManualFormOpen,
+  zoneDialogOpen,
+  setZoneDialogOpen,
+  specialtyDialogOpen,
+  setSpecialtyDialogOpen,
+  showAllFrequent,
+  setShowAllFrequent,
+}: StatsDashboardProps) {
+  const { userProfile } = useAuth();
+  const { toast } = useToast();
+  const [activeFrequentPlaceName, setActiveFrequentPlaceName] = useState<string | null>(null);
+
+  const activeFrequentPlace = useMemo(() => {
+    if (!activeFrequentPlaceName) return null;
+    const found = stats.byPlace.find(([n]) => n === activeFrequentPlaceName);
+    if (found) return { name: found[0], dates: found[1].dates };
+    return null;
+  }, [activeFrequentPlaceName, stats.byPlace]);
 
     // Persist celebrated milestones in localStorage so the animation never
     // fires again for the same milestone, even after a page reload.
@@ -3618,11 +4114,22 @@ export default function DecisionMaker() {
                 <ArrowLeft className="h-4 w-4" />
               </Button>
               <h2 className="text-2xl font-bold font-headline text-foreground tracking-tight">Mes Habitudes</h2>
-              <SpecialtyMasteryDialog open={specialtyDialogOpen} onOpenChange={setSpecialtyDialogOpen} />
+              <SpecialtyMasteryDialog open={specialtyDialogOpen} onOpenChange={setSpecialtyDialogOpen} stats={stats} />
             </div>
           </div>
           <div className="flex justify-center w-full">
-            <ManualVisitForm open={manualFormOpen} onOpenChange={setManualFormOpen} />
+            <ManualVisitForm
+              open={manualFormOpen}
+              onOpenChange={setManualFormOpen}
+              allPlaces={allPlaces}
+              setAllPlaces={setAllPlaces}
+              closedPlacesMap={closedPlacesMap}
+              setClosedPlacesMap={setClosedPlacesMap}
+              combinedPlaces={combinedPlaces}
+              generalZones={generalZones}
+              kharjetZones={kharjetZones}
+              promptLearningIfUnknown={promptLearningIfUnknown}
+            />
           </div>
         </div>
 
@@ -3675,13 +4182,13 @@ export default function DecisionMaker() {
               </div>
 
               <div className="p-4 sm:p-5 pt-3 overflow-hidden min-w-0 w-full flex flex-col">
-                <GlobalHistoryList />
+                <GlobalHistoryList closedPlacesMap={closedPlacesMap} />
               </div>
             </DialogContent>
           </Dialog>
 
           {/* Location Dialog */}
-          <ZoneExplorationDialog open={zoneDialogOpen} onOpenChange={setZoneDialogOpen} />
+          <ZoneExplorationDialog open={zoneDialogOpen} onOpenChange={setZoneDialogOpen} stats={stats} />
 
           {outingOptions.slice(0, 4).map(opt => {
             const count = stats.byCategory[opt.label] || 0;
@@ -3925,42 +4432,67 @@ export default function DecisionMaker() {
             {stats.byPlace.length > 0 ? (
               <>
                 {(showAllFrequent ? stats.byPlace : stats.byPlace.slice(0, 5)).map(([name, data]: [string, { count: number; category: string; dates: number[]; zone?: string }]) => (
-                  <Dialog key={name}>
-                    <DialogTrigger asChild>
-                      <Card className="hover:border-primary/50 transition-all duration-300 cursor-pointer group hover:shadow-md hover:bg-muted/30">
-                        <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4">
-                          <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <div className="p-1.5 sm:p-2 bg-muted rounded-full group-hover:bg-primary/10 transition-colors duration-300 flex-shrink-0">
-                              <MapPin className="h-4 w-4 text-red-500 group-hover:text-primary transition-colors duration-300" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium text-base sm:text-lg font-headline tracking-tight group-hover:text-primary transition-colors duration-300 leading-tight break-words">
-                                {name}
-                                <span className="text-xs text-blue-600 ml-1 sm:ml-2 font-normal whitespace-nowrap">
-                                  {data.zone || ''}
-                                </span>
-                              </p>
-                              <p className="text-xs text-muted-foreground font-medium mt-0.5">{data.category}</p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <TypedBadge variant="secondary" className="group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-300 bg-secondary text-secondary-foreground">
-                              {data.count}
-                            </TypedBadge>
-                            <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform duration-300" />
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </DialogTrigger>
-                    <DialogContent>
-                      <DialogHeader>
-                        <DialogTitle className="text-2xl font-bold font-headline">{name}</DialogTitle>
-                        <DialogDescription>Historique de vos visites à cet endroit. Cliquez sur une date pour la modifier.</DialogDescription>
-                      </DialogHeader>
-                      <VisitHistoryList placeName={name} dates={data.dates} />
-                    </DialogContent>
-                  </Dialog>
+                  <Card
+                    key={name}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setActiveFrequentPlaceName(name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setActiveFrequentPlaceName(name);
+                      }
+                    }}
+                    className="hover:border-primary/50 transition-all duration-300 cursor-pointer group hover:shadow-md hover:bg-muted/30"
+                  >
+                    <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="p-1.5 sm:p-2 bg-muted rounded-full group-hover:bg-primary/10 transition-colors duration-300 flex-shrink-0">
+                          <MapPin className="h-4 w-4 text-red-500 group-hover:text-primary transition-colors duration-300" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-base sm:text-lg font-headline tracking-tight group-hover:text-primary transition-colors duration-300 leading-tight break-words">
+                            {name}
+                            <span className="text-xs text-blue-600 ml-1 sm:ml-2 font-normal whitespace-nowrap">
+                              {data.zone || ''}
+                            </span>
+                          </p>
+                          <p className="text-xs text-muted-foreground font-medium mt-0.5">{data.category}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <TypedBadge variant="secondary" className="group-hover:bg-primary group-hover:text-primary-foreground transition-colors duration-300 bg-secondary text-secondary-foreground">
+                          {data.count}
+                        </TypedBadge>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform duration-300" />
+                      </div>
+                    </CardContent>
+                  </Card>
                 ))}
+                <Dialog
+                  open={!!activeFrequentPlace}
+                  onOpenChange={(open) => {
+                    if (!open) setActiveFrequentPlaceName(null);
+                  }}
+                >
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle className="text-2xl font-bold font-headline">
+                        {activeFrequentPlace?.name}
+                      </DialogTitle>
+                      <DialogDescription>
+                        Historique de vos visites à cet endroit. Cliquez sur une date pour la modifier.
+                      </DialogDescription>
+                    </DialogHeader>
+                    {activeFrequentPlace && (
+                      <VisitHistoryList
+                        placeName={activeFrequentPlace.name}
+                        dates={activeFrequentPlace.dates}
+                        promptLearningIfUnknown={promptLearningIfUnknown}
+                      />
+                    )}
+                  </DialogContent>
+                </Dialog>
                 {stats.byPlace.length > 5 && (
                   <Button
                     variant="ghost"
@@ -3993,7 +4525,7 @@ export default function DecisionMaker() {
                 heatmap={stats.heatmap}
                 monthlyHeatmap={stats.monthlyHeatmap}
                 yearlyHeatmap={stats.yearlyHeatmap}
-                visits={userProfile?.visits || []}
+                visits={userProfile?.visits || EMPTY_VISITS}
                 selectedYear={selectedYear}
                 onYearChange={setSelectedYear}
               />
@@ -4005,9 +4537,9 @@ export default function DecisionMaker() {
                 {(stats.passportStats.length > 0 || stats.unclassifiedCount > 0) && (
                   <CulinaryPassport
                     stats={stats.passportStats}
-                    visits={userProfile?.visits || []}
-                    customDishRules={userProfile?.customDishRules || {}}
-                    outsideChecklistTastings={userProfile?.outsideChecklistTastings || {}}
+                    visits={userProfile?.visits || EMPTY_VISITS}
+                    customDishRules={userProfile?.customDishRules || EMPTY_RULES}
+                    outsideChecklistTastings={userProfile?.outsideChecklistTastings || EMPTY_OUTSIDE_TASTINGS}
                   />
                 )}
               </div>
@@ -4016,317 +4548,4 @@ export default function DecisionMaker() {
         )}
       </div>
     );
-  };
-
-
-  if (isLoading) {
-    return (
-      <Card className="max-w-2xl mx-auto min-h-[400px] flex items-center justify-center">
-        <LoadingAnimation category={selectedCategory} />
-      </Card>
-    )
-  }
-
-  if (view === 'stats') {
-    return (
-      <div className="space-y-4 animate-in fade-in-50">
-        <div className="flex items-center gap-4 max-w-2xl mx-auto">
-          <Button variant="outline" size="icon" onClick={() => setView('search')}>
-            <ArrowLeft className="h-4 w-4" />
-            <span className="sr-only">Retour</span>
-          </Button>
-          <div>
-            <h2 className="text-2xl font-bold font-headline tracking-tight">Mes Statistiques Sorties</h2>
-            <p className="text-muted-foreground text-sm">Visualise tes pépites préférées et tes habitudes de sortie.</p>
-          </div>
-        </div>
-        <Card className="max-w-2xl mx-auto">
-          <CardContent className="p-3 sm:p-6">
-            <StatsDashboard historyOpen={historyOpen} setHistoryOpen={setHistoryOpen} />
-          </CardContent>
-        </Card>
-        <DishSpecialtyLearnerDialog
-          open={learnerDialogOpen}
-          onOpenChange={setLearnerDialogOpen}
-          dishes={dishesToLearn}
-        />
-      </div>
-    );
-  }
-
-  if (suggestions.length > 0 && selectedCategory) {
-    return (
-      <div className="space-y-4 animate-in fade-in-50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="outline" size="icon" onClick={handleReset}>
-              <ArrowLeft className="h-4 w-4" />
-              <span className="sr-only">Retour</span>
-            </Button>
-            <div>
-              <h2 className="text-2xl font-bold font-headline tracking-tight">Suggestions de {selectedCategory.label}s</h2>
-              <p className="text-muted-foreground">Voici quelques idées pour vous.</p>
-            </div>
-          </div>
-          <Button variant="ghost" size="sm" className="sm:gap-2" onClick={() => setView('stats')}>
-            <BarChart3 className="h-4 w-4 text-primary" />
-            <span className="hidden sm:inline">Stats</span>
-          </Button>
-        </div>
-
-        <Carousel setApi={setCarouselApi} className="w-full max-w-xs mx-auto">
-          <CarouselContent>
-            {suggestions.map((suggestion: Suggestion, index: number) => {
-              const Icon = outingOptions.find(o => o.id === selectedCategory.id)?.icon || MapPin;
-              return (
-                <CarouselItem key={index}>
-                  <div className="p-1">
-                    <Card className="flex flex-col h-[380px]">
-                      <CardHeader>
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <CardTitle className="font-headline text-2xl text-primary">{suggestion.placeName}</CardTitle>
-                            <CardDescription>{suggestion.location}</CardDescription>
-                          </div>
-                          <div className="p-2 bg-primary/10 rounded-full ml-4 flex-shrink-0">
-                            <Icon className="h-6 w-6 text-primary" />
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="flex-grow">
-                        <p className="text-muted-foreground text-sm italic">"{suggestion.description}"</p>
-                      </CardContent>
-                      <CardFooter className="flex flex-col gap-2">
-                        <Button className="w-full h-11" onClick={() => handleVisit(suggestion)}>
-                          <MapPin className="mr-2 h-4 w-4" /> J'y vais !
-                        </Button>
-                        <Link href={suggestion.googleMapsUrl} target="_blank" rel="noopener noreferrer" className="w-full">
-                          <Button variant="ghost" className="w-full text-xs h-8">
-                            Voir photos & infos
-                          </Button>
-                        </Link>
-                      </CardFooter>
-                    </Card>
-                  </div>
-                </CarouselItem>
-              );
-            })}
-            <CarouselItem>
-              <div className="p-1">
-                <Card className="flex flex-col h-[380px] items-center justify-center text-center">
-                  <CardHeader>
-                    <CardTitle>Plus d'idées ?</CardTitle>
-                    <CardDescription>Demandez à l'IA de nouvelles suggestions.</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <Button onClick={handleRefresh} disabled={isLoading}>
-                      {isLoading ? <RotateCw className="mr-2 h-4 w-4 animate-spin" /> : <RotateCw className="mr-2 h-4 w-4" />}
-                      Actualiser
-                    </Button>
-                  </CardContent>
-                </Card>
-              </div>
-            </CarouselItem>
-          </CarouselContent>
-          <CarouselPrevious className="left-[-50px]" />
-          <CarouselNext className="right-[-50px]" />
-        </Carousel>
-      </div>
-    );
-  }
-
-  const seasonalBg = getSeasonalBackground();
-
-  const userName = user?.displayName || userProfile?.email?.split('@')[0] || '';
-  const firstName = userName ? userName.split(/[\s._-]/)[0] : '';
-  const capitalizedName = firstName ? firstName.charAt(0).toUpperCase() + firstName.slice(1) : '';
-
-  const getSeasonalEmoji = () => {
-    const month = new Date().getMonth();
-    if (month === 11 || month === 0 || month === 1) return "❄️";
-    if (month >= 2 && month <= 4) return "🌸";
-    if (month >= 5 && month <= 7) return "☀️";
-    return "🍂";
-  };
-
-  const isFemale = userProfile?.gender === 'Femme';
-  const hesitatingWord = isFemale ? "Hésitante" : "Hésitant";
-  const seasonalEmoji = getSeasonalEmoji();
-
-  const subtitleText = capitalizedName
-    ? `${hesitatingWord}, ${capitalizedName} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`
-    : `${hesitatingWord} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`;
-
-  return (
-    <div className="space-y-4">
-      <div className="animate-in fade-in-50 duration-500">
-        <h2 className={cn(
-          "text-3xl font-extrabold font-headline tracking-tight bg-clip-text text-transparent bg-gradient-to-r",
-          seasonalBg.titleGradient
-        )}>
-          Décide pour moi !
-        </h2>
-        <p className="text-muted-foreground text-sm sm:text-base mt-1 font-medium">
-          {subtitleText}
-        </p>
-      </div>
-
-      <Card className={`relative overflow-hidden border ${seasonalBg.borderColor} shadow-lg max-w-2xl mx-auto animate-in fade-in-50`}>
-        {/* Cinematic Tunisian Seasonal Outing Background with Dynamic Fade Overlay */}
-        <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-          <div
-            className="absolute inset-0 bg-cover bg-center opacity-75 transform scale-105 transition-all duration-1000 ease-in-out"
-            style={{ backgroundImage: `url('${seasonalBg.url}')` }}
-          />
-          {/* Soft card linear gradient to fade and blend into the active light/dark theme */}
-          <div className="absolute inset-0 bg-gradient-to-b from-card/85 via-card/15 to-card/90" />
-        </div>
-
-        <CardHeader className="relative z-10 text-center pb-3 pt-4">
-          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary mb-2 backdrop-blur-sm animate-pulse mx-auto">
-            <span>Ambiance : {seasonalBg.label}</span>
-          </div>
-          <CardTitle className="font-headline text-2xl mb-1">Quelle est votre envie ?</CardTitle>
-        </CardHeader>
-        <CardContent className="relative z-10 space-y-3 pb-4">
-          <Collapsible className="space-y-2">
-            <div className="flex flex-wrap justify-center items-center gap-2">
-              <CollapsibleTrigger asChild>
-                <Button variant="default" className="h-10 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white shadow-md border-0">
-                  <Filter className="mr-2 h-4 w-4 text-white" />
-                  <span className="hidden sm:inline font-medium">{getFilterButtonText()}</span>
-                  <span className="sm:hidden font-medium">Zones</span>
-                </Button>
-              </CollapsibleTrigger>
-
-              <Select value={searchQuery} onValueChange={setSearchQuery}>
-                <SelectTrigger className="w-[180px] sm:w-[220px] h-10 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-md border-0 transition-all font-medium data-[state=open]:ring-2 data-[state=open]:ring-orange-400">
-                  <SelectValue placeholder="Spécialité ?" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Toutes spécialités</SelectItem>
-                  {AVAILABLE_SPECIALTIES.map(s => (
-                    <SelectItem key={s.label} value={s.label}>
-                      {s.emoji} {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Button variant="default" className="h-10 sm:gap-2 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-md border-0" onClick={() => setView('stats')}>
-                <BarChart3 className="h-4 w-4 text-white" />
-                <span className="hidden sm:inline font-medium">Mes Stats</span>
-              </Button>
-
-              {selectedZones.length > 0 && (
-                <Button variant="ghost" size="icon" className="h-10 w-10 text-red-500 hover:bg-red-500/20 hover:text-red-600 transition-colors" onClick={handleClearZones}>
-                  <X className="h-5 w-5" />
-                </Button>
-              )}
-            </div>
-
-            <CollapsibleContent>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-60 overflow-y-auto p-2 border rounded-md bg-card/65 backdrop-blur-md">
-                {generalZones.map((zone: string) => (
-                  <div key={zone} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={zone}
-                      checked={selectedZones.includes(zone)}
-                      onCheckedChange={(checked: boolean | 'indeterminate') => handleZoneChange(zone, !!checked)}
-                    />
-                    <Label
-                      htmlFor={zone}
-                      className="text-sm font-normal cursor-pointer"
-                    >
-                      {zone}
-                    </Label>
-                  </div>
-                ))}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-
-          <div className="grid gap-4 grid-cols-2">
-            {outingOptions.filter(o => o.id !== 'cinema' && o.id !== 'kharjet' && o.id !== 'shopping').map((option: (typeof outingOptions)[0]) => {
-              const Icon = option.icon;
-
-              // Map categories to high-end frosted glass variants of their respective accent colors
-              let glassBg = "bg-primary/5 hover:bg-primary/10 border-primary/20";
-              let textColor = option.colorClass;
-
-              switch (option.id) {
-                case 'fast-food':
-                  glassBg = "bg-orange-500/10 hover:bg-orange-500/20 border-orange-500/20 hover:border-orange-500/30";
-                  textColor = "text-orange-600 dark:text-orange-400";
-                  break;
-                case 'cafe':
-                  glassBg = "bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/20 hover:border-amber-500/30";
-                  textColor = "text-amber-600 dark:text-amber-400";
-                  break;
-                case 'brunch':
-                  glassBg = "bg-yellow-500/10 hover:bg-yellow-500/20 border-yellow-500/20 hover:border-yellow-500/30";
-                  textColor = "text-yellow-600 dark:text-yellow-400";
-                  break;
-                case 'restaurant':
-                  glassBg = "bg-red-500/10 hover:bg-red-500/20 border-red-500/20 hover:border-red-500/30";
-                  textColor = "text-red-600 dark:text-red-400";
-                  break;
-              }
-
-              return (
-                <div
-                  key={option.id}
-                  onClick={() => handleCategorySelect(option)}
-                  className={cn(
-                    "group flex flex-col items-center justify-center rounded-2xl border-2 p-5 text-card-foreground shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 cursor-pointer space-y-2 backdrop-blur-md",
-                    glassBg
-                  )}
-                >
-                  <Icon className={cn("h-8 w-8 mb-1 transition-transform duration-300 group-hover:scale-110", textColor)} />
-                  <h3 className={cn("text-md font-bold transition-colors duration-300", textColor)}>{option.label}</h3>
-                  <p className="text-xs text-center text-muted-foreground/90 font-medium">{option.description}</p>
-                </div>
-              )
-            })}
-          </div>
-        </CardContent>
-
-        <Dialog open={!!pendingVisit} onOpenChange={(open) => !open && setPendingVisit(null)}>
-          <DialogContent className="sm:max-w-md rounded-3xl">
-            <DialogHeader className="items-center text-center">
-              <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4 animate-bounce">
-                <MapPin className="h-8 w-8 text-primary" />
-              </div>
-              <DialogTitle className="text-2xl font-black font-headline tracking-tight">Où avez-vous mangé ?</DialogTitle>
-              <DialogDescription className="text-base font-medium">
-                Le lieu <span className="text-primary font-bold">"{pendingVisit?.placeName}"</span> appartient à plusieurs catégories. Choisissez celle qui convient pour cette sortie :
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid grid-cols-2 gap-3 py-4">
-              {pendingVisit?.possibleCategories?.map((catLabel) => {
-                const option = outingOptions.find(o => o.label === catLabel) || outingOptions[0];
-                const Icon = option.icon;
-                return (
-                  <Button
-                    key={catLabel}
-                    variant="outline"
-                    className={cn(
-                      "flex flex-col items-center justify-center h-28 gap-2 rounded-2xl border-2 transition-all duration-300 hover:scale-105 active:scale-95",
-                      option.bgClass,
-                      option.hoverClass,
-                      "border-muted hover:border-primary/50"
-                    )}
-                    onClick={() => resolvePendingVisit(catLabel)}
-                  >
-                    <Icon className={cn("h-7 w-7", option.colorClass)} />
-                    <span className={cn("font-bold text-sm", option.colorClass)}>{catLabel}</span>
-                  </Button>
-                );
-              })}
-            </div>
-          </DialogContent>
-        </Dialog>
-      </Card>
-    </div>
-  );
 }

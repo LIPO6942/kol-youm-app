@@ -55,6 +55,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const currentUidRef = useRef<string | null>(null);
+  const hasLoadedProfileRef = useRef(false);
+  const userUid = user?.uid ?? null;
 
   // Écoute des mises à jour en temps réel des classements de films (bidirectionnel) et des suppressions
   useEffect(() => {
@@ -413,22 +416,43 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [user]);
 
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      setLoading(true);
-      if (user) {
-        setUser(user);
-        const profile = await fetchAndSetProfile(user.uid);
-        // The Firestore listener will provide real-time updates and merge data
-        if (!profile) {
-          setLoading(false);
+    const unsubscribeAuth = onAuthStateChanged(auth, async (nextUser) => {
+      if (nextUser) {
+        const isSameLoadedUser =
+          currentUidRef.current === nextUser.uid && hasLoadedProfileRef.current;
+        if (!isSameLoadedUser) {
+          setLoading(true);
+        }
+        currentUidRef.current = nextUser.uid;
+        setUser(prev => {
+          if (
+            prev &&
+            prev.uid === nextUser.uid &&
+            prev.email === nextUser.email &&
+            prev.displayName === nextUser.displayName &&
+            prev.photoURL === nextUser.photoURL
+          ) {
+            return prev;
+          }
+          return nextUser;
+        });
+        if (!isSameLoadedUser) {
+          const profile = await fetchAndSetProfile(nextUser.uid);
+          if (profile) {
+            hasLoadedProfileRef.current = true;
+          } else {
+            setLoading(false);
+          }
         }
         // 🔄 Rejouer les opérations offline en attente au login
-        flushPendingOps(user.uid).then(({ success, failed }) => {
+        flushPendingOps(nextUser.uid).then(({ success, failed }) => {
           if (success > 0 || failed > 0) {
             console.log(`[OfflineSync] Au login : ${success} op(s) rejouée(s), ${failed} échec(s)`);
           }
         }).catch(() => {});
       } else {
+        currentUidRef.current = null;
+        hasLoadedProfileRef.current = false;
         setUser(null);
         setUserProfile(null);
         setLoading(false);
@@ -456,10 +480,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     let unsubscribe = () => {};
 
-    if (user) {
+    if (userUid) {
       // Use onSnapshot to listen for real-time updates from Firestore
-      unsubscribe = onSnapshot(doc(firestoreDb, "users", user.uid), async (doc) => {
-        const localProfile = await getUserFromDb(user.uid);
+      unsubscribe = onSnapshot(doc(firestoreDb, "users", userUid), async (docSnap) => {
+        const localProfile = await getUserFromDb(userUid);
         let finalProfile: UserProfile | null = localProfile || null;
 
         let localStoredRankings: Record<string, any> = {};
@@ -469,8 +493,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           } catch {}
         }
 
-        if (doc.exists()) {
-          const firestoreData = doc.data() as UserProfile;
+        if (docSnap.exists()) {
+          const firestoreData = docSnap.data() as UserProfile;
           
           // Ensure wardrobe is always an array and de-duplicated
           const firestoreWardrobe = firestoreData.wardrobe || [];
@@ -507,7 +531,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           // Merge Firestore data with sensitive local data, categories, dates, and rankings
           finalProfile = {
             ...firestoreData, // Base from Firestore (includes synced wardrobe)
-            uid: user.uid, 
+            uid: userUid, 
             wardrobe: uniqueItems, // Use de-duplicated wardrobe
             fullBodyPhotoUrl: localProfile?.fullBodyPhotoUrl, // Keep local
             closeupPhotoUrl: localProfile?.closeupPhotoUrl, // Keep local
@@ -561,7 +585,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           finalProfile.completedCapsules = mergedCapsules;
           finalProfile.favoritesSavoir = mergedFavorites;
 
-          await storeUserInDb(user.uid, finalProfile);
+          await storeUserInDb(userUid, finalProfile);
         } else if (localProfile) {
           finalProfile = {
             ...localProfile,
@@ -571,8 +595,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             ),
           };
         }
-        
-        setUserProfile(finalProfile ?? null);
+
+        if (finalProfile) {
+          hasLoadedProfileRef.current = true;
+        }
+        setUserProfile(prev => {
+          const next = finalProfile ?? null;
+          if (prev === next) return prev;
+          if (prev && next) {
+            try {
+              if (JSON.stringify(prev) === JSON.stringify(next)) {
+                return prev;
+              }
+            } catch {
+              // ignore serialization edge cases
+            }
+          }
+          return next;
+        });
         setLoading(false);
       });
     } else {
@@ -586,7 +626,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         console.warn("Failed unsubscribe", e);
       }
     };
-  }, [user]);
+  }, [userUid]);
 
   // Assainissement et réparation unique des données de films au chargement
   const hasHealedMoviesRef = useRef(false);

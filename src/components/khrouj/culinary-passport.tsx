@@ -589,19 +589,89 @@ function LearnedRulesModal({
   );
 }
 
+// ── Pastilles partagées Adresses / Plats cultes ─────────────────────────────
+function SpecialtyTabPills({
+  modalTab,
+  onSelectTab,
+  placesCount,
+  checklistCompletedCount,
+}: {
+  modalTab: 'places' | 'checklist';
+  onSelectTab: (tab: 'places' | 'checklist') => void;
+  placesCount: number;
+  checklistCompletedCount: number;
+}) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-black/25 border border-white/15 w-fit max-w-full relative z-20"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={() => onSelectTab('places')}
+        className={cn(
+          'text-xs font-bold px-3 py-1 rounded-lg transition-all cursor-pointer whitespace-nowrap',
+          modalTab === 'places'
+            ? 'bg-white text-slate-950 shadow-sm'
+            : 'text-white/90 hover:text-white'
+        )}
+      >
+        Adresses ({placesCount})
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelectTab('checklist')}
+        className={cn(
+          'text-xs font-bold px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
+          modalTab === 'checklist'
+            ? 'bg-white text-slate-950 shadow-sm'
+            : 'text-white/90 hover:text-white'
+        )}
+      >
+        <span>Plats cultes</span>
+        <span
+          className={cn(
+            'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
+            modalTab === 'checklist'
+              ? 'bg-emerald-500/15 text-emerald-700'
+              : 'bg-white/25 text-white'
+          )}
+        >
+          {checklistCompletedCount} · ∞
+        </span>
+      </button>
+    </div>
+  );
+}
+
 // ── Swipeable Carousel Collection ──────────────────────────────────────────────
 function CollectionCarousel({
   stats,
   open,
   onClose,
   onDishClick,
+  visits,
+  outsideTastings,
+  placeFilter,
+  rules,
+  onMarkOutside,
+  onRemoveManual,
+  onAddExtraOutside,
 }: {
   stats: CategoryStat[];
   open: boolean;
   onClose: () => void;
   onDishClick?: (dishName: string, placeName: string, cuisine: string) => void;
+  visits: VisitLog[];
+  outsideTastings: Record<string, OutsideChecklistTasting>;
+  placeFilter: PassportPlaceCategoryFilter;
+  rules: Record<string, string>;
+  onMarkOutside: (dishId: string, label: string, place?: string, cuisineOverride?: string) => Promise<void>;
+  onRemoveManual: (dishId: string, label: string, cuisineOverride?: string) => Promise<void>;
+  onAddExtraOutside: (dishLabel: string, place?: string, cuisineOverride?: string) => Promise<void>;
 }) {
   const [currentIdx, setCurrentIdx] = useState(0);
+  const [carouselTab, setCarouselTab] = useState<'places' | 'checklist'>('places');
   const [dragOffset, setDragOffset] = useState(0);
   const startX = useRef<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -646,9 +716,17 @@ function CollectionCarousel({
   const meta = getCuisineMeta(s.category);
   const isFirst = safeIdx === 0;
   const isLast = safeIdx === stats.length - 1;
+  const checklistResult = getCuisineIconicChecklist(
+    s.category,
+    visits,
+    outsideTastings,
+    placeFilter,
+    rules
+  );
+  const checklistCompletedCount = checklistResult.unlocked.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[140] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
         className="absolute inset-0 bg-black/65 backdrop-blur-md transition-opacity"
         onClick={onClose}
@@ -657,9 +735,12 @@ function CollectionCarousel({
       <div className="relative w-full sm:max-w-md flex flex-col overflow-hidden rounded-t-[2rem] sm:rounded-[2rem] shadow-2xl bg-card border border-border/80 max-h-[90dvh] animate-in fade-in zoom-in-95 duration-200">
         <div
           className={cn(
-            'relative flex flex-col items-center justify-center pt-7 pb-6 px-6 text-white select-none overflow-hidden bg-gradient-to-br',
+            'relative flex flex-col items-center justify-center pt-7 pb-5 px-5 text-white select-none overflow-hidden shrink-0 bg-gradient-to-br',
             meta.gradient
           )}
+          style={{
+            backgroundImage: `linear-gradient(135deg, ${meta.gradStart}, ${meta.gradEnd})`,
+          }}
           ref={containerRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -671,7 +752,8 @@ function CollectionCarousel({
 
           <button
             type="button"
-            className="absolute top-4 right-4 h-8 w-8 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center hover:bg-white/30 transition-colors shadow-sm cursor-pointer"
+            className="absolute top-4 right-4 h-8 w-8 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center hover:bg-white/30 transition-colors shadow-sm cursor-pointer z-20"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={onClose}
           >
             <X className="h-4 w-4 text-white" />
@@ -684,7 +766,7 @@ function CollectionCarousel({
           </div>
 
           <div
-            className="text-6xl mb-2.5 mt-2 drop-shadow-md transition-transform duration-300"
+            className="text-5xl mb-2 mt-2 drop-shadow-md transition-transform duration-300"
             style={{ transform: `translateX(${dragOffset * 0.05}px)` }}
           >
             {meta.flag}
@@ -694,24 +776,50 @@ function CollectionCarousel({
             {s.category}
           </h2>
 
-          <div className="flex items-center gap-2 mt-2.5">
+          <div className="flex items-center justify-center flex-wrap gap-1.5 mt-2">
             <Badge className="bg-white/20 hover:bg-white/20 text-white border-white/30 text-[11px] font-bold backdrop-blur-sm px-2.5 py-0.5">
               {s.count} {s.count > 1 ? 'escales' : 'escale'}
             </Badge>
             <Badge className="bg-white/20 hover:bg-white/20 text-white border-white/30 text-[11px] font-bold backdrop-blur-sm px-2.5 py-0.5">
               {s.percentage}% du carnet
             </Badge>
+            <Badge className="bg-black/25 hover:bg-black/25 text-white border-white/15 text-[11px] font-bold px-2.5 py-0.5">
+              {checklistCompletedCount} débloqué{checklistCompletedCount > 1 ? 's' : ''} dehors · ∞
+            </Badge>
+          </div>
+
+          <div className="mt-3">
+            <SpecialtyTabPills
+              modalTab={carouselTab}
+              onSelectTab={setCarouselTab}
+              placesCount={s.topPlaces.length}
+              checklistCompletedCount={checklistCompletedCount}
+            />
           </div>
 
           {stats.length > 1 && (
-            <p className="mt-2.5 text-[10px] font-semibold text-white/75 tracking-wide flex items-center gap-1.5">
+            <p className="mt-2 text-[10px] font-semibold text-white/75 tracking-wide flex items-center gap-1.5">
               <span>←</span> Glisser pour feuilleter <span>→</span>
             </p>
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
-          {s.topPlaces.length > 0 ? (
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-2.5">
+          {carouselTab === 'checklist' ? (
+            <IconicOutsideChecklist
+              cuisine={s.category}
+              checklist={checklistResult}
+              onMarkOutside={(dishId, label, place) =>
+                onMarkOutside(dishId, label, place, s.category)
+              }
+              onRemoveManual={(dishId, label) =>
+                onRemoveManual(dishId, label, s.category)
+              }
+              onAddExtraOutside={(dishLabel, place) =>
+                onAddExtraOutside(dishLabel, place, s.category)
+              }
+            />
+          ) : s.topPlaces.length > 0 ? (
             <>
               <div className="flex items-center justify-between mb-1">
                 <p className="text-[11px] font-black text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
@@ -953,9 +1061,10 @@ export function CulinaryPassport({
   );
 
   const handleMarkOutsideTasting = useCallback(
-    async (dishId: string, label: string, place?: string) => {
-      if (!user?.uid || !activeCategory) return;
-      const key = `${activeCategory.category}::${dishId}`;
+    async (dishId: string, label: string, place?: string, cuisineOverride?: string) => {
+      const targetCuisine = cuisineOverride || activeCategory?.category;
+      if (!user?.uid || !targetCuisine) return;
+      const key = `${targetCuisine}::${dishId}`;
       await updateOutsideChecklistTasting(
         user.uid,
         key,
@@ -973,10 +1082,11 @@ export function CulinaryPassport({
   );
 
   const handleAddExtraOutside = useCallback(
-    async (dishLabel: string, place?: string) => {
-      if (!user?.uid || !activeCategory) return;
+    async (dishLabel: string, place?: string, cuisineOverride?: string) => {
+      const targetCuisine = cuisineOverride || activeCategory?.category;
+      if (!user?.uid || !targetCuisine) return;
       const slug = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const key = `${activeCategory.category}::extra_${slug}`;
+      const key = `${targetCuisine}::extra_${slug}`;
       await updateOutsideChecklistTasting(
         user.uid,
         key,
@@ -996,9 +1106,10 @@ export function CulinaryPassport({
   );
 
   const handleRemoveManualOutside = useCallback(
-    async (dishId: string, label: string) => {
-      if (!user?.uid || !activeCategory) return;
-      const key = `${activeCategory.category}::${dishId}`;
+    async (dishId: string, label: string, cuisineOverride?: string) => {
+      const targetCuisine = cuisineOverride || activeCategory?.category;
+      if (!user?.uid || !targetCuisine) return;
+      const key = `${targetCuisine}::${dishId}`;
       await updateOutsideChecklistTasting(user.uid, key, null, effectiveOutsideTastings);
       toast({ title: `${label} retiré de la checklist` });
     },
@@ -1456,23 +1567,30 @@ export function CulinaryPassport({
         open={!!activeCategory}
         onOpenChange={(open) => !open && setActiveCategoryName(null)}
       >
-        <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-lg rounded-[2rem] p-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[88dvh] flex flex-col">
+        <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-lg rounded-[2rem] p-0 gap-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[88dvh] flex flex-col">
           <div
             className={cn(
-              'p-5 sm:p-6 text-white relative overflow-hidden shrink-0 bg-gradient-to-br',
+              'p-4 sm:p-6 text-white relative overflow-hidden shrink-0 bg-gradient-to-br',
               activeMeta?.gradient || 'from-primary via-orange-500 to-amber-500'
             )}
+            style={
+              activeMeta
+                ? {
+                    backgroundImage: `linear-gradient(135deg, ${activeMeta.gradStart}, ${activeMeta.gradEnd})`,
+                  }
+                : undefined
+            }
           >
             <div className="absolute -right-4 -bottom-4 opacity-15 rotate-12 pointer-events-none select-none">
               <span className="text-[110px] leading-none">{activeMeta?.flag || '🍽️'}</span>
             </div>
-            <DialogHeader className="relative z-10 text-left space-y-2 pr-6">
+            <DialogHeader className="relative z-10 text-left space-y-2 pr-6 min-w-0 w-full">
               <div className="flex items-center gap-3">
                 <div className="h-12 w-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-sm shrink-0">
                   {activeMeta?.flag || '🍽️'}
                 </div>
-                <div>
-                  <DialogTitle className="text-2xl sm:text-3xl font-black font-headline tracking-tight uppercase text-white">
+                <div className="min-w-0">
+                  <DialogTitle className="text-2xl sm:text-3xl font-black font-headline tracking-tight uppercase text-white truncate">
                     {activeCategory?.category}
                   </DialogTitle>
                   <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -1484,7 +1602,7 @@ export function CulinaryPassport({
                       {activeCategory?.percentage}% du carnet
                     </span>
                     {hasChecklistTab && (
-                      <span className="text-[11px] font-bold bg-black/20 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+                      <span className="text-[11px] font-bold bg-black/25 px-2.5 py-0.5 rounded-full">
                         {checklistCompletedCount} débloqué{checklistCompletedCount > 1 ? 's' : ''} dehors · ∞
                       </span>
                     )}
@@ -1496,47 +1614,19 @@ export function CulinaryPassport({
               </DialogDescription>
 
               {hasChecklistTab && (
-                <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/20 backdrop-blur-sm w-fit pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setModalTab('places')}
-                    className={cn(
-                      'text-xs font-bold px-3 py-1 rounded-lg transition-all cursor-pointer',
-                      modalTab === 'places'
-                        ? 'bg-white text-slate-950 shadow-sm'
-                        : 'text-white/80 hover:text-white'
-                    )}
-                  >
-                    Adresses ({activeCategory?.topPlaces.length || 0})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalTab('checklist')}
-                    className={cn(
-                      'text-xs font-bold px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5',
-                      modalTab === 'checklist'
-                        ? 'bg-white text-slate-950 shadow-sm'
-                        : 'text-white/80 hover:text-white'
-                    )}
-                  >
-                    <span>Plats cultes</span>
-                    <span
-                      className={cn(
-                        'text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none',
-                        modalTab === 'checklist'
-                          ? 'bg-emerald-500/15 text-emerald-700'
-                          : 'bg-white/20 text-white'
-                      )}
-                    >
-                      {checklistCompletedCount} · ∞
-                    </span>
-                  </button>
+                <div className="pt-0.5">
+                  <SpecialtyTabPills
+                    modalTab={modalTab}
+                    onSelectTab={setModalTab}
+                    placesCount={activeCategory?.topPlaces.length || 0}
+                    checklistCompletedCount={checklistCompletedCount}
+                  />
                 </div>
               )}
             </DialogHeader>
           </div>
 
-          <div className="p-5 space-y-2.5 bg-card overflow-y-auto flex-1">
+          <div className="p-5 space-y-2.5 bg-card overflow-y-auto flex-1 min-h-0">
             {modalTab === 'checklist' && hasChecklistTab && activeCategory ? (
               <IconicOutsideChecklist
                 cuisine={activeCategory.category}
@@ -1603,6 +1693,13 @@ export function CulinaryPassport({
         open={isCollectionOpen}
         onClose={() => setIsCollectionOpen(false)}
         onDishClick={handleOpenReclassifyDish}
+        visits={visits || []}
+        outsideTastings={effectiveOutsideTastings}
+        placeFilter={placeFilter}
+        rules={effectiveRules}
+        onMarkOutside={handleMarkOutsideTasting}
+        onRemoveManual={handleRemoveManualOutside}
+        onAddExtraOutside={handleAddExtraOutside}
       />
 
       {/* Modale d'apprentissage pour les plats sans spécialité */}
