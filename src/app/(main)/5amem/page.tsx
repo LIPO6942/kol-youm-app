@@ -29,7 +29,22 @@ import type {
   CapsuleSessionVariants,
   ReserveChallengeKind,
   UnlockedReserveReward,
+  CineMindState,
 } from '@/lib/5amem/capsule-types';
+import {
+  createEmptyCineMindState,
+  loadLocalCineMindState,
+  saveLocalCineMindState,
+  mergeCineMindStates,
+  getCanonicalCapsuleCompletionId,
+  recordCapsuleCompletionForCineMind,
+  attachGeneratedCineMindChallenge,
+  submitCineMindAnswer,
+  dismissAnsweredCineMindChallenge,
+  computeAdaptiveDifficulty,
+  extractTfarrejCineMindWorks,
+  buildLocalMetadataFallbackChallenge,
+} from '@/lib/5amem/cinemind-challenge';
 import {
   loadAndRotateSessionVariants,
   describeSessionVariants,
@@ -80,6 +95,7 @@ import {
   sync5amemCapsulesToFirestore,
   saveLetterReserveToFirestore,
   saveCompletedCapsuleToFirestore,
+  saveCineMindStateToFirestore,
 } from '@/lib/firebase/firestore';
 import { generateDailyCapsuleAction } from '@/app/actions/generate-daily-capsule';
 import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
@@ -87,6 +103,7 @@ import CapsuleTunnel from '@/components/5amem/capsule-tunnel';
 import CapsuleCompletedView from '@/components/5amem/capsule-completed-view';
 import CarnetSavoirsModal from '@/components/5amem/carnet-savoirs-modal';
 import LetterReserveCard from '@/components/5amem/letter-reserve-card';
+import CineMindMysteryCard from '@/components/5amem/cinemind-mystery-card';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
@@ -119,6 +136,11 @@ export default function AmemPage() {
   const [reserveState, setReserveState] = useState<LetterReserveState>(() =>
     createEmptyLetterReserveState()
   );
+  const [cineMindState, setCineMindState] = useState<CineMindState>(() =>
+    createEmptyCineMindState()
+  );
+  const [isGeneratingCineMind, setIsGeneratingCineMind] = useState(false);
+  const cineMindGeneratingTriggerRef = useRef<string | null>(null);
   const [sessionVariants, setSessionVariants] = useState<CapsuleSessionVariants>({
     step1: 'fill_blank',
     step2: 'guess_nuance',
@@ -181,6 +203,9 @@ export default function AmemPage() {
       setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
       setStreak(calculateCurrentStreak());
       setReserveState(loadLocalLetterReserveState());
+      setCineMindState(
+        mergeCineMindStates(loadLocalCineMindState(), userProfileRef.current?.cineMindState)
+      );
       setCapsulesByLang((prev) => ({
         fr: doneFr ? null : prev.fr,
         en: doneEn ? null : prev.en,
@@ -195,13 +220,113 @@ export default function AmemPage() {
     };
     window.addEventListener('storage', syncLocalState);
     window.addEventListener('kolyoum_5amem_updated', syncLocalState);
+    window.addEventListener('kolyoum_cinemind_updated', syncLocalState);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('storage', syncLocalState);
       window.removeEventListener('kolyoum_5amem_updated', syncLocalState);
+      window.removeEventListener('kolyoum_cinemind_updated', syncLocalState);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
+
+  const generateAndAttachCineMindChallenge = useCallback(
+    async (baseState?: CineMindState) => {
+      const currentLatest =
+        baseState ||
+        mergeCineMindStates(loadLocalCineMindState(), userProfileRef.current?.cineMindState);
+      const pending = currentLatest.pendingTrigger;
+      if (!pending || currentLatest.activeChallenge) return;
+
+      const triggerKey = `${pending.cycleNumber}_${pending.triggerCapsuleId}`;
+      if (cineMindGeneratingTriggerRef.current === triggerKey) return;
+      cineMindGeneratingTriggerRef.current = triggerKey;
+      setIsGeneratingCineMind(true);
+
+      try {
+        const latestProfile = userProfileRef.current;
+        const { watched, watchlist } = extractTfarrejCineMindWorks(latestProfile);
+        const difficulty = computeAdaptiveDifficulty(currentLatest);
+        const lastMediaType = currentLatest.history?.[0]?.answerMediaType ?? null;
+        const clientGroqKey =
+          typeof window !== 'undefined'
+            ? localStorage.getItem('kolyoum_groq_api_key') || undefined
+            : undefined;
+
+        let challenge = null;
+        try {
+          const res = await fetch('/api/cinemind-challenge', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              cycleNumber: pending.cycleNumber,
+              triggerCapsuleId: pending.triggerCapsuleId,
+              difficulty,
+              watchedWorks: watched.slice(0, 80),
+              watchlistWorks: watchlist.slice(0, 30),
+              usedExpressionHashes: currentLatest.usedExpressionHashes.slice(-150),
+              usedWorkKeys: currentLatest.usedWorkKeys.slice(-150),
+              lastMediaType,
+              clientGroqKey,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.success && data?.challenge) {
+              challenge = data.challenge;
+            }
+          }
+        } catch {
+          // Fallback local vérifié juste en dessous
+        }
+
+        if (!challenge) {
+          challenge = buildLocalMetadataFallbackChallenge({
+            cycleNumber: pending.cycleNumber,
+            triggerCapsuleId: pending.triggerCapsuleId,
+            difficulty,
+            userProfile: latestProfile,
+            usedWorkKeys: currentLatest.usedWorkKeys,
+          });
+        }
+
+        const freshest = mergeCineMindStates(
+          loadLocalCineMindState(),
+          userProfileRef.current?.cineMindState
+        );
+        const updated = attachGeneratedCineMindChallenge(freshest, challenge);
+        saveLocalCineMindState(updated);
+        setCineMindState(updated);
+        if (user?.uid && user.uid !== 'guest') {
+          saveCineMindStateToFirestore(user.uid, updated).catch(() => { });
+        }
+      } finally {
+        setIsGeneratingCineMind(false);
+        cineMindGeneratingTriggerRef.current = null;
+      }
+    },
+    [user?.uid]
+  );
+
+  // Synchro Cloud Firestore bidirectionnelle pour CinéMind (compteur 3 capsules + défis + historique)
+  useEffect(() => {
+    if (authLoading) return;
+
+    const mergedCineMind = mergeCineMindStates(
+      loadLocalCineMindState(),
+      userProfileRef.current?.cineMindState
+    );
+    saveLocalCineMindState(mergedCineMind);
+    setCineMindState((prev) => {
+      const prevSig = `${prev.updatedAt}|${prev.capsulesInCycle}|${prev.totalPoints}|${prev.activeChallenge?.id || ''}|${prev.activeChallenge?.answeredAt || ''}|${prev.pendingTrigger?.cycleNumber || ''}|${prev.history.length}`;
+      const nextSig = `${mergedCineMind.updatedAt}|${mergedCineMind.capsulesInCycle}|${mergedCineMind.totalPoints}|${mergedCineMind.activeChallenge?.id || ''}|${mergedCineMind.activeChallenge?.answeredAt || ''}|${mergedCineMind.pendingTrigger?.cycleNumber || ''}|${mergedCineMind.history.length}`;
+      return prevSig === nextSig ? prev : mergedCineMind;
+    });
+
+    if (mergedCineMind.pendingTrigger && !mergedCineMind.activeChallenge) {
+      generateAndAttachCineMindChallenge(mergedCineMind);
+    }
+  }, [authLoading, user?.uid, userProfile?.cineMindState, generateAndAttachCineMindChallenge]);
 
   // Synchro Cloud Firestore bidirectionnelle + initialisation Réserve de lettres (6/7/8 capsules)
   useEffect(() => {
@@ -548,10 +673,72 @@ export default function AmemPage() {
     [completedByLang, bonusRecord, selectedLang, user?.uid]
   );
 
+  const recordCineMindOnCapsuleFinish = useCallback(
+    (record: CompletedCapsuleRecord) => {
+      const capsuleId = getCanonicalCapsuleCompletionId(record);
+      const currentLatest = mergeCineMindStates(
+        loadLocalCineMindState(),
+        userProfileRef.current?.cineMindState
+      );
+      const { state: nextState, triggered } = recordCapsuleCompletionForCineMind({
+        state: currentLatest,
+        capsuleId,
+      });
+      if (nextState === currentLatest) return;
+
+      saveLocalCineMindState(nextState);
+      setCineMindState(nextState);
+      if (user?.uid && user.uid !== 'guest') {
+        saveCineMindStateToFirestore(user.uid, nextState).catch(() => { });
+      }
+      if (triggered) {
+        generateAndAttachCineMindChallenge(nextState);
+      }
+    },
+    [user?.uid, generateAndAttachCineMindChallenge]
+  );
+
+  const handleSubmitCineMindAnswer = useCallback(
+    (optionId: string) => {
+      const currentLatest = mergeCineMindStates(
+        loadLocalCineMindState(),
+        userProfileRef.current?.cineMindState
+      );
+      const nextState = submitCineMindAnswer(currentLatest, optionId);
+      if (nextState === currentLatest) return;
+
+      saveLocalCineMindState(nextState);
+      setCineMindState(nextState);
+      if (user?.uid && user.uid !== 'guest') {
+        saveCineMindStateToFirestore(user.uid, nextState).catch(() => { });
+      }
+    },
+    [user?.uid]
+  );
+
+  const handleDismissCineMindChallenge = useCallback(() => {
+    const currentLatest = mergeCineMindStates(
+      loadLocalCineMindState(),
+      userProfileRef.current?.cineMindState
+    );
+    const { state: nextState, triggeredNext } = dismissAnsweredCineMindChallenge(currentLatest);
+    if (nextState === currentLatest) return;
+
+    saveLocalCineMindState(nextState);
+    setCineMindState(nextState);
+    if (user?.uid && user.uid !== 'guest') {
+      saveCineMindStateToFirestore(user.uid, nextState).catch(() => { });
+    }
+    if (triggeredNext) {
+      generateAndAttachCineMindChallenge(nextState);
+    }
+  }, [user?.uid, generateAndAttachCineMindChallenge]);
+
   const handleCapsuleCompleted = useCallback(
     (record: CompletedCapsuleRecord) => {
       const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
       recordLettersFromFinishedCapsule(capsulesByLang[lang]);
+      recordCineMindOnCapsuleFinish(record);
       setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
       // Supprimer immédiatement la capsule jouée du cache jouable pour qu'elle ne puisse plus réapparaître
       setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
@@ -559,19 +746,20 @@ export default function AmemPage() {
       setIsTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
     },
-    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, capsulesByLang]
+    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, recordCineMindOnCapsuleFinish, capsulesByLang]
   );
 
   const handleBonusCompleted = useCallback(
     (record: CompletedCapsuleRecord) => {
       recordLettersFromFinishedCapsule(bonusCapsule);
+      recordCineMindOnCapsuleFinish(record);
       setBonusRecord(record);
       setBonusCapsule(null);
       setStreak(record.streak);
       setIsBonusTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
     },
-    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, bonusCapsule]
+    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, recordCineMindOnCapsuleFinish, bonusCapsule]
   );
 
   const handleAddReserveToWatchlist = useCallback(
@@ -835,6 +1023,17 @@ export default function AmemPage() {
           {completedTodayCount}/2
         </div>
       </div>
+
+      {/* ── DÉFI CINÉMIND DÉBLOQUÉ (après 3 capsules complétées) ── */}
+      {(cineMindState.activeChallenge || cineMindState.pendingTrigger) && (
+        <CineMindMysteryCard
+          state={cineMindState}
+          isGenerating={isGeneratingCineMind}
+          onSubmitAnswer={handleSubmitCineMindAnswer}
+          onDismissChallenge={handleDismissCineMindChallenge}
+          onRetryGenerate={() => generateAndAttachCineMindChallenge()}
+        />
+      )}
 
       {/* ── DÉFI RÉSERVE DE LETTRES DÉBLOQUÉ (prioritaire dès que prêt) ── */}
       {reserveState.pendingReward && (
@@ -1107,6 +1306,16 @@ export default function AmemPage() {
           onAddToWatchlist={handleAddReserveToWatchlist}
           onReveal={attachRewardToCurrentCapsule}
           onCompleteCycle={handleCompleteReserveCycle}
+        />
+      )}
+
+      {/* ── CARTE PROGRESSION CINÉMIND (en attente du prochain palier de 3 capsules) ── */}
+      {!cineMindState.activeChallenge && !cineMindState.pendingTrigger && (
+        <CineMindMysteryCard
+          state={cineMindState}
+          isGenerating={isGeneratingCineMind}
+          onSubmitAnswer={handleSubmitCineMindAnswer}
+          onDismissChallenge={handleDismissCineMindChallenge}
         />
       )}
 

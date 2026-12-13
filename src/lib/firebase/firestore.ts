@@ -4,8 +4,9 @@ import { db as firestoreDb } from "./client";
 import { getUserFromDb, storeUserInDb } from "@/lib/indexeddb";
 import { mergeVisits, validateVisitsMutation } from "@/lib/khrouj-visits-manager";
 import { withOfflineFallback } from "@/lib/offline-sync-queue";
-import type { CompletedCapsuleRecord, LetterReserveState } from "@/lib/5amem/capsule-types";
+import type { CompletedCapsuleRecord, LetterReserveState, CineMindState } from "@/lib/5amem/capsule-types";
 import { mergeCompletedCapsules, mergeFavoritesSavoir, type SavedSavoirItem } from "@/lib/5amem/capsule-storage";
+import { mergeCineMindStates, saveLocalCineMindState } from "@/lib/5amem/cinemind-challenge";
 
 // ── Déclaré ici en premier pour éviter tout problème de TDZ ou de bundling ──
 export const isTestMovieTitle = (title?: any): boolean => {
@@ -305,6 +306,7 @@ export type UserProfile = {
     completedCapsules?: CompletedCapsuleRecord[];
     favoritesSavoir?: SavedSavoirItem[];
     letterReserveState?: LetterReserveState;
+    cineMindState?: CineMindState;
     // Tfarrej preferences
     preferredCountries?: string[];
     preferredMinRating?: number;
@@ -2273,6 +2275,56 @@ export async function saveLetterReserveToFirestore(
     } catch (err) {
         console.warn('[5amem Cloud Sync] Erreur sauvegarde réserve lettres:', err);
         return false;
+    }
+}
+
+/**
+ * Sauvegarde l'état CinéMind (compteur 3 capsules, défis, historique, points) sur Firestore + IndexedDB.
+ */
+export async function saveCineMindStateToFirestore(
+    uid: string,
+    cineMindState: CineMindState
+): Promise<CineMindState | null> {
+    if (!uid || uid === 'guest') return null;
+    try {
+        const userRef = doc(firestoreDb, 'users', uid);
+        let remoteState: CineMindState | null = null;
+
+        try {
+            const snap = await getDoc(userRef);
+            if (snap.exists() && snap.data()?.cineMindState) {
+                remoteState = snap.data()!.cineMindState as CineMindState;
+            }
+        } catch {}
+
+        const localProfile = await getUserFromDb(uid);
+        const merged = stripUndefinedDeep(
+            mergeCineMindStates(
+                mergeCineMindStates(cineMindState, localProfile?.cineMindState),
+                remoteState
+            )
+        ) as CineMindState;
+
+        await setDoc(userRef, { cineMindState: merged }, { merge: true });
+
+        saveLocalCineMindState(merged);
+        if (localProfile) {
+            await storeUserInDb(uid, {
+                ...localProfile,
+                cineMindState: merged,
+            });
+        }
+
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('kolyoum_cinemind_updated', {
+                detail: { cineMindState: merged },
+            }));
+        }
+
+        return merged;
+    } catch (err) {
+        console.warn('[CinéMind Cloud Sync] Erreur sauvegarde:', err);
+        return null;
     }
 }
 

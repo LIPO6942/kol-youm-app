@@ -340,3 +340,93 @@ export interface CapsuleSessionVariants {
   /** Mode diversifié du jeu Rappel de mots appris (un seul par capsule) */
   wordRecallMode?: WordRecallMode;
 }
+
+// ── CINEMIND : L'expression mystère (toutes les 3 capsules complétées) ─────
+
+export type CineMindDifficulty = 'easy' | 'medium' | 'hard';
+export type CineMindMediaType = 'movie' | 'tv';
+export type CineMindChallengeMode = 'quote' | 'metadata_clue';
+
+export interface CineMindChallengeOption {
+  id: string;
+  title: string;
+  mediaType: CineMindMediaType;
+  year?: number | null;
+  posterUrl?: string | null;
+}
+
+export interface CineMindChallenge {
+  id: string;
+  cycleNumber: number;
+  triggerCapsuleId: string;
+  createdAt: number;
+  mode: CineMindChallengeMode;
+  promptText: string;
+  answerTitle: string;
+  answerMediaType: CineMindMediaType;
+  answerYear?: number | null;
+  posterUrl?: string | null;
+  /** Personnage associé, renseigné uniquement si vérifié par la source */
+  character?: string | null;
+  /** Contexte sans spoiler majeur révélé après la réponse */
+  context: string;
+  sourceLabel: string;
+  sourceUrl?: string | null;
+  options: CineMindChallengeOption[];
+  correctOptionId: string;
+  /** True uniquement si les 4 propositions partagent le même type (ne révèle pas la réponse) */
+  showMediaTypeHint: boolean;
+  difficulty: CineMindDifficulty;
+  pointsValue: number;
+  isFromWatchedHistory: boolean;
+  workKey: string;
+  expressionHash: string;
+  selectedOptionId?: string | null;
+  isCorrect?: boolean;
+  pointsEarned?: number;
+  answeredAt?: number;
+}
+
+export interface CineMindHistoryEntry {
+  id: string;
+  cycleNumber: number;
+  mode: CineMindChallengeMode;
+  promptText: string;
+  answerTitle: string;
+  answerMediaType: CineMindMediaType;
+  answerYear?: number | null;
+  posterUrl?: string | null;
+  character?: string | null;
+  context: string;
+  sourceLabel: string;
+  sourceUrl?: string | null;
+  difficulty: CineMindDifficulty;
+  isCorrect: boolean;
+  pointsEarned: number;
+  answeredAt: number;
+  workKey: string;
+  expressionHash: string;
+}
+
+export interface CineMindPendingTrigger {
+  cycleNumber: number;
+  triggerCapsuleId: string;
+  triggeredAt: number;
+}
+
+export interface CineMindState {
+  capsulesInCycle: number; // 0..2 avant le prochain palier de 3
+  cyclesCompletedCount: number;
+  totalPoints: number;
+  totalAnswered: number;
+  totalCorrect: number;
+  currentStreak: number;
+  recentResults: boolean[];
+  processedCapsuleIds: string[];
+  usedExpressionHashes: string[];
+  usedWorkKeys: string[];
+  pendingTrigger: CineMindPendingTrigger | null;
+  activeChallenge: CineMindChallenge | null;
+  history: CineMindHistoryEntry[];
+  updatedAt: number;
+}
