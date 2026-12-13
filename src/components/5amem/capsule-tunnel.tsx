@@ -32,7 +32,7 @@ import type {
   ExpressionLanguage,
   CapsuleSessionVariants,
 } from '@/lib/5amem/capsule-types';
-import ScrabbleBoard from './scrabble-board';
+import ScrabbleBoard, { type ScrabbleSolveMetrics } from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
 import StepExpressionReviewStory from './step-expression-review-story';
 import StepWordRecall from './step-word-recall';
@@ -41,6 +41,7 @@ import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
 import WordRevealText from './word-reveal-text';
 import { soundFX } from '@/lib/5amem/sound-fx';
+import { computeCapsuleSchoolGrade } from '@/lib/5amem/capsule-grading';
 import {
   resolveStep5VariantForLanguage,
   normalizeStepOrder,
@@ -119,6 +120,16 @@ export default function CapsuleTunnel({
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
   const [showWordExplanation, setShowWordExplanation] = useState(false);
+  const performanceRef = React.useRef({
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: true,
+    step6FirstTry: true,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    scrabbleHintsUsed: 0,
+    scrabbleRevealedSolution: false,
+  });
   const [imgSrc, setImgSrc] = useState(
     capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg'
   );
@@ -150,14 +161,25 @@ export default function CapsuleTunnel({
     }
   }, [capsule.expression.expression, isEn]);
 
-  const registerStepSolved = (firstTry: boolean, setter: (v: boolean) => void) => {
+  const registerStepSolved = (
+    stepKey: 'step1FirstTry' | 'step2FirstTry' | 'step3FirstTry' | 'step6FirstTry' | 'step4',
+    firstTry: boolean,
+    setter: (v: boolean) => void
+  ) => {
+    if (stepKey !== 'step4') {
+      performanceRef.current[stepKey] = firstTry;
+    }
     setter(true);
     if (firstTry) {
       setCombo((c) => Math.min(5, c + 1));
     }
   };
 
-  const handleScrabbleSolved = useCallback(() => {
+  const handleScrabbleSolved = useCallback((metrics?: ScrabbleSolveMetrics) => {
+    if (metrics) {
+      performanceRef.current.scrabbleHintsUsed = metrics.hintsUsed;
+      performanceRef.current.scrabbleRevealedSolution = metrics.revealedSolution;
+    }
     setIsScrabbleSolved(true);
     try {
       confetti({
@@ -194,6 +216,20 @@ export default function CapsuleTunnel({
 
   const handleFinalFinish = () => {
     const review = capsule.expressionReview;
+    const perf = performanceRef.current;
+    const schoolGrade = computeCapsuleSchoolGrade({
+      language: lang,
+      step1FirstTry: perf.step1FirstTry,
+      step2FirstTry: perf.step2FirstTry,
+      step3FirstTry: perf.step3FirstTry,
+      step4CorrectCount: perf.step4CorrectCount,
+      step4TotalCount: perf.step4TotalCount,
+      hasWordRecall: Boolean(capsule.wordRecall),
+      step6FirstTry: perf.step6FirstTry,
+      scrabbleHintsUsed: perf.scrabbleHintsUsed,
+      scrabbleRevealedSolution: perf.scrabbleRevealedSolution,
+    });
+
     const record = saveCompletedCapsule({
       date: capsule.date,
       completedAt: Date.now(),
@@ -222,6 +258,7 @@ export default function CapsuleTunnel({
       scrabbleWord: capsule.climax.targetWord,
       quizSuccess,
       comboScore: combo,
+      schoolGrade,
       storyTitle: capsule.climax.storyTitle,
       storyUrl: wikipediaUrl,
       isBonus,
@@ -353,7 +390,7 @@ export default function CapsuleTunnel({
                   <StepExpressionReviewStory
                     review={capsule.expressionReview}
                     bannerImageUrl={capsule.stepImages?.step1}
-                    onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
+                    onSolved={(firstTry) => registerStepSolved('step1FirstTry', firstTry, setStep1Done)}
                   />
                 ) : (
                   <StepExpressionChat
@@ -362,7 +399,7 @@ export default function CapsuleTunnel({
                     bannerImageUrl={capsule.stepImages?.step1}
                     isSpeaking={isSpeaking}
                     onPronounce={handlePronounce}
-                    onSolved={(firstTry) => registerStepSolved(firstTry, setStep1Done)}
+                    onSolved={(firstTry) => registerStepSolved('step1FirstTry', firstTry, setStep1Done)}
                   />
                 )}
               </motion.div>
@@ -381,7 +418,7 @@ export default function CapsuleTunnel({
                   variant={variants.step2}
                   bannerImageUrl={capsule.stepImages?.step2}
                   language={lang}
-                  onSolved={(firstTry) => registerStepSolved(firstTry, setStep2Done)}
+                  onSolved={(firstTry) => registerStepSolved('step2FirstTry', firstTry, setStep2Done)}
                 />
               </motion.div>
             )}
@@ -399,7 +436,7 @@ export default function CapsuleTunnel({
                   variant={variants.step3}
                   bannerImageUrl={capsule.stepImages?.step3}
                   language={lang}
-                  onSolved={(firstTry) => registerStepSolved(firstTry, setStep3Done)}
+                  onSolved={(firstTry) => registerStepSolved('step3FirstTry', firstTry, setStep3Done)}
                 />
               </motion.div>
             )}
@@ -419,8 +456,10 @@ export default function CapsuleTunnel({
                   language={lang}
                   onAllSwiped={(correctCount, totalCount) => {
                     const isGood = correctCount >= Math.ceil(totalCount / 2);
+                    performanceRef.current.step4CorrectCount = correctCount;
+                    performanceRef.current.step4TotalCount = totalCount;
                     setQuizSuccess(isGood);
-                    registerStepSolved(correctCount === totalCount, setStep4Done);
+                    registerStepSolved('step4', correctCount === totalCount, setStep4Done);
                   }}
                 />
               </motion.div>
@@ -437,7 +476,7 @@ export default function CapsuleTunnel({
                 <StepWordRecall
                   wordRecall={capsule.wordRecall}
                   bannerImageUrl={capsule.stepImages?.step2}
-                  onSolved={(firstTry) => registerStepSolved(firstTry, setStep6Done)}
+                  onSolved={(firstTry) => registerStepSolved('step6FirstTry', firstTry, setStep6Done)}
                 />
               </motion.div>
             )}

@@ -34,6 +34,8 @@ import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
 import { useToast } from '@/hooks/use-toast';
 import { toPng } from 'html-to-image';
 import CapsuleDetailModal from './capsule-detail-modal';
+import SchoolGradeStamp from './school-grade-stamp';
+import { formatSchoolGradeScore } from '@/lib/5amem/capsule-grading';
 
 interface CapsuleCompletedViewProps {
   record: CompletedCapsuleRecord;
@@ -81,7 +83,7 @@ Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
 Thème : ${record.theme}${quoteText ? `\n« ${quoteText} »` : ''}
 Mot : "${record.rareWord.word}"
 Expression : "${record.expression.phrase}"
-Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Réserve : ${record.revealedReward.title}` : ''}`;
+Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatSchoolGradeScore(record.schoolGrade.score, lang)}/20` : ''}${record.revealedReward ? `\nRévélation Réserve : ${record.revealedReward.title}` : ''}`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -188,6 +190,12 @@ Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Ré
                 </p>
               )}
             </div>
+
+            {record.schoolGrade && (
+              <div className="relative z-10">
+                <SchoolGradeStamp grade={record.schoolGrade} language={lang} />
+              </div>
+            )}
 
             <button
               type="button"
@@ -315,9 +323,18 @@ Mot clé : "${record.scrabbleWord}"${record.revealedReward ? `\nRévélation Ré
                 <Sparkles className="h-3 w-3" />
                 <span>Capsule Bonus accomplie</span>
               </span>
-              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                {bonusRecord.theme}
-              </span>
+              <div className="flex items-center gap-2 min-w-0">
+                {bonusRecord.schoolGrade && (
+                  <SchoolGradeStamp
+                    grade={bonusRecord.schoolGrade}
+                    language={bonusRecord.language || bonusRecord.expression?.lang || 'fr'}
+                    compact
+                  />
+                )}
+                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                  {bonusRecord.theme}
+                </span>
+              </div>
             </div>
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-headline font-bold text-blue-700 dark:text-blue-300">

@@ -14,6 +14,11 @@ import {
   buildLetterBlocks,
 } from '@/lib/5amem/session-variants';
 
+export interface ScrabbleSolveMetrics {
+  hintsUsed: number;
+  revealedSolution: boolean;
+}
+
 interface ScrabbleBoardProps {
   targetWord: string;
   extraLetters: string[];
@@ -21,7 +26,7 @@ interface ScrabbleBoardProps {
   secondaryClue?: string;
   variant?: Step5Variant;
   language?: ExpressionLanguage;
-  onSuccess: () => void;
+  onSuccess: (metrics?: ScrabbleSolveMetrics) => void;
   onWordTap?: () => void;
 }
 
@@ -187,6 +192,8 @@ export default function ScrabbleBoard({
   const [hintStep, setHintStep] = useState(0);
   const [showSecondaryClue, setShowSecondaryClue] = useState(false);
   const [highlightedTileIds, setHighlightedTileIds] = useState<Set<string>>(() => new Set());
+  const hintStepRef = React.useRef(hintStep);
+  hintStepRef.current = hintStep;
 
   useEffect(() => {
     setAvailableTiles(initialRackTiles);
@@ -239,8 +246,9 @@ export default function ScrabbleBoard({
       if (!isSolved) {
         setIsSolved(true);
         soundFX.playSuccess();
+        const usedHints = hintStepRef.current;
         setTimeout(() => {
-          onSuccess();
+          onSuccess({ hintsUsed: usedHints, revealedSolution: false });
         }, 550);
       }
     } else {
@@ -347,8 +355,9 @@ export default function ScrabbleBoard({
     setAvailableTiles([]);
     setIsSolved(true);
     soundFX.playSuccess();
+    const usedHints = hintStepRef.current;
     setTimeout(() => {
-      onSuccess();
+      onSuccess({ hintsUsed: usedHints, revealedSolution: true });
     }, 650);
   };
 

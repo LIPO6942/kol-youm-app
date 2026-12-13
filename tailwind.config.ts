@@ -38,6 +38,7 @@ export default {
       fontFamily: {
         body: ['"PT Sans"', 'sans-serif'],
         headline: ['"Playfair Display"', 'serif'],
+        manuscript: ['"Caveat"', 'cursive'],
         code: ['monospace'],
       },
       colors: {

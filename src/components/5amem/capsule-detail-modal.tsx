@@ -32,6 +32,7 @@ import type {
   ReserveChallengeKind,
 } from '@/lib/5amem/capsule-types';
 import { getRecordLanguage } from '@/lib/5amem/capsule-storage';
+import SchoolGradeStamp from './school-grade-stamp';
 
 interface CapsuleDetailModalProps {
   record: CompletedCapsuleRecord | null;
@@ -113,6 +114,10 @@ export default function CapsuleDetailModal({
         </DialogHeader>
 
         <div className="space-y-2.5 text-xs">
+          {record.schoolGrade && (
+            <SchoolGradeStamp grade={record.schoolGrade} language={lang} />
+          )}
+
           {/* Mot rare */}
           <div className="p-3 rounded-2xl bg-blue-500/[0.07] border border-blue-500/20 space-y-1">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">

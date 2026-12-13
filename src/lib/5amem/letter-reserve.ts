@@ -1116,6 +1116,8 @@ export function accumulateLettersOnCapsuleFinish(params: {
   state: LetterReserveState;
   extraLetters: string[];
   capsuleId?: string;
+  shouldIncrementCycle?: boolean;
+  cycleCapsuleId?: string;
   userProfile?: UserProfile | null;
   tmdbCandidate?: ExternalTmdbReserveCandidate | null;
   capsuleTheme?: string;
@@ -1125,6 +1127,8 @@ export function accumulateLettersOnCapsuleFinish(params: {
     state,
     extraLetters,
     capsuleId,
+    shouldIncrementCycle = true,
+    cycleCapsuleId,
     userProfile,
     tmdbCandidate,
     capsuleTheme,
@@ -1132,19 +1136,32 @@ export function accumulateLettersOnCapsuleFinish(params: {
   } = params;
 
   const processedIds = Array.isArray(state.processedCapsuleIds) ? state.processedCapsuleIds : [];
-  if (capsuleId && processedIds.includes(capsuleId)) {
+  const effectiveCycleId = cycleCapsuleId || capsuleId;
+  const lettersAlreadyProcessed = Boolean(capsuleId && processedIds.includes(capsuleId));
+  const cycleAlreadyProcessed = Boolean(effectiveCycleId && processedIds.includes(effectiveCycleId));
+
+  if (lettersAlreadyProcessed && (!shouldIncrementCycle || cycleAlreadyProcessed)) {
     return state;
   }
 
-  const addedLetters = extraLetters
-    .map((l) => normalizeReserveWord(l).charAt(0))
-    .filter((ch) => ch.length === 1);
+  const addedLetters = lettersAlreadyProcessed
+    ? []
+    : extraLetters
+        .map((l) => normalizeReserveWord(l).charAt(0))
+        .filter((ch) => ch.length === 1);
 
   const updatedBank = [...state.letterBank, ...addedLetters];
-  const updatedCapsulesCount = state.capsulesInCycle + 1;
-  const updatedProcessedIds = capsuleId
-    ? [...processedIds.slice(-49), capsuleId]
-    : processedIds;
+  const canIncrementCycle = shouldIncrementCycle && !cycleAlreadyProcessed;
+  const updatedCapsulesCount = state.capsulesInCycle + (canIncrementCycle ? 1 : 0);
+
+  const nextIds = [...processedIds];
+  if (capsuleId && !nextIds.includes(capsuleId)) {
+    nextIds.push(capsuleId);
+  }
+  if (canIncrementCycle && effectiveCycleId && !nextIds.includes(effectiveCycleId)) {
+    nextIds.push(effectiveCycleId);
+  }
+  const updatedProcessedIds = nextIds.slice(-60);
 
   const target =
     state.currentTarget ||

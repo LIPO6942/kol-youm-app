@@ -60,10 +60,16 @@ export function isIgnorableTfarrejTitle(title?: unknown): boolean {
 }
 
 export function getCanonicalCapsuleCompletionId(
-  record: Pick<CompletedCapsuleRecord, 'date' | 'language' | 'isBonus' | 'expression'>
+  record: Pick<CompletedCapsuleRecord, 'date' | 'language' | 'isBonus'> & {
+    expression?: CompletedCapsuleRecord['expression'];
+  }
 ): string {
   const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
   return `${record.date}__${lang}__${record.isBonus ? 'bonus' : 'main'}`;
+}
+
+export function getCanonicalPairCompletionId(date: string): string {
+  return `${date}__pair`;
 }
 
 export function createEmptyCineMindState(): CineMindState {

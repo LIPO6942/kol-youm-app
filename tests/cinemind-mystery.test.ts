@@ -10,8 +10,18 @@ import {
   buildLocalMetadataFallbackChallenge,
   mergeCineMindStates,
   getCanonicalCapsuleCompletionId,
+  getCanonicalPairCompletionId,
 } from '../src/lib/5amem/cinemind-challenge';
 import { extractShortVerifiedQuotesFromWikitext } from '../src/lib/5amem/cinemind-wikiquote';
+import { hasCompletedBothLanguagesForDate } from '../src/lib/5amem/capsule-storage';
+import {
+  createEmptyLetterReserveState,
+  accumulateLettersOnCapsuleFinish,
+} from '../src/lib/5amem/letter-reserve';
+import {
+  computeCapsuleSchoolGrade,
+  formatSchoolGradeScore,
+} from '../src/lib/5amem/capsule-grading';
 
 console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
 
@@ -201,6 +211,108 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   assert.equal(merged.usedExpressionHashes.length, 1);
 
   console.log('✅ TEST 5 PASSED: Fusion bidirectionnelle local/Firestore sans perte.');
+}
+
+// TEST 6: Règle FR + EN = 1 capsule jouée (CinéMind + Réserve de Lettres)
+{
+  const makeRec = (date: string, language: 'fr' | 'en', isBonus = false): any => ({
+    date,
+    completedAt: Date.now(),
+    language,
+    theme: 'Test',
+    rareWord: { word: 'Test', definition: 'Def' },
+    expression: { phrase: 'Expr', meaning: 'Meaning', lang: language },
+    scrabbleWord: 'MOT',
+    quizSuccess: true,
+    streak: 1,
+    isBonus,
+  });
+
+  // Seulement FR -> pas encore 1 capsule complète
+  assert.equal(hasCompletedBothLanguagesForDate([makeRec('2026-12-13', 'fr')], '2026-12-13'), false);
+  // Seulement EN -> pas encore 1 capsule complète
+  assert.equal(hasCompletedBothLanguagesForDate([makeRec('2026-12-13', 'en')], '2026-12-13'), false);
+  // Bonus ne remplace pas la paire quotidienne
+  assert.equal(
+    hasCompletedBothLanguagesForDate([makeRec('2026-12-13', 'fr'), makeRec('2026-12-13', 'en', true)], '2026-12-13'),
+    false
+  );
+  // FR + EN -> 1 capsule complète validée !
+  assert.equal(
+    hasCompletedBothLanguagesForDate([makeRec('2026-12-13', 'fr'), makeRec('2026-12-13', 'en')], '2026-12-13'),
+    true
+  );
+
+  let reserve = createEmptyLetterReserveState();
+  reserve = accumulateLettersOnCapsuleFinish({
+    state: reserve,
+    extraLetters: ['A', 'B'],
+    capsuleId: '2026-12-13-fr',
+    shouldIncrementCycle: false,
+    cycleCapsuleId: getCanonicalPairCompletionId('2026-12-13'),
+  });
+  assert.equal(reserve.letterBank.length, 2);
+  assert.equal(reserve.capsulesInCycle, 0);
+
+  reserve = accumulateLettersOnCapsuleFinish({
+    state: reserve,
+    extraLetters: ['C', 'D'],
+    capsuleId: '2026-12-13-en',
+    shouldIncrementCycle: true,
+    cycleCapsuleId: getCanonicalPairCompletionId('2026-12-13'),
+  });
+  assert.equal(reserve.letterBank.length, 4);
+  assert.equal(reserve.capsulesInCycle, 1);
+
+  console.log('✅ TEST 6 PASSED: Une capsule jouée exige bien FR + EN dans la même journée.');
+}
+
+// TEST 7: Note scolaire /20 distincte pour Français et English
+{
+  const frPerfect = computeCapsuleSchoolGrade({
+    language: 'fr',
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: true,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+    scrabbleHintsUsed: 0,
+    scrabbleRevealedSolution: false,
+  });
+  assert.equal(frPerfect.score, 20);
+  assert.equal(formatSchoolGradeScore(18.5, 'fr'), '18,5');
+  assert.equal(frPerfect.mention, 'Félicitations');
+
+  const enWithHintAndRetry = computeCapsuleSchoolGrade({
+    language: 'en',
+    step1FirstTry: false, // -1
+    step2FirstTry: true,
+    step3FirstTry: true,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+    scrabbleHintsUsed: 1, // -0.5
+    scrabbleRevealedSolution: false,
+  });
+  assert.equal(enWithHintAndRetry.score, 18.5);
+  assert.equal(formatSchoolGradeScore(enWithHintAndRetry.score, 'en'), '18.5');
+  assert.equal(enWithHintAndRetry.mention, 'Excellent');
+
+  const solvedWithSolution = computeCapsuleSchoolGrade({
+    language: 'fr',
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: true,
+    step4CorrectCount: 2,
+    step4TotalCount: 3, // -1
+    hasWordRecall: false,
+    scrabbleRevealedSolution: true, // -3.5
+  });
+  assert.equal(solvedWithSolution.score, 15.5);
+  assert.equal(formatSchoolGradeScore(solvedWithSolution.score, 'fr'), '15,5');
+
+  console.log('✅ TEST 7 PASSED: Calcul des notes /20 par langue (FR et EN) validé.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

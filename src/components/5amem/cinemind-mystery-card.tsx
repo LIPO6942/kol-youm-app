@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils';
 interface CineMindMysteryCardProps {
   state: CineMindState;
   isGenerating?: boolean;
+  todayLanguages?: { fr: boolean; en: boolean };
   onSubmitAnswer: (optionId: string) => void;
   onDismissChallenge: () => void;
   onRetryGenerate?: () => void;
@@ -51,6 +52,7 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 export default function CineMindMysteryCard({
   state,
   isGenerating = false,
+  todayLanguages,
   onSubmitAnswer,
   onDismissChallenge,
   onRetryGenerate,
@@ -478,7 +480,11 @@ export default function CineMindMysteryCard({
 
           <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
             <span>
-              Répliques &amp; indices vérifiés depuis ton historique Tfarrej
+              {todayLanguages && (todayLanguages.fr !== todayLanguages.en)
+                ? todayLanguages.fr
+                  ? 'Aujourd’hui : FR ✓ • Termine English pour +1 capsule'
+                  : 'Aujourd’hui : EN ✓ • Termine Français pour +1 capsule'
+                : '1 capsule = Français + English complétés'}
             </span>
             <span className="font-semibold text-violet-700 dark:text-violet-300 shrink-0">
               {nextDiffMeta.label} (+{nextDiffMeta.points} pts)

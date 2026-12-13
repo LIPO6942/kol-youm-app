@@ -252,6 +252,13 @@ export interface ReserveBridgeContext {
   clueEssence?: string;
 }
 
+export interface CapsuleSchoolGrade {
+  score: number;
+  outOf: 20;
+  appreciation: string;
+  mention?: string;
+}
+
 export interface CompletedCapsuleRecord {
   date: string; // 'YYYY-MM-DD'
   completedAt: number; // timestamp
@@ -271,6 +278,7 @@ export interface CompletedCapsuleRecord {
   quizSuccess: boolean;
   streak: number;
   comboScore?: number;
+  schoolGrade?: CapsuleSchoolGrade;
   storyTitle?: string;
   storyUrl?: string;
   isBonus?: boolean;

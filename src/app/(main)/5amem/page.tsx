@@ -36,7 +36,7 @@ import {
   loadLocalCineMindState,
   saveLocalCineMindState,
   mergeCineMindStates,
-  getCanonicalCapsuleCompletionId,
+  getCanonicalPairCompletionId,
   recordCapsuleCompletionForCineMind,
   attachGeneratedCineMindChallenge,
   submitCineMindAnswer,
@@ -54,6 +54,7 @@ import {
 import {
   getTodayDateString,
   getTodayCompletedRecord,
+  hasCompletedBothLanguagesForDate,
   isBonusCapsuleCompletedToday,
   getTodayBonusRecord,
   isBonusUnlockedForStreak,
@@ -602,9 +603,20 @@ export default function AmemPage() {
   }, [userProfile, completedByLang]);
 
   const recordLettersFromFinishedCapsule = useCallback(
-    (finishedCapsule?: DailyCapsule | null) => {
-      const extras = finishedCapsule?.climax?.extraLetters;
-      if (!Array.isArray(extras) || extras.length === 0) return;
+    (finishedCapsule?: DailyCapsule | null, completedRecord?: CompletedCapsuleRecord | null) => {
+      const extras = Array.isArray(finishedCapsule?.climax?.extraLetters)
+        ? finishedCapsule!.climax.extraLetters
+        : [];
+      const allCompleted = mergeCompletedCapsules(
+        getCompletedCapsules(),
+        userProfileRef.current?.completedCapsules
+      );
+      const isPairComplete = Boolean(
+        completedRecord &&
+          !completedRecord.isBonus &&
+          hasCompletedBothLanguagesForDate(allCompleted, completedRecord.date)
+      );
+      if (extras.length === 0 && !isPairComplete) return;
 
       const currentLatest = mergeLetterReserveStates(
         loadLocalLetterReserveState(),
@@ -614,6 +626,8 @@ export default function AmemPage() {
         state: currentLatest,
         extraLetters: extras,
         capsuleId: finishedCapsule?.id,
+        shouldIncrementCycle: isPairComplete,
+        cycleCapsuleId: completedRecord ? getCanonicalPairCompletionId(completedRecord.date) : undefined,
         userProfile,
         capsuleTheme: finishedCapsule?.theme,
         capsuleRareWord: finishedCapsule?.rareWord?.word,
@@ -675,14 +689,23 @@ export default function AmemPage() {
 
   const recordCineMindOnCapsuleFinish = useCallback(
     (record: CompletedCapsuleRecord) => {
-      const capsuleId = getCanonicalCapsuleCompletionId(record);
+      if (record.isBonus) return;
+      const allCompleted = mergeCompletedCapsules(
+        getCompletedCapsules(),
+        userProfileRef.current?.completedCapsules
+      );
+      if (!hasCompletedBothLanguagesForDate(allCompleted, record.date)) {
+        return;
+      }
+
+      const pairCapsuleId = getCanonicalPairCompletionId(record.date);
       const currentLatest = mergeCineMindStates(
         loadLocalCineMindState(),
         userProfileRef.current?.cineMindState
       );
       const { state: nextState, triggered } = recordCapsuleCompletionForCineMind({
         state: currentLatest,
-        capsuleId,
+        capsuleId: pairCapsuleId,
       });
       if (nextState === currentLatest) return;
 
@@ -737,7 +760,7 @@ export default function AmemPage() {
   const handleCapsuleCompleted = useCallback(
     (record: CompletedCapsuleRecord) => {
       const lang: ExpressionLanguage = record.language || record.expression?.lang || 'fr';
-      recordLettersFromFinishedCapsule(capsulesByLang[lang]);
+      recordLettersFromFinishedCapsule(capsulesByLang[lang], record);
       recordCineMindOnCapsuleFinish(record);
       setCompletedByLang((prev) => ({ ...prev, [lang]: record }));
       // Supprimer immédiatement la capsule jouée du cache jouable pour qu'elle ne puisse plus réapparaître
@@ -751,15 +774,14 @@ export default function AmemPage() {
 
   const handleBonusCompleted = useCallback(
     (record: CompletedCapsuleRecord) => {
-      recordLettersFromFinishedCapsule(bonusCapsule);
-      recordCineMindOnCapsuleFinish(record);
+      recordLettersFromFinishedCapsule(bonusCapsule, record);
       setBonusRecord(record);
       setBonusCapsule(null);
       setStreak(record.streak);
       setIsBonusTunnelOpen(false);
       invalidateUncompletedIfNextIsSpecial();
     },
-    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, recordCineMindOnCapsuleFinish, bonusCapsule]
+    [invalidateUncompletedIfNextIsSpecial, recordLettersFromFinishedCapsule, bonusCapsule]
   );
 
   const handleAddReserveToWatchlist = useCallback(
@@ -1029,6 +1051,7 @@ export default function AmemPage() {
         <CineMindMysteryCard
           state={cineMindState}
           isGenerating={isGeneratingCineMind}
+          todayLanguages={{ fr: Boolean(completedByLang.fr), en: Boolean(completedByLang.en) }}
           onSubmitAnswer={handleSubmitCineMindAnswer}
           onDismissChallenge={handleDismissCineMindChallenge}
           onRetryGenerate={() => generateAndAttachCineMindChallenge()}
@@ -1041,6 +1064,7 @@ export default function AmemPage() {
           reserveState={reserveState}
           canAddToWatchlist={Boolean(user?.uid && user.uid !== 'guest')}
           capsuleTheme={(completedByLang[selectedLang] || currentCapsule)?.theme}
+          todayLanguages={{ fr: Boolean(completedByLang.fr), en: Boolean(completedByLang.en) }}
           onAddToWatchlist={handleAddReserveToWatchlist}
           onReveal={attachRewardToCurrentCapsule}
           onCompleteCycle={handleCompleteReserveCycle}
@@ -1303,6 +1327,7 @@ export default function AmemPage() {
           reserveState={reserveState}
           canAddToWatchlist={Boolean(user?.uid && user.uid !== 'guest')}
           capsuleTheme={(completedByLang[selectedLang] || currentCapsule)?.theme}
+          todayLanguages={{ fr: Boolean(completedByLang.fr), en: Boolean(completedByLang.en) }}
           onAddToWatchlist={handleAddReserveToWatchlist}
           onReveal={attachRewardToCurrentCapsule}
           onCompleteCycle={handleCompleteReserveCycle}
@@ -1314,6 +1339,7 @@ export default function AmemPage() {
         <CineMindMysteryCard
           state={cineMindState}
           isGenerating={isGeneratingCineMind}
+          todayLanguages={{ fr: Boolean(completedByLang.fr), en: Boolean(completedByLang.en) }}
           onSubmitAnswer={handleSubmitCineMindAnswer}
           onDismissChallenge={handleDismissCineMindChallenge}
         />

@@ -40,6 +40,7 @@ interface LetterReserveCardProps {
   reserveState: LetterReserveState;
   canAddToWatchlist: boolean;
   capsuleTheme?: string;
+  todayLanguages?: { fr: boolean; en: boolean };
   onAddToWatchlist: (title: string, workKind?: 'movie' | 'series') => Promise<void>;
   onReveal?: (reward: UnlockedReserveReward) => void;
   onCompleteCycle: (options: { assembledByUser: boolean; addedToWatchlist: boolean }) => void;
@@ -120,6 +121,7 @@ export default function LetterReserveCard({
   reserveState,
   canAddToWatchlist,
   capsuleTheme,
+  todayLanguages,
   onAddToWatchlist,
   onReveal,
   onCompleteCycle,
@@ -626,6 +628,11 @@ export default function LetterReserveCard({
               <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Prochain défi ({nextTypeLabel}) • {reserveState.letterBank.length} lettre
                 {reserveState.letterBank.length > 1 ? 's' : ''} en banque
+                {todayLanguages && todayLanguages.fr !== todayLanguages.en
+                  ? todayLanguages.fr
+                    ? ' • FR ✓ (EN restant)'
+                    : ' • EN ✓ (FR restant)'
+                  : ''}
               </p>
             </div>
           </div>

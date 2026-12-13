@@ -6,6 +6,10 @@ body {
   font-family: 'PT Sans', sans-serif;
 }
 
+.font-manuscript {
+  font-family: 'Caveat', 'Segoe Script', 'Bradley Hand', 'Apple Chancery', cursive;
+}
+
 @layer base {
   :root {
     --background: 0 0% 96%;

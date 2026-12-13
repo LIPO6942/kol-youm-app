@@ -47,6 +47,27 @@ export function getTodayCompletedRecord(language: ExpressionLanguage = 'fr'): Co
   return all.find(c => c.date === today && !c.isBonus && getRecordLanguage(c) === language) || null;
 }
 
+/**
+ * Une capsule du jour est considérée comme entièrement jouée uniquement lorsque
+ * la version Français ET la version English pour cette date ont été complétées.
+ */
+export function hasCompletedBothLanguagesForDate(
+  capsules: CompletedCapsuleRecord[],
+  date: string
+): boolean {
+  if (!date || !Array.isArray(capsules)) return false;
+  let hasFr = false;
+  let hasEn = false;
+  for (const c of capsules) {
+    if (!c || c.date !== date || c.isBonus) continue;
+    const lang = getRecordLanguage(c);
+    if (lang === 'fr') hasFr = true;
+    if (lang === 'en') hasEn = true;
+    if (hasFr && hasEn) return true;
+  }
+  return false;
+}
+
 export function isBonusCapsuleCompletedToday(language?: ExpressionLanguage): boolean {
   const today = getTodayDateString();
   const all = getCompletedCapsules();
@@ -363,6 +384,7 @@ export function mergeCompletedCapsules(
         ...winner,
         tagline: winner.tagline || other.tagline,
         revealedReward: winner.revealedReward || other.revealedReward,
+        schoolGrade: winner.schoolGrade || other.schoolGrade,
         language: getRecordLanguage(winner),
         isBonus: Boolean(winner.isBonus),
         streak: Math.max(Number(winner.streak) || 1, Number(other.streak) || 1),
