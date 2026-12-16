@@ -1,4 +1,5 @@
-import type { DailyCapsule, ExpressionLanguage } from './capsule-types';
+import type { CapsuleDifficultyLevel, DailyCapsule, ExpressionLanguage } from './capsule-types';
+import { getCapsuleDifficultySpec, DEFAULT_CAPSULE_DIFFICULTY_LEVEL } from './capsule-difficulty';
 import { findCapsuleWordCollisions, normalizeWordASCII } from './word-guard';
 
 export const FALLBACK_FR_CAPSULES: DailyCapsule[] = [
@@ -1739,11 +1740,22 @@ export function getFallbackCapsuleForDate(
   dateStr: string,
   language: ExpressionLanguage = 'fr',
   excludeWords: string[] = [],
-  excludeSignatures: FallbackExclusionSignatures = {}
+  excludeSignatures: FallbackExclusionSignatures = {},
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL
 ): DailyCapsule {
   const isBonus = dateStr.endsWith('-bonus');
   const baseDate = isBonus ? dateStr.replace(/-bonus$/, '') : dateStr;
-  const pool = language === 'en' ? FALLBACK_EN_CAPSULES : FALLBACK_FR_CAPSULES;
+  const rawPool = language === 'en' ? FALLBACK_EN_CAPSULES : FALLBACK_FR_CAPSULES;
+  const spec = getCapsuleDifficultySpec(difficultyLevel, language);
+
+  // Trier par proximité de longueur du mot Scrabble avec le niveau demandé tout en gardant la diversité de rotation
+  const pool = [...rawPool].sort((a, b) => {
+    const aLen = normalizeWordASCII(a.climax?.targetWord || '').length;
+    const bLen = normalizeWordASCII(b.climax?.targetWord || '').length;
+    const aInBand = aLen >= spec.targetWordMin && aLen <= spec.targetWordMax ? 0 : 1;
+    const bInBand = bLen >= spec.targetWordMin && bLen <= spec.targetWordMax ? 0 : 1;
+    return aInBand - bInBand;
+  });
 
   let hash = 0;
   for (let i = 0; i < baseDate.length; i++) {
@@ -1780,5 +1792,6 @@ export function getFallbackCapsuleForDate(
     id: `capsule-${dateStr}-${language}`,
     date: baseDate,
     language,
+    difficultyLevel,
   };
 }

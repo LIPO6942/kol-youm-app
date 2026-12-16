@@ -12,6 +12,11 @@ import { mergeVisits } from '@/lib/khrouj-visits-manager';
 import { flushPendingOps, getPendingCount } from '@/lib/offline-sync-queue';
 import { mergeCompletedCapsules, mergeFavoritesSavoir, mergeAndPersistCapsulesLocally } from '@/lib/5amem/capsule-storage';
 import { mergeCineMindStates, saveLocalCineMindState } from '@/lib/5amem/cinemind-challenge';
+import {
+  mergeLetterReserveStates,
+  saveLocalLetterReserveState,
+  loadLocalLetterReserveState,
+} from '@/lib/5amem/letter-reserve';
 
 interface AuthContextType {
   user: User | null;
@@ -266,6 +271,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         });
         return;
       }
+      if (e.type === 'kolyoum_letter_reserve_updated' && detail?.letterReserveState) {
+        setUserProfile(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            letterReserveState: detail.letterReserveState,
+          };
+        });
+        return;
+      }
       if (detail?.ranking && detail?.monthKey) {
         const isTv = detail.mediaType === 'tv';
         setUserProfile(prev => {
@@ -303,6 +318,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     window.addEventListener('kolyoum_custom_dish_rules_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_outside_tastings_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_cinemind_updated', handleRankingUpdate);
+    window.addEventListener('kolyoum_letter_reserve_updated', handleRankingUpdate);
     return () => {
       window.removeEventListener('kolyoum_ranking_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_series_ranking_updated', handleRankingUpdate);
@@ -315,6 +331,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('kolyoum_custom_dish_rules_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_outside_tastings_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_cinemind_updated', handleRankingUpdate);
+      window.removeEventListener('kolyoum_letter_reserve_updated', handleRankingUpdate);
     };
   }, []);
 
@@ -590,6 +607,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             completedCapsules: mergeCompletedCapsules(localProfile?.completedCapsules, firestoreData?.completedCapsules),
             favoritesSavoir: mergeFavoritesSavoir(localProfile?.favoritesSavoir, firestoreData?.favoritesSavoir),
             cineMindState: mergeCineMindStates(localProfile?.cineMindState, firestoreData?.cineMindState),
+            letterReserveState: mergeLetterReserveStates(
+              mergeLetterReserveStates(loadLocalLetterReserveState(), localProfile?.letterReserveState),
+              firestoreData?.letterReserveState
+            ),
           } as UserProfile;
 
           // Synchroniser également les capsules Cloud vers localStorage (Wrap-Up + Carnet 5amem)
@@ -601,6 +622,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           finalProfile.favoritesSavoir = mergedFavorites;
           if (finalProfile.cineMindState) {
             saveLocalCineMindState(finalProfile.cineMindState);
+          }
+          if (finalProfile.letterReserveState) {
+            saveLocalLetterReserveState(finalProfile.letterReserveState);
           }
 
           await storeUserInDb(userUid, finalProfile);

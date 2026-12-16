@@ -259,6 +259,7 @@ export default function CapsuleTunnel({
       quizSuccess,
       comboScore: combo,
       schoolGrade,
+      difficultyLevel: capsule.difficultyLevel,
       storyTitle: capsule.climax.storyTitle,
       storyUrl: wikipediaUrl,
       isBonus,

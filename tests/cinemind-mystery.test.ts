@@ -17,11 +17,20 @@ import { hasCompletedBothLanguagesForDate } from '../src/lib/5amem/capsule-stora
 import {
   createEmptyLetterReserveState,
   accumulateLettersOnCapsuleFinish,
+  completePendingReserveReward,
+  mergeLetterReserveStates,
+  MAX_LETTER_BANK_SIZE,
+  MAX_CARRYOVER_LETTERS_AFTER_REWARD,
 } from '../src/lib/5amem/letter-reserve';
 import {
   computeCapsuleSchoolGrade,
   formatSchoolGradeScore,
 } from '../src/lib/5amem/capsule-grading';
+import {
+  computeNextDifficultyLevel,
+  deriveCapsuleDifficultyState,
+  DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
+} from '../src/lib/5amem/capsule-difficulty';
 
 console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
 
@@ -313,6 +322,108 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   assert.equal(formatSchoolGradeScore(solvedWithSolution.score, 'fr'), '15,5');
 
   console.log('✅ TEST 7 PASSED: Calcul des notes /20 par langue (FR et EN) validé.');
+}
+
+// TEST 8: Difficulté adaptative indépendante par langue (> 18 monte, 15..18 garde, < 15 baisse)
+{
+  assert.equal(computeNextDifficultyLevel(2, 18.5), 3);
+  assert.equal(computeNextDifficultyLevel(2, 18), 2);
+  assert.equal(computeNextDifficultyLevel(2, 15), 2);
+  assert.equal(computeNextDifficultyLevel(2, 14.5), 1);
+  assert.equal(computeNextDifficultyLevel(4, 20), 4);
+  assert.equal(computeNextDifficultyLevel(1, 8), 1);
+
+  const history: any[] = [
+    {
+      date: '2026-12-10',
+      completedAt: 1000,
+      language: 'fr',
+      theme: 'T1',
+      rareWord: { word: 'A', definition: 'B' },
+      expression: { phrase: 'E1', meaning: 'M1', lang: 'fr' },
+      scrabbleWord: 'MOT',
+      quizSuccess: true,
+      streak: 1,
+      schoolGrade: { score: 19, outOf: 20, appreciation: 'Excellent' }, // FR: 2 -> 3
+    },
+    {
+      date: '2026-12-10',
+      completedAt: 2000,
+      language: 'en',
+      theme: 'T2',
+      rareWord: { word: 'C', definition: 'D' },
+      expression: { phrase: 'E2', meaning: 'M2', lang: 'en' },
+      scrabbleWord: 'WORD',
+      quizSuccess: true,
+      streak: 1,
+      schoolGrade: { score: 13.5, outOf: 20, appreciation: 'Keep Going' }, // EN: 2 -> 1
+    },
+    {
+      date: '2026-12-11',
+      completedAt: 3000,
+      language: 'fr',
+      theme: 'T3',
+      rareWord: { word: 'E', definition: 'F' },
+      expression: { phrase: 'E3', meaning: 'M3', lang: 'fr' },
+      scrabbleWord: 'CLAIR',
+      quizSuccess: true,
+      streak: 2,
+      schoolGrade: { score: 16.5, outOf: 20, appreciation: 'Très Bien' }, // FR reste 3 (entre 15 et 18)
+    },
+  ];
+
+  const derived = deriveCapsuleDifficultyState(history);
+  assert.equal(DEFAULT_CAPSULE_DIFFICULTY_LEVEL, 2);
+  assert.equal(derived.fr.level, 3);
+  assert.equal(derived.en.level, 1);
+
+  console.log('✅ TEST 8 PASSED: Difficulté adaptative par langue (>18, 15..18, <15) validée.');
+}
+
+// TEST 9 & 10: Plafond strict de lettres (< alphabet) & clôture sans résurrection de Réserve
+{
+  let reserve = createEmptyLetterReserveState();
+  const alphabetLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  for (let i = 0; i < 15; i++) {
+    reserve = accumulateLettersOnCapsuleFinish({
+      state: reserve,
+      extraLetters: alphabetLetters.slice(i % 10, (i % 10) + 6),
+      capsuleId: `cap-${i}-fr`,
+      shouldIncrementCycle: true,
+      cycleCapsuleId: `pair-${i}`,
+    });
+  }
+  assert.ok(
+    reserve.letterBank.length <= MAX_LETTER_BANK_SIZE,
+    `La réserve (${reserve.letterBank.length}) ne doit jamais dépasser ${MAX_LETTER_BANK_SIZE}`
+  );
+  assert.ok(reserve.letterBank.length < 26, 'Doit rester strictement inférieur aux 26 lettres de l’alphabet');
+
+  assert.ok(reserve.pendingReward, 'Une récompense devrait être débloquée après >= 8 capsules');
+  const staleRemoteWithPending = { ...reserve, updatedAt: Date.now() + 5000 };
+
+  const finalized = completePendingReserveReward({
+    state: reserve,
+    assembledByUser: true,
+    addedToWatchlist: true,
+  });
+  assert.equal(finalized.pendingReward, null);
+  assert.equal(finalized.capsulesInCycle, 0);
+  assert.ok(
+    finalized.letterBank.length <= MAX_CARRYOVER_LETTERS_AFTER_REWARD,
+    `Le reliquat après finalisation (${finalized.letterBank.length}) doit être compacté`
+  );
+
+  // Fusion avec un snapshot Firestore retardataire ayant encore l'ancienne pendingReward
+  const mergedAfterSync = mergeLetterReserveStates(finalized, staleRemoteWithPending);
+  assert.equal(
+    mergedAfterSync.pendingReward,
+    null,
+    'Un défi déjà finalisé ne doit jamais réapparaître après synchronisation Firestore'
+  );
+  assert.ok(mergedAfterSync.letterBank.length <= MAX_LETTER_BANK_SIZE);
+
+  console.log('✅ TEST 9 & 10 PASSED: Plafond de lettres (< 26) et finalisation anti-résurrection validés.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

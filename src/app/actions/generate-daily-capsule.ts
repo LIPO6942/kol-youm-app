@@ -8,9 +8,14 @@ import type {
   ExpressionLanguage,
   CapsuleSpecialBadge,
   CapsuleUniverse,
+  CapsuleDifficultyLevel,
   SpecialCapsuleContext,
   ReserveBridgeContext,
 } from '@/lib/5amem/capsule-types';
+import {
+  DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
+  getCapsuleDifficultySpec,
+} from '@/lib/5amem/capsule-difficulty';
 import {
   getFallbackCapsuleForDate,
   type FallbackExclusionSignatures,
@@ -589,9 +594,16 @@ function buildRealisticExtraLetters(
   rawExtras: unknown,
   targetWord: string,
   language: ExpressionLanguage,
-  reserveHintLetters: string[] = []
+  reserveHintLetters: string[] = [],
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL
 ): string[] {
-  const desirableCount = language === 'en' ? 2 : targetWord.length >= 8 ? 4 : 5;
+  const spec = getCapsuleDifficultySpec(difficultyLevel, language);
+  const desirableCount =
+    language === 'en'
+      ? spec.extraLetterCount
+      : targetWord.length >= 9
+        ? Math.max(4, spec.extraLetterCount)
+        : spec.extraLetterCount;
   const rareLetters = new Set(['X', 'K', 'Z', 'Q', 'W']);
   const commonPool =
     language === 'en'
@@ -864,8 +876,10 @@ export async function generateDailyCapsuleAction(
   reserveBridge?: ReserveBridgeContext,
   expressionReviewContext?: ExpressionReviewContext,
   wordRecallContext?: WordRecallContext,
-  excludeSignatures?: FallbackExclusionSignatures
+  excludeSignatures?: FallbackExclusionSignatures,
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
+  const diffSpec = getCapsuleDifficultySpec(difficultyLevel, language);
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
   const activeReviewContext =
@@ -941,6 +955,7 @@ export async function generateDailyCapsuleAction(
     return {
       ...capsule,
       language,
+      difficultyLevel,
       universe: capsule.universe || chosenUniverse,
       heroImageUrl: resolvedHeroImg,
       stepImages: {
@@ -966,7 +981,8 @@ export async function generateDailyCapsuleAction(
       dateStr,
       language,
       excludeWords,
-      excludeSignatures
+      excludeSignatures,
+      difficultyLevel
     );
     const attachedReview = activeReviewContext
       ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
@@ -984,7 +1000,8 @@ export async function generateDailyCapsuleAction(
           baseFallback.climax.extraLetters,
           baseFallback.climax.targetWord,
           language,
-          reserveHintLetters
+          reserveHintLetters,
+          difficultyLevel
         ),
       },
     });
@@ -1009,42 +1026,76 @@ export async function generateDailyCapsuleAction(
   const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 35).join(' | ');
   const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 35).join(' | ');
 
+  const adaptiveLevelDirectiveEn =
+    difficultyLevel === 1
+      ? `ADAPTIVE DIFFICULTY — LEVEL 1 (GENTLE A1-A2):
+- User scored under 15/20 last time in English: make this capsule noticeably EASIER, warmer, and immediately accessible.
+- Use very short everyday sentences (max 10 words), ultra-common high-frequency idioms (e.g. "Break the ice", "Once in a blue moon"), clear obvious distractors, straightforward Brain Gym & Swipe questions, a familiar 4-5 letter concrete "targetWord", and only 1 decoy letter in "extraLetters".`
+      : difficultyLevel === 3
+        ? `ADAPTIVE DIFFICULTY — LEVEL 3 (STEPPED UP B1+-B2):
+- User scored > 18/20 last time in English: RAISE the challenge thoughtfully!
+- Use natural, richer B1+-B2 English with nuanced phrasing, less obvious idiomatic expressions, plausible subtle distractors, deeper analytical Brain Gym & tricky Swipe Reflex cards, a richer ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letter "targetWord", and ${diffSpec.extraLetterCount} realistic decoy letters.`
+        : difficultyLevel === 4
+          ? `ADAPTIVE DIFFICULTY — LEVEL 4 (ADVANCED B2-C1):
+- User excelled (> 18/20 repeatedly) in English: craft an ELEVATED B2-C1 intellectual capsule.
+- Use crisp B2-C1 idiomatic expressions, sophisticated nuanced vocabulary in Step 2, subtle near-plausible distractors, sharp lateral-thinking puzzles & counter-intuitive true/false myths, a ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letter nuanced "targetWord" with indirect clues, and ${diffSpec.extraLetterCount} plausible decoy letters.`
+          : `ADAPTIVE DIFFICULTY — LEVEL 2 (STANDARD A2-B1):
+- Write clear, accessible A2-B1 everyday English sentences (max 10-14 words each) that any French-speaking learner understands smoothly, with a concrete ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letter "targetWord" and ${diffSpec.extraLetterCount} decoy letters.`;
+
+  const adaptiveLevelDirectiveFr =
+    difficultyLevel === 1
+      ? `NIVEAU ADAPTATIF — PALIER 1 (ACCESSIBLE & FLUIDE) :
+- L'utilisateur a obtenu moins de 15/20 la dernière fois en français : RENDS cette capsule plus accessible et encourageante.
+- Choisis une expression courante limpide, un mot juste concret et non obscur, des distracteurs franchement distincts pour éviter les pièges ambigus, des indices Scrabble explicites, un "targetWord" de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres maximum et ${diffSpec.extraLetterCount} lettres pièges.`
+      : difficultyLevel === 3
+        ? `NIVEAU ADAPTATIF — PALIER 3 (SOUTENU & EXIGEANT) :
+- L'utilisateur a dépassé 18/20 la dernière fois en français : AUGMENTE nettement le niveau !
+- Utilise une expression idiomatique plus fine ou littéraire, un mot rare exigeant et élégant, des distracteurs crédibles et proches sémantiquement, des énigmes de réflexion plus pointues, des cartes Swipe piégeuses nuancées, un "targetWord" de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres peu évident avec un indice indirect, et ${diffSpec.extraLetterCount} lettres pièges réalistes.`
+        : difficultyLevel === 4
+          ? `NIVEAU ADAPTATIF — PALIER 4 (ÉRUDIT & EXPERT) :
+- L'utilisateur excelle (> 18/20 à répétition) en français : conçois une capsule d'un niveau littéraire, intellectuel et stratégique relevé.
+- Privilégie une tournure idiomatique rare ou classique, un vocable recherché de haute précision, des leurres très crédibles demandant un vrai discernement, une énigme complexe, un "targetWord" soutenu de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres aux indices métaphoriques subtils et ${diffSpec.extraLetterCount} lettres pièges très fréquentes.`
+          : `NIVEAU ADAPTATIF — PALIER 2 (CULTIVÉ STANDARD) :
+- Niveau cultivé équilibré : expression riche mais naturelle, mot rare élégant, énigmes stimulantes, "targetWord" de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres et ${diffSpec.extraLetterCount} lettres pièges réalistes.`;
+
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design a crystal-clear, super-accessible A2-B1 English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+Design a ${diffSpec.cefrEn} English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 
-CRITICAL A2-B1 SIMPLICITY, LANGUAGE & GRAMMAR RULES:
-1. EASY A2-B1 EVERYDAY ENGLISH ONLY (NEVER C1/C2 OR LITERARY!): Write short, simple, everyday sentences (max 10-14 words each!) that any French-speaking learner at A2-B1 level understands immediately on first read. Use common everyday words and short clean grammar. Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
-2. Step 1 (Super Common Everyday English Idiom):
-   - "expression": very common, friendly A2-B1 idiom used in daily life, movies, or travel (e.g. "Break the ice", "Piece of cake", "Once in a blue moon", "Under the weather", "In the same boat").
-   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's short reply (max 12 words).
-   - "distractorExpressions": 2 clearly different wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget" — make sure wrong choices are noticeably different in meaning, never tricky look-alikes.
-   - "meaningDistractors": 2 clearly distinct wrong 1-sentence English explanations so the user can spot the true meaning easily from context.
+${adaptiveLevelDirectiveEn}
+
+CRITICAL LANGUAGE & GRAMMAR RULES:
+1. STRICT MONOLINGUAL ENGLISH (target CEFR level: ${diffSpec.cefrEn}): Match vocabulary, sentence complexity, and trap subtlety to Level ${difficultyLevel} (${diffSpec.cefrEn}). Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
+2. Step 1 (English Idiom at ${diffSpec.cefrEn} level):
+   - "expression": English idiom adapted to ${diffSpec.cefrEn} (e.g. Level 1-2: "Break the ice", "Piece of cake"; Level 3-4: "Beat around the bush", "Cut corners", "A blessing in disguise", "Play devil's advocate").
+   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's reply.
+   - "distractorExpressions": 2 wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget".
+   - "meaningDistractors": 2 plausible wrong 1-sentence English explanations scaled in subtlety to Level ${difficultyLevel}.
    - Split speakerB cleanly into "text", "beforeBlank", and "afterBlank" around "dialogueTarget".
-3. Step 2 (Practical B1 Vocabulary Word):
-   - Choose a helpful, everyday English word (4 to 8 letters, e.g. "Spark", "Calm", "Clue", "Boost", "Steady", "Skill", "Guide", "Bold") — NEVER rare academic or dictionary trivia! Keep "definition" short and super clear (max 12 words).
-   - Fill "meaningFR" with an exact friendly French translation AND "distractorWords" with 2 noticeably different English words of the same type.
-   - In "nuanceQuestion", provide "correctChoice" (1 obvious accurate choice) and "wrongChoices" (2 clearly different wrong choices). The server will shuffle them.
-4. Step 3 (Easy Brain Gym - ZERO INDEX CALCULATION):
-   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as 4 short, super-clear English steps (max 9 words each) ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 to step 4. NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single clearly true/odd-one-out answer) and "wrongOptions" (3 clearly different distractors). Keep facts simple, fun, and verifiable. NEVER cite array indices like (0), (1) in the explanation!'}
+3. Step 2 (${diffSpec.cefrEn} Vocabulary Word):
+   - Choose a fitting English word calibrated to Level ${difficultyLevel} (${diffSpec.cefrEn}). Keep "definition" concise (1 clear sentence).
+   - Fill "meaningFR" with an accurate French translation AND "distractorWords" with 2 English words of the same grammatical type.
+   - In "nuanceQuestion", provide "correctChoice" (the accurate nuance) and "wrongChoices" (2 wrong choices). The server will shuffle them.
+4. Step 3 (Brain Gym - ZERO INDEX CALCULATION):
+   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as 4 clear English steps ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 to step 4. NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single true/odd-one-out answer) and "wrongOptions" (3 plausible distractors scaled to Level ' + difficultyLevel + '). Keep facts verifiable. NEVER cite array indices like (0), (1) in the explanation!'}
    - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
-5. Step 4 (Easy Swipe Reflex):
-   - 3 short, easy-to-read English true/false statements in "swipeCards" ({ statement, isTrue, feedback }, max 14 words per statement).
-   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or false in 1-2 simple A2-B1 sentences (12-25 words). NEVER output empty praise like "Correct!" or "Trap!" alone.
-6. Step 5 (Simple Story & Approachable 4-7 Letter Scrabble):
-   - Provide "storyContext" (1 short, easy sentence setting the era, place, and link to "${chosenTheme}").
+5. Step 4 (Swipe Reflex):
+   - 3 crisp English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
+   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or false in 1-2 complete sentences (12-28 words). NEVER output empty praise like "Correct!" or "Trap!" alone.
+6. Step 5 (Contextual Story & ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} Letter Scrabble):
+   - Provide "storyContext" (1 framing sentence setting era, place, and link to "${chosenTheme}").
    - "wikiSearchTerm": exact English Wikipedia page title.
-   - "storyText": 2 short, easy sentences continuing naturally from "storyContext" and stopping right before the missing word ("...").
-   - "targetWord": UPPERCASE common concrete English word (**4 to 7 letters ONLY**, A-Z, e.g. "LIGHT", "BRIDGE", "COMPASS", "SIGNAL", "MIRROR", "TICKET") — easy to recognize and fun to assemble!
+   - "storyText": 2-3 cohesive sentences continuing naturally from "storyContext" and stopping right before the missing word ("...").
+   - "targetWord": UPPERCASE English word (**${diffSpec.targetWordMin} to ${diffSpec.targetWordMax} letters**, A-Z ONLY) calibrated to Level ${difficultyLevel} (${diffSpec.cefrEn}).
    - STRICT ZERO-COLLISION RULE: "targetWord" (including plurals or same grammatical root) MUST NEVER match or appear anywhere inside Step 1 ("expression" / "expressionReview"), Step 2 ("rareWord"), Step 3 ("brainGym"), Step 4 ("flashQuiz"), nor any previously learned word in [${recentExclusions}].
    - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", "mysteryClue", or "secondaryClue".
-   - "mysteryClue": a clear, concrete clue in simple A2-B1 English (no abstract poetry).
-   - "secondaryClue": a second super helpful angle (concrete everyday example or simple origin) shown when the user asks for a second hint.
-   - "wordExplanation": clear, simple 1-2 sentence explanation of what "targetWord" means.
-   - "extraLetters": strictly 2 simple decoy letters (e.g. ["E", "T"]).
+   - "mysteryClue": a well-calibrated clue matching Level ${difficultyLevel}.
+   - "secondaryClue": a second helpful angle (etymology or nuance, no root leak) shown when asking for a second hint.
+   - "wordExplanation": clear 1-2 sentence explanation of what "targetWord" means.
+   - "extraLetters": strictly ${diffSpec.extraLetterCount} realistic decoy letter${diffSpec.extraLetterCount > 1 ? 's' : ''} (A-Z).
 7. Never reuse these already-learned words: [${recentExclusions}], nor already-played stories [${recentPlayedStories}], nor already-played idioms [${recentPlayedExpressions}]. Create a fresh, never-played capsule.
-8. NEVER present an answer or fact without a simple, friendly explanation.
+8. NEVER present an answer or fact without a clear brief explanation.
 
 Return strict JSON matching this schema:
 {
@@ -1118,16 +1169,18 @@ Return strict JSON matching this schema:
     "wikiSearchTerm": "Exact English Wikipedia title",
     "imageCaption": "City, year",
     "storyText": "Short 2-3 sentence true story in English ending right before the target word (NEVER mention the target word or its root anywhere)...",
-    "mysteryClue": "Subtle indirect riddle without root words",
+    "mysteryClue": "Indirect riddle calibrated to Level ${difficultyLevel} without root words",
     "secondaryClue": "Different explanatory angle or etymological hint without root words",
     "wordExplanation": "Clear 1-2 sentence explanation of targetWord's exact meaning and nuance",
     "targetWord": "TARGET",
-    "extraLetters": ["E", "T", "R"],
+    "extraLetters": ["E", "T"],
     "storyResolution": "Memorable 1-2 sentence resolution in English"
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS, factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+Conçois une Capsule 5amem 100 % EN FRANÇAIS (${diffSpec.labelFr}), factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+
+${adaptiveLevelDirectiveFr}
 
 RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
 1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
@@ -1137,25 +1190,25 @@ RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
    - "distractorExpressions" : 2 fausses expressions DÉJÀ CONJUGUÉES à la même personne, au même temps et à la même casse que "dialogueTarget" pour qu'elles s'insèrent toutes sans faute de grammaire ni d'élision entre "beforeBlank" et "afterBlank".
    - Découpe proprement speakerB en "text", "beforeBlank" et "afterBlank" autour de "dialogueTarget".
 3. Étape 2 (Mot rare français) :
-   - Un mot français élégant, précis et exact lié au thème.
+   - Un mot français adapté au palier ${difficultyLevel} (${diffSpec.frTierName}), précis et exact, lié au thème.
    - Dans "nuanceQuestion", fournis "correctChoice" (la bonne nuance) et "wrongChoices" (2 mauvaises nuances). Le serveur mélangera automatiquement.
 4. Étape 3 (Gym cérébrale — ZÉRO CALCUL D'INDEX) :
-   - ${preferOrderMechanic ? 'Utilise le mode "order" : fournis "orderedSteps" contenant les 4 étapes DÉJÀ CLASSÉES DANS LE VRAI ORDRE LOGIQUE ET CHRONOLOGIQUE, de la 1re à la 4e ! N’écris JAMAIS de numéros d’index techniques comme (0), (1), (2), (3) dans "explanation" !' : 'Utilise le mode "grid" : fournis "correctOption" (le texte exact de la seule bonne réponse) et "wrongOptions" (3 distracteurs clairement faux). Vérifie que tes faits sont 100 % exacts. N’écris JAMAIS d’index techniques comme (0), (1) dans "explanation" !'}
+   - ${preferOrderMechanic ? 'Utilise le mode "order" : fournis "orderedSteps" contenant les 4 étapes DÉJÀ CLASSÉES DANS LE VRAI ORDRE LOGIQUE ET CHRONOLOGIQUE, de la 1re à la 4e ! N’écris JAMAIS de numéros d’index techniques comme (0), (1), (2), (3) dans "explanation" !' : 'Utilise le mode "grid" : fournis "correctOption" (le texte exact de la seule bonne réponse) et "wrongOptions" (3 distracteurs crédibles adaptés au niveau). Vérifie que tes faits sont 100 % exacts. N’écris JAMAIS d’index techniques comme (0), (1) dans "explanation" !'}
    - Fournis 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] dans "optionBadges".
 5. Étape 4 (Swipe Réflexe) :
    - 3 affirmations factuelles courtes en français dans "swipeCards" ({ statement, isTrue, feedback }).
    - RÈGLE D'EXPLICATION OBLIGATOIRE : dans "feedback", explique TOUJOURS clairement POURQUOI l'affirmation est vraie ou POURQUOI c'est un piège en 1 à 2 phrases pédagogiques (15 à 35 mots : donne le vrai fait, le mécanisme ou la correction). INTERDIT de répondre seulement "Exact !", "Bravo !", "Tout juste !" ou "Piège !" sans explication.
-6. Étape 5 (Anecdote contextualisée & Scrabble) :
+6. Étape 5 (Anecdote contextualisée & Scrabble — ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres) :
    - Ne parachute JAMAIS une histoire sans préambule ! Fournis "storyContext" (1 phrase claire qui situe l'époque, le lieu, les enjeux ET le lien direct avec le thème "${chosenTheme}").
    - "wikiSearchTerm" : titre précis d'article Wikipédia en français.
    - "storyText" : 2-3 phrases courtes dans la continuité fluide de "storyContext", s'arrêtant pile avant le mot manquant ("...").
-   - "targetWord" : mot français nuancé, cultivé et NON évident en MAJUSCULES sans accents (6 à 11 lettres, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO.
+   - "targetWord" : mot français adapté au niveau ${difficultyLevel} en MAJUSCULES sans accents (**${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres**, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO.
    - RÈGLE ZÉRO COLLISION STRICTE : "targetWord" (ainsi que ses pluriels ou mots de la même famille/racine) NE DOIT JAMAIS figurer nulle part dans l'Étape 1 ("expression" / "expressionReview"), l'Étape 2 ("rareWord"), l'Étape 3 ("brainGym"), l'Étape 4 ("flashQuiz"), ni parmi les mots déjà joués [${recentExclusions}].
    - RÈGLE ANTI-FUITE STRICTE : le "targetWord", son radical ou un mot de la même famille ne doivent JAMAIS apparaître dans "storyTitle", "storyContext", "storyText" ni "mysteryClue".
-   - "mysteryClue" : un indice subtil et évocateur (jamais un synonyme trop évident qui donne la réponse d'emblée).
+   - "mysteryClue" : un indice calibré pour le palier ${difficultyLevel} (jamais un synonyme trop évident qui donne la réponse d'emblée).
    - "secondaryClue" : une DEUXIÈME explication différente (angle étymologique, métaphore ou nuance culturelle, toujours sans révéler le mot ni sa racine) affichée au 2e clic sur Indice.
    - "wordExplanation" : explication claire en 1 à 2 phrases du sens exact, de la nuance et de l'usage de "targetWord" (affichée lorsque l'utilisateur touche le mot après résolution).
-   - "extraLetters" : 5 lettres pièges réalistes et fréquentes en français (ex: ["E", "R", "S", "N", "T"]) — ÉVITE les lettres rares trop faciles à éliminer comme X, K, Z, Q.
+   - "extraLetters" : ${diffSpec.extraLetterCount} lettres pièges réalistes et fréquentes en français (ex: ["E", "R", "S", "N", "T"]) — ÉVITE les lettres rares trop faciles à éliminer comme X, K, Z, Q.
 7. Ne jamais réutiliser ces mots déjà joués : [${recentExclusions}], ni ces anecdotes déjà jouées : [${recentPlayedStories}], ni ces expressions déjà apprises : [${recentPlayedExpressions}]. Invente une capsule totalement inédite.
 8. Règle absolue : ne donne JAMAIS une information, un fait ou une réponse sans expliquer brièvement le pourquoi.
 
@@ -1263,8 +1316,8 @@ Format JSON obligatoire :
   const callGroq = async (model: string, withJsonFormat: boolean, retryCorrection: string) => {
     const baseUserMsg =
       language === 'en'
-        ? `Generate today's easy A2-B1 English 5amem Capsule (${baseDate}) for the theme: "${chosenTheme}". Keep English super clear and natural, targetWord 4-7 letters, extraLetters 2 letters. Reply ONLY with valid JSON.`
-        : `Génère la Capsule 5amem 100 % française du jour (${baseDate}) autour du thème : "${chosenTheme}". Réponds UNIQUEMENT en JSON valide.`;
+        ? `Generate today's ${diffSpec.cefrEn} English 5amem Capsule (${baseDate}, adaptive level ${difficultyLevel}/4) for the theme: "${chosenTheme}". TargetWord ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, extraLetters ${diffSpec.extraLetterCount} letters. Reply ONLY with valid JSON.`
+        : `Génère la Capsule 5amem 100 % française du jour (${baseDate}, niveau adaptatif ${difficultyLevel}/4 — ${diffSpec.frTierName}) autour du thème : "${chosenTheme}". Mot cible ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, ${diffSpec.extraLetterCount} extraLetters. Réponds UNIQUEMENT en JSON valide.`;
 
     return fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -1399,6 +1452,7 @@ Format JSON obligatoire :
       id: `capsule-${dateStr}-${language}`,
       date: baseDate,
       language,
+      difficultyLevel,
       universe: chosenUniverse,
       theme: parsed.theme || chosenTheme,
       tagline:
@@ -1428,7 +1482,8 @@ Format JSON obligatoire :
           parsed.climax.extraLetters,
           cleanTarget,
           language,
-          reserveHintLetters
+          reserveHintLetters,
+          difficultyLevel
         ),
       },
     };
@@ -1497,7 +1552,8 @@ Format JSON obligatoire :
     dateStr,
     language,
     excludeWords,
-    excludeSignatures
+    excludeSignatures,
+    difficultyLevel
   );
   const attachedReview = activeReviewContext
     ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
@@ -1515,7 +1571,8 @@ Format JSON obligatoire :
         baseFallback.climax.extraLetters,
         baseFallback.climax.targetWord,
         language,
-        reserveHintLetters
+        reserveHintLetters,
+        difficultyLevel
       ),
     },
   });

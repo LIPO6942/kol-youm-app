@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Card } from '@/components/ui/card';
@@ -32,6 +32,7 @@ import type {
 import {
   consumeWordLettersFromBank,
   normalizeReserveWord,
+  MAX_LETTER_BANK_SIZE,
 } from '@/lib/5amem/letter-reserve';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
@@ -43,7 +44,7 @@ interface LetterReserveCardProps {
   todayLanguages?: { fr: boolean; en: boolean };
   onAddToWatchlist: (title: string, workKind?: 'movie' | 'series') => Promise<void>;
   onReveal?: (reward: UnlockedReserveReward) => void;
-  onCompleteCycle: (options: { assembledByUser: boolean; addedToWatchlist: boolean }) => void;
+  onCompleteCycle: (options: { assembledByUser: boolean; addedToWatchlist: boolean }) => void | Promise<void>;
 }
 
 interface MiniTile {
@@ -135,36 +136,56 @@ export default function LetterReserveCard({
   const [revealedHintCount, setRevealedHintCount] = useState(0);
   const [addedToWatchlist, setAddedToWatchlist] = useState(false);
   const [isAddingWatchlist, setIsAddingWatchlist] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
   const [shakeWrong, setShakeWrong] = useState(false);
+  const lastPendingIdRef = useRef<string | null>(null);
+  const letterBankRef = useRef<string[]>(reserveState.letterBank);
+  letterBankRef.current = reserveState.letterBank;
 
   const targetNormalized = pending?.normalizedWord || '';
 
-  const initialTiles: MiniTile[] = useMemo(() => {
-    if (!pending) return [];
-    const targetChars = targetNormalized.split('');
-    const leftover = consumeWordLettersFromBank(targetNormalized, reserveState.letterBank).slice(0, 2);
+  const buildTilesForPending = useCallback((normalizedTarget: string, rewardId: string): MiniTile[] => {
+    if (!normalizedTarget || !rewardId) return [];
+    const targetChars = normalizedTarget.split('');
+    const leftover = consumeWordLettersFromBank(normalizedTarget, letterBankRef.current).slice(0, 2);
     const pool = [...targetChars, ...leftover];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     return pool.map((letter, idx) => ({
-      id: `reserve_tile_${pending.id}_${idx}`,
+      id: `reserve_tile_${rewardId}_${idx}`,
       letter,
     }));
-  }, [pending, targetNormalized, reserveState.letterBank]);
+  }, []);
 
+  const [initialTiles, setInitialTiles] = useState<MiniTile[]>([]);
   const [availableTiles, setAvailableTiles] = useState<MiniTile[]>([]);
   const [placedSlots, setPlacedSlots] = useState<Array<MiniTile | null>>([]);
 
+  // Ne réinitialiser l'étape que lorsqu'une NOUVELLE récompense (pending.id distinct) arrive,
+  // jamais lorsque addedToWatchlist ou letterBank se met à jour en arrière-plan.
   useEffect(() => {
+    const nextId = pending?.id || null;
+    if (nextId === lastPendingIdRef.current) return;
+    lastPendingIdRef.current = nextId;
+
+    const freshTiles = nextId ? buildTilesForPending(targetNormalized, nextId) : [];
     setRevealed(false);
     setAssembledByUser(false);
     setRevealedHintCount(0);
+    setIsFinalizing(false);
     setAddedToWatchlist(Boolean(pending?.addedToWatchlist));
-    setAvailableTiles(initialTiles);
+    setInitialTiles(freshTiles);
+    setAvailableTiles(freshTiles);
     setPlacedSlots(new Array(targetNormalized.length).fill(null));
-  }, [pending?.id, pending?.addedToWatchlist, initialTiles, targetNormalized.length]);
+  }, [pending?.id, pending?.addedToWatchlist, targetNormalized, buildTilesForPending]);
+
+  useEffect(() => {
+    if (pending?.addedToWatchlist) {
+      setAddedToWatchlist(true);
+    }
+  }, [pending?.addedToWatchlist]);
 
   const wordGroups = useMemo(() => {
     if (!pending) return [];
@@ -291,6 +312,22 @@ export default function LetterReserveCard({
       soundFX.playSuccess();
     } finally {
       setIsAddingWatchlist(false);
+    }
+  };
+
+  const handleFinalizeStep = async () => {
+    if (isFinalizing) return;
+    setIsFinalizing(true);
+    soundFX.playSuccess();
+    try {
+      await Promise.resolve(
+        onCompleteCycle({
+          assembledByUser,
+          addedToWatchlist,
+        })
+      );
+    } finally {
+      setIsFinalizing(false);
     }
   };
 
@@ -449,7 +486,7 @@ export default function LetterReserveCard({
                     className="text-xs rounded-xl bg-white/80 dark:bg-white/10 border-slate-300/70 dark:border-white/20 text-slate-800 dark:text-slate-100 h-8 gap-1.5 font-bold"
                   >
                     <Eye className="h-3.5 w-3.5" />
-                    <span>Solution</span>
+                    <span>Révéler la solution</span>
                   </Button>
                 </div>
               </div>
@@ -586,17 +623,13 @@ export default function LetterReserveCard({
 
                 <Button
                   type="button"
-                  variant="ghost"
                   size="sm"
-                  onClick={() =>
-                    onCompleteCycle({
-                      assembledByUser,
-                      addedToWatchlist,
-                    })
-                  }
-                  className="ml-auto rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 h-9 gap-1"
+                  disabled={isFinalizing}
+                  onClick={handleFinalizeStep}
+                  className="ml-auto rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white shadow-sm h-9 px-3.5 gap-1.5 cursor-pointer"
                 >
-                  <span>Défi relevé, prochain cycle</span>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{isFinalizing ? 'Clôture…' : 'Finaliser cette étape'}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -608,7 +641,7 @@ export default function LetterReserveCard({
   }
 
   // Mode 2 : Barre de progression compacte pendant l'accumulation (0..6/7/8 capsules)
-  const visibleLetters = reserveState.letterBank.slice(-14);
+  const visibleLetters = reserveState.letterBank.slice(-MAX_LETTER_BANK_SIZE);
   const overflowCount = Math.max(0, reserveState.letterBank.length - visibleLetters.length);
   const nextKind = reserveState.currentTarget?.kind || 'movie';
   const nextTypeLabel = KIND_META[nextKind]?.nextTypeLabel || 'Défi surprise';
@@ -626,8 +659,8 @@ export default function LetterReserveCard({
                 Réserve de Lettres 5amem
               </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Prochain défi ({nextTypeLabel}) • {reserveState.letterBank.length} lettre
-                {reserveState.letterBank.length > 1 ? 's' : ''} en banque
+                Prochain défi ({nextTypeLabel}) • {reserveState.letterBank.length}/{MAX_LETTER_BANK_SIZE} lettre
+                {reserveState.letterBank.length > 1 ? 's' : ''} en réserve
                 {todayLanguages && todayLanguages.fr !== todayLanguages.en
                   ? todayLanguages.fr
                     ? ' • FR ✓ (EN restant)'

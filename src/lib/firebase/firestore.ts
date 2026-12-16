@@ -7,6 +7,7 @@ import { withOfflineFallback } from "@/lib/offline-sync-queue";
 import type { CompletedCapsuleRecord, LetterReserveState, CineMindState } from "@/lib/5amem/capsule-types";
 import { mergeCompletedCapsules, mergeFavoritesSavoir, type SavedSavoirItem } from "@/lib/5amem/capsule-storage";
 import { mergeCineMindStates, saveLocalCineMindState } from "@/lib/5amem/cinemind-challenge";
+import { mergeLetterReserveStates, saveLocalLetterReserveState } from "@/lib/5amem/letter-reserve";
 
 // ── Déclaré ici en premier pour éviter tout problème de TDZ ou de bundling ──
 export const isTestMovieTitle = (title?: any): boolean => {
@@ -2261,15 +2262,36 @@ export async function saveLetterReserveToFirestore(
     if (!uid || uid === 'guest') return false;
     try {
         const userRef = doc(firestoreDb, 'users', uid);
-        const sanitized = stripUndefinedDeep(reserveState);
-        await setDoc(userRef, { letterReserveState: sanitized }, { merge: true });
+        let remoteState: LetterReserveState | null = null;
+        try {
+            const snap = await getDoc(userRef);
+            if (snap.exists() && snap.data()?.letterReserveState) {
+                remoteState = snap.data()!.letterReserveState as LetterReserveState;
+            }
+        } catch {}
 
         const localProfile = await getUserFromDb(uid);
+        const merged = stripUndefinedDeep(
+            mergeLetterReserveStates(
+                mergeLetterReserveStates(reserveState, localProfile?.letterReserveState),
+                remoteState
+            )
+        ) as LetterReserveState;
+
+        await setDoc(userRef, { letterReserveState: merged }, { merge: true });
+
+        saveLocalLetterReserveState(merged);
         if (localProfile) {
             await storeUserInDb(uid, {
                 ...localProfile,
-                letterReserveState: sanitized,
+                letterReserveState: merged,
             });
+        }
+
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('kolyoum_letter_reserve_updated', {
+                detail: { letterReserveState: merged }
+            }));
         }
         return true;
     } catch (err) {

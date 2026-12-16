@@ -36,6 +36,7 @@ import { toPng } from 'html-to-image';
 import CapsuleDetailModal from './capsule-detail-modal';
 import SchoolGradeStamp from './school-grade-stamp';
 import { formatSchoolGradeScore } from '@/lib/5amem/capsule-grading';
+import { describeDifficultyTransitionForScore } from '@/lib/5amem/capsule-difficulty';
 
 interface CapsuleCompletedViewProps {
   record: CompletedCapsuleRecord;
@@ -192,8 +193,13 @@ Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatScho
             </div>
 
             {record.schoolGrade && (
-              <div className="relative z-10">
+              <div className="relative z-10 space-y-1.5">
                 <SchoolGradeStamp grade={record.schoolGrade} language={lang} />
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {isEn
+                    ? describeDifficultyTransitionForScore(record.schoolGrade.score, lang).messageEn
+                    : describeDifficultyTransitionForScore(record.schoolGrade.score, lang).messageFr}
+                </p>
               </div>
             )}
 

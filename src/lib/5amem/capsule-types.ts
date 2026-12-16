@@ -198,10 +198,24 @@ export interface DailyWordRecall {
   explanation?: string;
 }
 
+export type CapsuleDifficultyLevel = 1 | 2 | 3 | 4;
+
+export interface CapsuleDifficultyProfileEntry {
+  level: CapsuleDifficultyLevel;
+  lastScore?: number;
+  lastCapsuleKey?: string;
+}
+
+export interface CapsuleDifficultyState {
+  fr: CapsuleDifficultyProfileEntry;
+  en: CapsuleDifficultyProfileEntry;
+}
+
 export interface DailyCapsule {
   id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
   language: ExpressionLanguage;
+  difficultyLevel?: CapsuleDifficultyLevel;
   universe?: CapsuleUniverse;
   theme: string;
   tagline: string;
@@ -279,6 +293,7 @@ export interface CompletedCapsuleRecord {
   streak: number;
   comboScore?: number;
   schoolGrade?: CapsuleSchoolGrade;
+  difficultyLevel?: CapsuleDifficultyLevel;
   storyTitle?: string;
   storyUrl?: string;
   isBonus?: boolean;

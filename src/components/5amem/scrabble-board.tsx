@@ -130,7 +130,7 @@ export default function ScrabbleBoard({
     const rawCleanExtras = (Array.isArray(extraLetters) ? extraLetters : [])
       .map((l) => normalizeAsciiLetters(String(l || '')).charAt(0))
       .filter((ch) => ch.length === 1);
-    const cleanExtras = isEn ? rawCleanExtras.slice(0, 2) : rawCleanExtras;
+    const cleanExtras = rawCleanExtras.slice(0, 6);
 
     if (isBlocksMode) {
       const { targetBlocks, shuffledTiles } = buildLetterBlocks(cleanTarget, cleanExtras);

@@ -67,6 +67,10 @@ import {
   attachRevealedRewardToCompletedCapsule,
 } from '@/lib/5amem/capsule-storage';
 import {
+  getDifficultyLevelForLanguage,
+  getCapsuleDifficultySpec,
+} from '@/lib/5amem/capsule-difficulty';
+import {
   selectSpecialCapsuleContext,
   extractVisitedCountries,
 } from '@/lib/5amem/special-capsule-selector';
@@ -411,16 +415,24 @@ export default function AmemPage() {
     setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
     setStreak(calculateCurrentStreak());
 
-    // Ne jamais laisser en cache une capsule déjà jouée ou obsolète face à une révision #10
+    // Ne jamais laisser en cache une capsule déjà jouée, obsolète face à une révision #10 ou d'un mauvais palier adaptatif
     const shouldBeReviewFr = Boolean(
       !doneFr && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'fr' })
     );
     const shouldBeReviewEn = Boolean(
       !doneEn && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'en' })
     );
+    const expectedDiffFr = getDifficultyLevelForLanguage(mergedCapsules, 'fr');
+    const expectedDiffEn = getDifficultyLevelForLanguage(mergedCapsules, 'en');
     setCapsulesByLang((prev) => {
-      const clearFr = Boolean(doneFr && prev.fr) || Boolean(shouldBeReviewFr && prev.fr && !prev.fr.expressionReview);
-      const clearEn = Boolean(doneEn && prev.en) || Boolean(shouldBeReviewEn && prev.en && !prev.en.expressionReview);
+      const clearFr =
+        Boolean(doneFr && prev.fr) ||
+        Boolean(shouldBeReviewFr && prev.fr && !prev.fr.expressionReview) ||
+        Boolean(!doneFr && prev.fr && prev.fr.difficultyLevel !== expectedDiffFr);
+      const clearEn =
+        Boolean(doneEn && prev.en) ||
+        Boolean(shouldBeReviewEn && prev.en && !prev.en.expressionReview) ||
+        Boolean(!doneEn && prev.en && prev.en.difficultyLevel !== expectedDiffEn);
       if (!clearFr && !clearEn) return prev;
       return {
         fr: clearFr ? null : prev.fr,
@@ -478,6 +490,7 @@ export default function AmemPage() {
 
       const excludedVocabulary = getExcludedVocabularyForLanguage(lang, allCompleted);
       const excludedSignatures = getExcludedCapsuleSignatures(lang, allCompleted);
+      const difficultyLevel = getDifficultyLevelForLanguage(allCompleted, lang);
       const specialContext = selectSpecialCapsuleContext({
         completedCapsules: allCompleted,
         userProfile: latestProfile,
@@ -516,7 +529,8 @@ export default function AmemPage() {
           todayDate,
           lang,
           excludedVocabulary,
-          excludedSignatures
+          excludedSignatures,
+          difficultyLevel
         );
         return {
           ...fb,
@@ -550,7 +564,8 @@ export default function AmemPage() {
           reserveBridge,
           expressionReviewContext,
           wordRecallContext,
-          excludedSignatures
+          excludedSignatures,
+          difficultyLevel
         );
         if (isMounted) {
           const loaded = res.success && res.capsule
@@ -635,6 +650,11 @@ export default function AmemPage() {
 
       saveLocalLetterReserveState(updated);
       setReserveState(updated);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kolyoum_letter_reserve_updated', {
+          detail: { letterReserveState: updated }
+        }));
+      }
       if (user?.uid && user.uid !== 'guest') {
         saveLetterReserveToFirestore(user.uid, updated).catch(() => { });
       }
@@ -804,6 +824,11 @@ export default function AmemPage() {
         };
         saveLocalLetterReserveState(updated);
         setReserveState(updated);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('kolyoum_letter_reserve_updated', {
+            detail: { letterReserveState: updated }
+          }));
+        }
         saveLetterReserveToFirestore(user.uid, updated).catch(() => { });
       }
     },
@@ -812,20 +837,28 @@ export default function AmemPage() {
 
   const handleCompleteReserveCycle = useCallback(
     async ({ assembledByUser, addedToWatchlist }: { assembledByUser: boolean; addedToWatchlist: boolean }) => {
-      const currentLatest = loadLocalLetterReserveState();
+      const currentLatest = mergeLetterReserveStates(
+        loadLocalLetterReserveState(),
+        userProfileRef.current?.letterReserveState
+      );
       if (currentLatest.pendingReward) {
         attachRewardToCurrentCapsule(currentLatest.pendingReward);
       }
       const next = completePendingReserveReward({
         state: currentLatest,
-        userProfile,
+        userProfile: userProfileRef.current,
         assembledByUser,
         addedToWatchlist,
       });
       saveLocalLetterReserveState(next);
       setReserveState(next);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('kolyoum_letter_reserve_updated', {
+          detail: { letterReserveState: next }
+        }));
+      }
       if (user?.uid && user.uid !== 'guest') {
-        saveLetterReserveToFirestore(user.uid, next).catch(() => { });
+        await saveLetterReserveToFirestore(user.uid, next).catch(() => { });
       }
 
       const nextKind = next.currentTarget?.kind;
@@ -839,23 +872,28 @@ export default function AmemPage() {
             const upgraded: LetterReserveState = {
               ...latestAfter,
               currentTarget: selectNextReserveTarget({
-                userProfile,
+                userProfile: userProfileRef.current,
                 completedHistory: latestAfter.completedHistory,
                 preferredKind: nextKind,
                 tmdbCandidate,
               }),
-              updatedAt: Date.now(),
+              updatedAt: Math.max(Date.now(), (latestAfter.updatedAt || 0) + 1),
             };
             saveLocalLetterReserveState(upgraded);
             setReserveState(upgraded);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('kolyoum_letter_reserve_updated', {
+                detail: { letterReserveState: upgraded }
+              }));
+            }
             if (user?.uid && user.uid !== 'guest') {
-              saveLetterReserveToFirestore(user.uid, upgraded).catch(() => { });
+              await saveLetterReserveToFirestore(user.uid, upgraded).catch(() => { });
             }
           }
         }
       }
     },
-    [user?.uid, userProfile, fetchUnseenTmdbTarget, attachRewardToCurrentCapsule]
+    [user?.uid, fetchUnseenTmdbTarget, attachRewardToCurrentCapsule]
   );
 
   const handleStartBonusCapsule = useCallback(async () => {
@@ -868,6 +906,7 @@ export default function AmemPage() {
     );
     const excludedVocabulary = getExcludedVocabularyForLanguage(selectedLang, allCompleted);
     const excludedSignatures = getExcludedCapsuleSignatures(selectedLang, allCompleted);
+    const difficultyLevel = getDifficultyLevelForLanguage(allCompleted, selectedLang);
     const specialContext = selectSpecialCapsuleContext({
       completedCapsules: allCompleted,
       userProfile,
@@ -894,7 +933,8 @@ export default function AmemPage() {
         bonusKey,
         selectedLang,
         excludedVocabulary,
-        excludedSignatures
+        excludedSignatures,
+        difficultyLevel
       );
       return {
         ...fb,
@@ -928,7 +968,8 @@ export default function AmemPage() {
         reserveBridge,
         expressionReviewContext,
         wordRecallContext,
-        excludedSignatures
+        excludedSignatures,
+        difficultyLevel
       );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
@@ -1123,7 +1164,9 @@ export default function AmemPage() {
                       <span>{todayDate}</span>
                     </Badge>
                     <span className="text-[10px] font-bold uppercase bg-white/75 dark:bg-slate-900/75 backdrop-blur-md text-blue-700 dark:text-blue-300 px-2.5 py-0.5 rounded-full border border-white/60 dark:border-white/15">
-                      {isEn ? 'Easy English' : '100% Français'}
+                      {isEn
+                        ? getCapsuleDifficultySpec(currentCapsule.difficultyLevel, 'en').labelEn
+                        : getCapsuleDifficultySpec(currentCapsule.difficultyLevel, 'fr').labelFr}
                     </span>
                   </div>
                 </div>

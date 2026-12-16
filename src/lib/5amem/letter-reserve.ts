@@ -11,6 +11,10 @@ import { WORLD_DISH_CATALOG, type WorldDishSeed } from '@/lib/5amem/world-dishes
 
 const LETTER_RESERVE_STORAGE_KEY = 'kolyoum_5amem_letter_reserve_v1';
 
+export const MAX_LETTER_BANK_SIZE = 18;
+export const MAX_LETTERS_PER_CAPSULE = 2;
+export const MAX_CARRYOVER_LETTERS_AFTER_REWARD = 5;
+
 const RESERVE_KIND_CYCLE: ReserveChallengeKind[] = [
   'movie',
   'dish',
@@ -1112,6 +1116,95 @@ function findFormableFallbackTarget(params: {
  * Accumule les lettres restantes après résolution du mot Scrabble d'une capsule
  * et déclenche la récompense dès le palier 6/7/8 capsules lorsque les lettres forment la cible.
  */
+/**
+ * Compacte et plafonne la réserve de lettres sous la taille de l'alphabet (max 18 lettres)
+ * tout en préservant prioritairement les lettres utiles (et doublons) pour le défi en cours.
+ */
+export function compactLetterBank(
+  letterBank: string[] = [],
+  targetNormalized = '',
+  maxSize: number = MAX_LETTER_BANK_SIZE
+): string[] {
+  const cleaned = (Array.isArray(letterBank) ? letterBank : [])
+    .map((ch) => normalizeReserveWord(String(ch || '')).charAt(0))
+    .filter((ch) => ch.length === 1);
+
+  if (maxSize <= 0 || cleaned.length === 0) return [];
+
+  const targetCounts = getLetterFrequencyMap(normalizeReserveWord(targetNormalized).split(''));
+  const neededRemaining: Record<string, number> = { ...targetCounts };
+
+  const keptForTarget: string[] = [];
+  const surplusPool: string[] = [];
+
+  for (const ch of cleaned) {
+    if ((neededRemaining[ch] || 0) > 0) {
+      neededRemaining[ch] -= 1;
+      keptForTarget.push(ch);
+    } else {
+      surplusPool.push(ch);
+    }
+  }
+
+  const result: string[] = keptForTarget.slice(0, maxSize);
+  const countInResult = getLetterFrequencyMap(result);
+
+  // Garder les lettres excédentaires les plus récentes, sans empiler plusieurs copies inutiles
+  for (let i = surplusPool.length - 1; i >= 0 && result.length < maxSize; i--) {
+    const ch = surplusPool[i];
+    const allowedDuplicates = Math.max(1, targetCounts[ch] || 0);
+    if ((countInResult[ch] || 0) < allowedDuplicates) {
+      result.push(ch);
+      countInResult[ch] = (countInResult[ch] || 0) + 1;
+    }
+  }
+
+  return result;
+}
+
+function selectCappedLettersForCapsule(params: {
+  extraLetters: string[];
+  currentBank: string[];
+  targetNormalized?: string;
+}): string[] {
+  const { extraLetters, currentBank, targetNormalized = '' } = params;
+  const cleanedExtras = (Array.isArray(extraLetters) ? extraLetters : [])
+    .map((l) => normalizeReserveWord(String(l || '')).charAt(0))
+    .filter((ch) => ch.length === 1);
+
+  if (cleanedExtras.length === 0) return [];
+
+  const targetCounts = getLetterFrequencyMap(normalizeReserveWord(targetNormalized).split(''));
+  const missingList = targetNormalized
+    ? getMissingLettersForTarget(targetNormalized, currentBank)
+    : [];
+  const missingCounts = getLetterFrequencyMap(missingList);
+  const bankCounts = getLetterFrequencyMap(currentBank);
+
+  const selected: string[] = [];
+
+  // Priorité 1 : lettres présentes dans la capsule qui manquent réellement au défi en cours
+  for (const ch of cleanedExtras) {
+    if (selected.length >= MAX_LETTERS_PER_CAPSULE) break;
+    if ((missingCounts[ch] || 0) > 0) {
+      missingCounts[ch] -= 1;
+      selected.push(ch);
+    }
+  }
+
+  // Priorité 2 : jusqu'à MAX_LETTERS_PER_CAPSULE lettres distinctes non déjà en banque
+  for (const ch of cleanedExtras) {
+    if (selected.length >= MAX_LETTERS_PER_CAPSULE) break;
+    const totalCount = (bankCounts[ch] || 0) + selected.filter((s) => s === ch).length;
+    const allowed = Math.max(1, targetCounts[ch] || 0);
+    if (totalCount < allowed) {
+      selected.push(ch);
+    }
+  }
+
+  return selected;
+}
+
 export function accumulateLettersOnCapsuleFinish(params: {
   state: LetterReserveState;
   extraLetters: string[];
@@ -1144,13 +1237,27 @@ export function accumulateLettersOnCapsuleFinish(params: {
     return state;
   }
 
+  const target =
+    state.currentTarget ||
+    selectNextReserveTarget({
+      userProfile,
+      completedHistory: state.completedHistory,
+      tmdbCandidate,
+    });
+
+  const compactedCurrentBank = compactLetterBank(state.letterBank, target?.normalizedWord);
   const addedLetters = lettersAlreadyProcessed
     ? []
-    : extraLetters
-        .map((l) => normalizeReserveWord(l).charAt(0))
-        .filter((ch) => ch.length === 1);
+    : selectCappedLettersForCapsule({
+        extraLetters,
+        currentBank: compactedCurrentBank,
+        targetNormalized: target?.normalizedWord,
+      });
 
-  const updatedBank = [...state.letterBank, ...addedLetters];
+  const updatedBank = compactLetterBank(
+    [...compactedCurrentBank, ...addedLetters],
+    target?.normalizedWord
+  );
   const canIncrementCycle = shouldIncrementCycle && !cycleAlreadyProcessed;
   const updatedCapsulesCount = state.capsulesInCycle + (canIncrementCycle ? 1 : 0);
 
@@ -1162,14 +1269,6 @@ export function accumulateLettersOnCapsuleFinish(params: {
     nextIds.push(effectiveCycleId);
   }
   const updatedProcessedIds = nextIds.slice(-60);
-
-  const target =
-    state.currentTarget ||
-    selectNextReserveTarget({
-      userProfile,
-      completedHistory: state.completedHistory,
-      tmdbCandidate,
-    });
 
   let pendingReward = state.pendingReward;
   if (!pendingReward && updatedCapsulesCount >= target.requiredCapsules) {
@@ -1188,6 +1287,10 @@ export function accumulateLettersOnCapsuleFinish(params: {
           unlockedRaw = alt;
           break;
         }
+      }
+      // Sécurité : si la banque plafonnée ne couvre pas encore un autre mot, on débloque quand même la cible atteinte à l'échéance des 6/7/8 capsules
+      if (!unlockedRaw) {
+        unlockedRaw = target;
       }
     }
 
@@ -1219,7 +1322,7 @@ export function accumulateLettersOnCapsuleFinish(params: {
 
 /**
  * Clôture la récompense une fois le défi découvert/accepté, consomme les lettres du titre/plat
- * et initialise la cible du cycle suivant (6/7/8 capsules).
+ * et initialise la cible du cycle suivant (6/7/8 capsules) avec une réserve plafonnée propre.
  */
 export function completePendingReserveReward(params: {
   state: LetterReserveState;
@@ -1237,7 +1340,7 @@ export function completePendingReserveReward(params: {
     addedToWatchlist: Boolean(addedToWatchlist),
   };
 
-  const remainingBank = consumeWordLettersFromBank(
+  const remainingAfterConsume = consumeWordLettersFromBank(
     finishedReward.normalizedWord,
     state.letterBank
   );
@@ -1247,15 +1350,20 @@ export function completePendingReserveReward(params: {
     completedHistory: nextHistory,
     tmdbCandidate,
   });
+  const trimmedNextBank = compactLetterBank(
+    remainingAfterConsume,
+    nextTarget.normalizedWord,
+    MAX_CARRYOVER_LETTERS_AFTER_REWARD
+  );
 
   return {
-    letterBank: remainingBank,
+    letterBank: trimmedNextBank,
     capsulesInCycle: 0,
     currentTarget: nextTarget,
     pendingReward: null,
     completedHistory: nextHistory,
     processedCapsuleIds: state.processedCapsuleIds || [],
-    updatedAt: Date.now(),
+    updatedAt: Math.max(Date.now(), (state.updatedAt || 0) + 1),
   };
 }
 
@@ -1265,11 +1373,24 @@ export function loadLocalLetterReserveState(): LetterReserveState {
     const raw = localStorage.getItem(LETTER_RESERVE_STORAGE_KEY);
     if (!raw) return createEmptyLetterReserveState();
     const parsed = JSON.parse(raw);
+    const base = createEmptyLetterReserveState();
+    const currentTarget = parsed?.currentTarget || null;
+    const rawBank = Array.isArray(parsed?.letterBank) ? parsed.letterBank : [];
+    const completedHistory: UnlockedReserveReward[] = Array.isArray(parsed?.completedHistory)
+      ? parsed.completedHistory
+      : [];
+    const completedIds = new Set(completedHistory.map((h) => h?.id).filter(Boolean));
+    const safePending =
+      parsed?.pendingReward && !completedIds.has(parsed.pendingReward.id)
+        ? parsed.pendingReward
+        : null;
+
     return {
-      ...createEmptyLetterReserveState(),
+      ...base,
       ...parsed,
-      letterBank: Array.isArray(parsed?.letterBank) ? parsed.letterBank : [],
-      completedHistory: Array.isArray(parsed?.completedHistory) ? parsed.completedHistory : [],
+      letterBank: compactLetterBank(rawBank, currentTarget?.normalizedWord),
+      pendingReward: safePending,
+      completedHistory,
       processedCapsuleIds: Array.isArray(parsed?.processedCapsuleIds) ? parsed.processedCapsuleIds : [],
     };
   } catch {
@@ -1289,8 +1410,20 @@ export function mergeLetterReserveStates(
   remote?: LetterReserveState | null
 ): LetterReserveState {
   if (!local && !remote) return createEmptyLetterReserveState();
-  if (!local) return { ...createEmptyLetterReserveState(), ...remote };
-  if (!remote) return { ...createEmptyLetterReserveState(), ...local };
+  if (!local) {
+    const base = { ...createEmptyLetterReserveState(), ...remote };
+    return {
+      ...base,
+      letterBank: compactLetterBank(base.letterBank, base.currentTarget?.normalizedWord),
+    };
+  }
+  if (!remote) {
+    const base = { ...createEmptyLetterReserveState(), ...local };
+    return {
+      ...base,
+      letterBank: compactLetterBank(base.letterBank, base.currentTarget?.normalizedWord),
+    };
+  }
 
   const primary = (remote.updatedAt || 0) > (local.updatedAt || 0) ? remote : local;
 
@@ -1306,15 +1439,31 @@ export function mergeLetterReserveStates(
   const mergedHistory = Array.from(historyMap.values()).sort(
     (a, b) => (b.unlockedAt || 0) - (a.unlockedAt || 0)
   );
+  const completedIds = new Set(mergedHistory.map((h) => h.id));
 
   const mergedProcessedIds = Array.from(
     new Set([...(remote.processedCapsuleIds || []), ...(local.processedCapsuleIds || [])])
-  ).slice(-50);
+  ).slice(-60);
+
+  // Ne jamais ressusciter un défi déjà finalisé et archivé dans completedHistory
+  const resolvedPending =
+    primary.pendingReward && !completedIds.has(primary.pendingReward.id)
+      ? primary.pendingReward
+      : null;
+  const resolvedTarget = primary.currentTarget || local.currentTarget || remote.currentTarget || null;
+  const compactedBank = compactLetterBank(
+    primary.letterBank || [],
+    resolvedTarget?.normalizedWord
+  );
 
   return {
     ...createEmptyLetterReserveState(),
     ...primary,
+    currentTarget: resolvedTarget,
+    pendingReward: resolvedPending,
+    letterBank: compactedBank,
     completedHistory: mergedHistory,
     processedCapsuleIds: mergedProcessedIds,
+    updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0),
   };
 }
