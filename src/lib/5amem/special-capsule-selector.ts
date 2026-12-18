@@ -5,6 +5,7 @@ import type {
   CompletedCapsuleRecord,
 } from '@/lib/5amem/capsule-types';
 import { WORLD_DISH_CATALOG } from '@/lib/5amem/world-dishes';
+import { findWatchedWorkMemory } from '@/lib/5amem/tfarrej-memory';
 
 /** Cadences configurées : 1 fois toutes les 6 capsules (Ciné) et toutes les 11 capsules (Culinaire) */
 export const CINE_CADENCE = 6;
@@ -459,6 +460,7 @@ export function selectSpecialCapsuleContext(params: {
         kind: 'serie_climax',
         capsuleNumber,
         seriesTitle: chosenSeries,
+        watchedMemory: findWatchedWorkMemory(userProfile, chosenSeries, 'tv'),
       };
     }
   }
@@ -496,5 +498,6 @@ export function selectSpecialCapsuleContext(params: {
     kind: 'cine_climax',
     capsuleNumber,
     movieTitle: chosenMovie,
+    watchedMemory: findWatchedWorkMemory(userProfile, chosenMovie, 'movie'),
   };
 }

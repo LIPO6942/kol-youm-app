@@ -31,6 +31,7 @@ import type {
   CompletedCapsuleRecord,
   ExpressionLanguage,
   CapsuleSessionVariants,
+  SimilarUnseenSuggestion,
 } from '@/lib/5amem/capsule-types';
 import ScrabbleBoard, { type ScrabbleSolveMetrics } from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
@@ -40,6 +41,7 @@ import StepRareWordCard from './step-rareword-card';
 import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
 import WordRevealText from './word-reveal-text';
+import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { computeCapsuleSchoolGrade } from '@/lib/5amem/capsule-grading';
 import {
@@ -120,6 +122,7 @@ export default function CapsuleTunnel({
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
   const [showWordExplanation, setShowWordExplanation] = useState(false);
+  const [similarSuggestion, setSimilarSuggestion] = useState<SimilarUnseenSuggestion | null>(null);
   const performanceRef = React.useRef({
     step1FirstTry: true,
     step2FirstTry: true,
@@ -266,6 +269,8 @@ export default function CapsuleTunnel({
       isExpressionReview: Boolean(review),
       specialKind: capsule.specialBadge?.kind,
       specialReference: capsule.specialBadge?.highlight,
+      ...(capsule.watchedMemory ? { watchedMemory: capsule.watchedMemory } : {}),
+      ...(similarSuggestion ? { similarSuggestion } : {}),
     });
 
     if (user?.uid) {
@@ -628,6 +633,28 @@ export default function CapsuleTunnel({
                             <WordRevealText text={capsule.climax.storyResolution} wordDelayMs={34} />
                           </p>
                         </div>
+
+                        {(capsule.specialBadge?.kind === 'cine_climax' ||
+                          capsule.specialBadge?.kind === 'serie_climax' ||
+                          capsule.watchedMemory) &&
+                          (capsule.specialBadge?.highlight || capsule.watchedMemory?.title) && (
+                            <WatchedMovieMemoryPanel
+                              title={
+                                capsule.watchedMemory?.title ||
+                                capsule.specialBadge?.highlight ||
+                                ''
+                              }
+                              mediaType={
+                                capsule.specialBadge?.kind === 'serie_climax' ? 'tv' : 'movie'
+                              }
+                              language={lang}
+                              watchedMemory={capsule.watchedMemory}
+                              initialSuggestion={similarSuggestion}
+                              onSuggestionFound={(sugg) => setSimilarSuggestion(sugg)}
+                              onAddedToWatchlist={(sugg) => setSimilarSuggestion(sugg)}
+                              compact
+                            />
+                          )}
 
                         <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-[11px] text-slate-600 dark:text-slate-300">

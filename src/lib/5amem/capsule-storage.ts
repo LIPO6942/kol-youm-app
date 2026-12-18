@@ -2,6 +2,7 @@ import type {
   CompletedCapsuleRecord,
   ExpressionLanguage,
   RevealedCapsuleRewardSummary,
+  SimilarUnseenSuggestion,
 } from './capsule-types';
 import { normalizeWordASCII } from './word-guard';
 
@@ -496,6 +497,40 @@ export function attachRevealedRewardToCompletedCapsule(params: {
     localStorage.setItem(COMPLETED_CAPSULES_KEY, JSON.stringify(nextAll));
   } catch (err) {
     console.warn('[Capsule Storage] Erreur attachement révélation:', err);
+  }
+  return updatedRecord;
+}
+
+/**
+ * Associe ou met à jour la suggestion similaire non vue liée à une capsule complétée.
+ */
+export function attachSimilarSuggestionToCompletedCapsule(params: {
+  date: string;
+  language: ExpressionLanguage;
+  isBonus?: boolean;
+  suggestion: SimilarUnseenSuggestion;
+}): CompletedCapsuleRecord | null {
+  if (typeof window === 'undefined') return null;
+  const { date, language, isBonus = false, suggestion } = params;
+  const all = getCompletedCapsules();
+  const targetIdx = all.findIndex(
+    (c) =>
+      c.date === date &&
+      Boolean(c.isBonus) === Boolean(isBonus) &&
+      getRecordLanguage(c) === language
+  );
+  if (targetIdx === -1) return null;
+
+  const updatedRecord: CompletedCapsuleRecord = {
+    ...all[targetIdx],
+    similarSuggestion: suggestion,
+  };
+  const nextAll = [...all];
+  nextAll[targetIdx] = updatedRecord;
+  try {
+    localStorage.setItem(COMPLETED_CAPSULES_KEY, JSON.stringify(nextAll));
+  } catch (err) {
+    console.warn('[Capsule Storage] Erreur attachement suggestion similaire:', err);
   }
   return updatedRecord;
 }

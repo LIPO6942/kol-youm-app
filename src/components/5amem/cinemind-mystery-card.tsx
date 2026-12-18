@@ -29,7 +29,11 @@ import {
   ExternalLink,
   Lightbulb,
 } from 'lucide-react';
-import type { CineMindChallenge, CineMindState } from '@/lib/5amem/capsule-types';
+import type {
+  CineMindChallenge,
+  CineMindState,
+  SimilarUnseenSuggestion,
+} from '@/lib/5amem/capsule-types';
 import {
   CINEMIND_CYCLE_SIZE,
   computeAdaptiveDifficulty,
@@ -37,6 +41,9 @@ import {
 } from '@/lib/5amem/cinemind-challenge';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
+import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
+import { useAuth } from '@/hooks/use-auth';
+import { findWatchedWorkMemory } from '@/lib/5amem/tfarrej-memory';
 
 interface CineMindMysteryCardProps {
   state: CineMindState;
@@ -45,6 +52,7 @@ interface CineMindMysteryCardProps {
   onSubmitAnswer: (optionId: string) => void;
   onDismissChallenge: () => void;
   onRetryGenerate?: () => void;
+  onSaveSimilarSuggestion?: (challengeId: string, suggestion: SimilarUnseenSuggestion) => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -56,7 +64,9 @@ export default function CineMindMysteryCard({
   onSubmitAnswer,
   onDismissChallenge,
   onRetryGenerate,
+  onSaveSimilarSuggestion,
 }: CineMindMysteryCardProps) {
+  const { userProfile } = useAuth();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -138,6 +148,10 @@ export default function CineMindMysteryCard({
     const isAnswered = Boolean(challenge.answeredAt);
     const diffMeta = getDifficultyMeta(challenge.difficulty);
     const MediaIcon = challenge.answerMediaType === 'tv' ? Tv : Film;
+    const matchedWatchedMemory =
+      challenge.watchedMemory ||
+      findWatchedWorkMemory(userProfile, challenge.answerTitle, challenge.answerMediaType);
+    const showWatchedPanel = Boolean(challenge.isFromWatchedHistory || matchedWatchedMemory);
 
     return (
       <>
@@ -392,6 +406,24 @@ export default function CineMindMysteryCard({
                       )}
                     </div>
                   </div>
+
+                  {/* Souvenir Tfarrej (date de visionnage) + film/série similaire non vu */}
+                  {showWatchedPanel && (
+                    <WatchedMovieMemoryPanel
+                      title={challenge.answerTitle}
+                      mediaType={challenge.answerMediaType}
+                      language="fr"
+                      watchedMemory={matchedWatchedMemory}
+                      initialSuggestion={challenge.similarSuggestion || null}
+                      onSuggestionFound={(sugg) =>
+                        onSaveSimilarSuggestion?.(challenge.id, sugg)
+                      }
+                      onAddedToWatchlist={(sugg) =>
+                        onSaveSimilarSuggestion?.(challenge.id, sugg)
+                      }
+                      compact
+                    />
+                  )}
 
                   <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">

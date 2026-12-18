@@ -29,12 +29,18 @@ import {
   User,
   ChevronRight,
 } from 'lucide-react';
-import type { CompletedCapsuleRecord, ExpressionLanguage, ReserveChallengeKind } from '@/lib/5amem/capsule-types';
+import type {
+  CompletedCapsuleRecord,
+  ExpressionLanguage,
+  ReserveChallengeKind,
+  SimilarUnseenSuggestion,
+} from '@/lib/5amem/capsule-types';
 import { getTimeUntilMidnight } from '@/lib/5amem/capsule-storage';
 import { useToast } from '@/hooks/use-toast';
 import { toPng } from 'html-to-image';
 import CapsuleDetailModal from './capsule-detail-modal';
 import SchoolGradeStamp from './school-grade-stamp';
+import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
 import { formatSchoolGradeScore } from '@/lib/5amem/capsule-grading';
 import { describeDifficultyTransitionForScore } from '@/lib/5amem/capsule-difficulty';
 
@@ -47,6 +53,7 @@ interface CapsuleCompletedViewProps {
   isLoadingBonus?: boolean;
   onStartBonus?: () => void;
   onOpenCarnet: () => void;
+  onSaveSimilarSuggestion?: (suggestion: SimilarUnseenSuggestion) => void;
 }
 
 export default function CapsuleCompletedView({
@@ -58,6 +65,7 @@ export default function CapsuleCompletedView({
   isLoadingBonus = false,
   onStartBonus,
   onOpenCarnet,
+  onSaveSimilarSuggestion,
 }: CapsuleCompletedViewProps) {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
@@ -265,6 +273,25 @@ Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatScho
             </button>
           </Card>
         </div>
+
+        {/* Souvenir Tfarrej + œuvre similaire non vue lorsque la capsule touche un film/série vu */}
+        {(record.specialKind === 'cine_climax' ||
+          record.specialKind === 'serie_climax' ||
+          record.watchedMemory) &&
+          (record.specialReference || record.watchedMemory?.title) && (
+            <div className="mt-3">
+              <WatchedMovieMemoryPanel
+                title={record.watchedMemory?.title || record.specialReference || ''}
+                mediaType={record.specialKind === 'serie_climax' ? 'tv' : 'movie'}
+                language={lang}
+                watchedMemory={record.watchedMemory}
+                initialSuggestion={record.similarSuggestion || null}
+                onSuggestionFound={onSaveSimilarSuggestion}
+                onAddedToWatchlist={onSaveSimilarSuggestion}
+                compact
+              />
+            </div>
+          )}
 
         {/* Invitation vers la seconde capsule (FR <-> EN) du jour */}
         {!otherTrackCompleted && onSwitchLanguage && (

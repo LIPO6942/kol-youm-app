@@ -733,6 +733,20 @@ export async function POST(req: NextRequest) {
     const showMediaTypeHint = options.every((o) => o.mediaType === targetTmdb.mediaType);
 
     const workKey = `${targetTmdb.mediaType}:${targetTmdb.tmdbId || normalizeCineMindHash(targetTmdb.titleFr)}`;
+    const watchedMemory = chosenCandidate.isWatched
+      ? {
+          title: chosenCandidate.title || targetTmdb.titleFr,
+          mediaType: targetTmdb.mediaType,
+          viewedAt: chosenCandidate.viewedAt,
+          addedAt: chosenCandidate.addedAt,
+          watchedInCinema: chosenCandidate.watchedInCinema,
+          cinemaPlace: chosenCandidate.cinemaPlace,
+          year: chosenCandidate.year ?? targetTmdb.year ?? undefined,
+          rating: chosenCandidate.rating ?? targetTmdb.rating,
+          country: chosenCandidate.country ?? targetTmdb.country,
+          genres: chosenCandidate.genres?.length ? chosenCandidate.genres : targetTmdb.genres,
+        }
+      : undefined;
 
     if (wikiquote) {
       const context = await buildSpoilerFreeQuoteContext({
@@ -762,6 +776,7 @@ export async function POST(req: NextRequest) {
         difficulty,
         pointsValue: CINEMIND_POINTS_BY_DIFFICULTY[difficulty],
         isFromWatchedHistory: chosenCandidate.isWatched,
+        watchedMemory,
         workKey,
         expressionHash: wikiquote.candidate.expressionHash,
       };

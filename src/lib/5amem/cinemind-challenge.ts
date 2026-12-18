@@ -8,8 +8,11 @@ import type {
   CineMindState,
   CompletedCapsuleRecord,
   ExpressionLanguage,
+  SimilarUnseenSuggestion,
+  WatchedWorkMemory,
 } from '@/lib/5amem/capsule-types';
 import type { UserProfile, SeenMovie } from '@/lib/firebase/firestore';
+import { findWatchedWorkMemory } from '@/lib/5amem/tfarrej-memory';
 
 export const CINEMIND_CYCLE_SIZE = 3;
 export const CINEMIND_STORAGE_KEY = 'kolyoum_5amem_cinemind_v1';
@@ -29,6 +32,10 @@ export interface TfarrejWorkCandidate {
   posterUrl?: string | null;
   genres?: string[];
   country?: string;
+  viewedAt?: number;
+  addedAt?: number;
+  watchedInCinema?: boolean;
+  cinemaPlace?: string;
 }
 
 const TEST_TITLE_PATTERNS = [
@@ -351,6 +358,10 @@ export function extractTfarrejCineMindWorks(userProfile?: UserProfile | null): {
           posterUrl: item.posterUrl ?? null,
           genres: Array.isArray(item.genres) ? item.genres : undefined,
           country: item.country,
+          viewedAt: typeof item.viewedAt === 'number' && item.viewedAt > 0 ? item.viewedAt : undefined,
+          addedAt: typeof item.addedAt === 'number' && item.addedAt > 0 ? item.addedAt : undefined,
+          watchedInCinema: Boolean(item.watchedInCinema),
+          cinemaPlace: typeof item.cinemaPlace === 'string' && item.cinemaPlace.trim() ? item.cinemaPlace.trim() : undefined,
         });
       }
     }
@@ -495,6 +506,16 @@ export function buildLocalMetadataFallbackChallenge(params: {
 
   const workKey = `${target.mediaType}:${normalizeCineMindHash(target.title)}`;
   const expressionHash = `meta:${workKey}:${cycleNumber}`;
+  const watchedMemory: WatchedWorkMemory | undefined = target.isWatched
+    ? findWatchedWorkMemory(userProfile, target.title, target.mediaType) || {
+        title: target.title,
+        mediaType: target.mediaType,
+        year: target.year ?? undefined,
+        rating: target.rating,
+        country: target.country,
+        genres: target.genres,
+      }
+    : undefined;
 
   return {
     id: `cinemind_cycle_${cycleNumber}_${Date.now()}`,
@@ -519,8 +540,27 @@ export function buildLocalMetadataFallbackChallenge(params: {
     difficulty,
     pointsValue: CINEMIND_POINTS_BY_DIFFICULTY[difficulty],
     isFromWatchedHistory: target.isWatched,
+    watchedMemory,
     workKey,
     expressionHash,
+  };
+}
+
+export function attachCineMindSimilarSuggestion(
+  state: CineMindState,
+  challengeId: string,
+  suggestion: SimilarUnseenSuggestion
+): CineMindState {
+  if (!state.activeChallenge || state.activeChallenge.id !== challengeId) {
+    return state;
+  }
+  return {
+    ...state,
+    activeChallenge: {
+      ...state.activeChallenge,
+      similarSuggestion: suggestion,
+    },
+    updatedAt: Date.now(),
   };
 }
 

@@ -29,6 +29,7 @@ import type {
   CapsuleSessionVariants,
   ReserveChallengeKind,
   UnlockedReserveReward,
+  SimilarUnseenSuggestion,
   CineMindState,
 } from '@/lib/5amem/capsule-types';
 import {
@@ -39,6 +40,7 @@ import {
   getCanonicalPairCompletionId,
   recordCapsuleCompletionForCineMind,
   attachGeneratedCineMindChallenge,
+  attachCineMindSimilarSuggestion,
   submitCineMindAnswer,
   dismissAnsweredCineMindChallenge,
   computeAdaptiveDifficulty,
@@ -65,6 +67,7 @@ import {
   mergeCompletedCapsules,
   mergeAndPersistCapsulesLocally,
   attachRevealedRewardToCompletedCapsule,
+  attachSimilarSuggestionToCompletedCapsule,
 } from '@/lib/5amem/capsule-storage';
 import {
   getDifficultyLevelForLanguage,
@@ -759,6 +762,44 @@ export default function AmemPage() {
     [user?.uid]
   );
 
+  const handleSaveCapsuleSimilarSuggestion = useCallback(
+    (suggestion: SimilarUnseenSuggestion) => {
+      const candidateRecord = completedByLang[selectedLang];
+      if (!candidateRecord) return;
+      const recLang: ExpressionLanguage =
+        candidateRecord.language || candidateRecord.expression?.lang || selectedLang;
+      const updated = attachSimilarSuggestionToCompletedCapsule({
+        date: candidateRecord.date,
+        language: recLang,
+        isBonus: Boolean(candidateRecord.isBonus),
+        suggestion,
+      });
+      if (!updated) return;
+      setCompletedByLang((prev) => ({ ...prev, [recLang]: updated }));
+      if (user?.uid && user.uid !== 'guest') {
+        saveCompletedCapsuleToFirestore(user.uid, updated).catch(() => {});
+      }
+    },
+    [completedByLang, selectedLang, user?.uid]
+  );
+
+  const handleSaveCineMindSimilarSuggestion = useCallback(
+    (challengeId: string, suggestion: SimilarUnseenSuggestion) => {
+      const currentLatest = mergeCineMindStates(
+        loadLocalCineMindState(),
+        userProfileRef.current?.cineMindState
+      );
+      const nextState = attachCineMindSimilarSuggestion(currentLatest, challengeId, suggestion);
+      if (nextState === currentLatest) return;
+      saveLocalCineMindState(nextState);
+      setCineMindState(nextState);
+      if (user?.uid && user.uid !== 'guest') {
+        saveCineMindStateToFirestore(user.uid, nextState).catch(() => {});
+      }
+    },
+    [user?.uid]
+  );
+
   const handleDismissCineMindChallenge = useCallback(() => {
     const currentLatest = mergeCineMindStates(
       loadLocalCineMindState(),
@@ -1096,6 +1137,7 @@ export default function AmemPage() {
           onSubmitAnswer={handleSubmitCineMindAnswer}
           onDismissChallenge={handleDismissCineMindChallenge}
           onRetryGenerate={() => generateAndAttachCineMindChallenge()}
+          onSaveSimilarSuggestion={handleSaveCineMindSimilarSuggestion}
         />
       )}
 
@@ -1123,6 +1165,7 @@ export default function AmemPage() {
           isLoadingBonus={isLoadingBonus}
           onStartBonus={handleStartBonusCapsule}
           onOpenCarnet={() => setIsCarnetOpen(true)}
+          onSaveSimilarSuggestion={handleSaveCapsuleSimilarSuggestion}
         />
       ) : (
         /* ── CAS 2 : CAPSULE SÉLECTIONNÉE À FAIRE AUJOURD'HUI ── */

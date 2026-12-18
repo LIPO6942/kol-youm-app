@@ -1466,6 +1466,9 @@ Format JSON obligatoire :
           ? parsed.heroSearchTerm.trim()
           : undefined,
       specialBadge: resolvedSpecialMeta.specialBadge,
+      ...(specialContext?.watchedMemory
+        ? { watchedMemory: specialContext.watchedMemory }
+        : {}),
       expression: effectiveExpression,
       ...(resolvedReview ? { expressionReview: resolvedReview } : {}),
       ...(resolvedWordRecall ? { wordRecall: resolvedWordRecall } : {}),

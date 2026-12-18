@@ -124,6 +124,32 @@ export interface CapsuleSpecialBadge {
   hidden?: boolean;
 }
 
+export interface WatchedWorkMemory {
+  title: string;
+  mediaType: 'movie' | 'tv';
+  viewedAt?: number;
+  addedAt?: number;
+  watchedInCinema?: boolean;
+  cinemaPlace?: string;
+  year?: number;
+  rating?: number;
+  country?: string;
+  genres?: string[];
+}
+
+export interface SimilarUnseenSuggestion {
+  id?: number | string;
+  title: string;
+  mediaType: 'movie' | 'tv';
+  year?: number | null;
+  rating?: number;
+  posterUrl?: string | null;
+  country?: string;
+  genres?: string[];
+  overview?: string;
+  addedToWatchlist?: boolean;
+}
+
 export interface SpecialCapsuleContext {
   kind: CapsuleSpecialKind;
   capsuleNumber: number;
@@ -134,6 +160,7 @@ export interface SpecialCapsuleContext {
   countryName?: string;
   seenMoviesToExclude?: string[];
   usedItemsToExclude?: string[];
+  watchedMemory?: WatchedWorkMemory;
 }
 
 export type CapsuleUniverse =
@@ -228,6 +255,7 @@ export interface DailyCapsule {
     step4?: string;
   };
   specialBadge?: CapsuleSpecialBadge;
+  watchedMemory?: WatchedWorkMemory;
   expression: DailyExpression;
   /** Activé toutes les 10 capsules dans une langue : remplace l'étape 1 par une histoire continue à trous (Format B) */
   expressionReview?: DailyExpressionReview;
@@ -300,6 +328,8 @@ export interface CompletedCapsuleRecord {
   isExpressionReview?: boolean;
   specialKind?: CapsuleSpecialKind;
   specialReference?: string;
+  watchedMemory?: WatchedWorkMemory;
+  similarSuggestion?: SimilarUnseenSuggestion;
   revealedReward?: RevealedCapsuleRewardSummary;
 }
 
@@ -402,6 +432,8 @@ export interface CineMindChallenge {
   difficulty: CineMindDifficulty;
   pointsValue: number;
   isFromWatchedHistory: boolean;
+  watchedMemory?: WatchedWorkMemory;
+  similarSuggestion?: SimilarUnseenSuggestion;
   workKey: string;
   expressionHash: string;
   selectedOptionId?: string | null;

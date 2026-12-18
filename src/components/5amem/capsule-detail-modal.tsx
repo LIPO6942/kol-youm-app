@@ -33,6 +33,7 @@ import type {
 } from '@/lib/5amem/capsule-types';
 import { getRecordLanguage } from '@/lib/5amem/capsule-storage';
 import SchoolGradeStamp from './school-grade-stamp';
+import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
 
 interface CapsuleDetailModalProps {
   record: CompletedCapsuleRecord | null;
@@ -175,6 +176,21 @@ export default function CapsuleDetailModal({
               </a>
             )}
           </div>
+
+          {/* Souvenir Tfarrej & suggestion similaire si capsule Ciné/Série */}
+          {(record.specialKind === 'cine_climax' ||
+            record.specialKind === 'serie_climax' ||
+            record.watchedMemory) &&
+            (record.specialReference || record.watchedMemory?.title) && (
+              <WatchedMovieMemoryPanel
+                title={record.watchedMemory?.title || record.specialReference || ''}
+                mediaType={record.specialKind === 'serie_climax' ? 'tv' : 'movie'}
+                language={lang}
+                watchedMemory={record.watchedMemory}
+                initialSuggestion={record.similarSuggestion || null}
+                compact
+              />
+            )}
 
           {/* Révélation Réserve liée à cette capsule */}
           {reward && rewardMeta && (
