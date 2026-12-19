@@ -8,6 +8,7 @@ import { addMovieToWatchlist, addSeriesToWatchlist, addSeenMovieWithDate, addSee
 import { useToast } from '@/hooks/use-toast';
 import { MovieCategoryPicker } from '@/components/tfarrej/movie-category-picker';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
+import { checkMovieReunionsAfterSeen } from '@/lib/tfarrej/movie-credits-client';
 
 interface TrendingItem {
   id: number;
@@ -157,6 +158,16 @@ export function TrendingStrip({ type, seenTitles = [], watchlistTitles = [] }: T
         title: `✅ Marqué comme vu${isCinema ? ' au cinéma 🍿' : ''}`,
         description: `${activeItem.title} (${chosenCategory}) — ${dateDesc}${isCinema ? ' (Séance cinéma)' : ''}`,
       });
+
+      const resolvedType = type === 'tv' || activeItem.mediaType === 'tv' ? 'tv' : 'movie';
+      checkMovieReunionsAfterSeen({
+        title: activeItem.title,
+        type: resolvedType,
+        tmdbId: activeItem.id,
+        year: activeItem.year,
+        viewedAt,
+        seenItems: (resolvedType === 'tv' ? userProfile?.seenSeriesData : userProfile?.seenMoviesData) || [],
+      }).catch(() => {});
       setActiveItem(null);
       setShowDatePicker(false);
     } catch {

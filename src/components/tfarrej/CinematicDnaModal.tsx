@@ -24,6 +24,7 @@ import { useToast } from '@/hooks/use-toast';
 import { calculateCinematicDna, CategoryDnaScore } from '@/lib/cinematic-dna-utils';
 import { CategoryBadge, CATEGORY_HEX_COLORS, MovieCategoryPicker } from '@/components/tfarrej/movie-category-picker';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
+import { checkMovieReunionsAfterSeen } from '@/lib/tfarrej/movie-credits-client';
 import { formatCountryCode, getCountryFullName } from '@/lib/country-code-utils';
 import {
   Dna,
@@ -286,6 +287,16 @@ export function CinematicDnaModal({
         title: `✅ Marqué comme vu${watchedInCinema ? ' au cinéma 🍿' : ''}`,
         description: `${film.title} (${chosenCategory}) — ${dateDesc}${watchedInCinema ? ' (Séance cinéma)' : ''}`,
       });
+
+      const resolvedType = mediaType === 'tv' || film.mediaType === 'tv' ? 'tv' : 'movie';
+      checkMovieReunionsAfterSeen({
+        title: film.title,
+        type: resolvedType,
+        tmdbId: film.id,
+        year: film.year,
+        viewedAt,
+        seenItems: (resolvedType === 'tv' ? userProfile?.seenSeriesData : userProfile?.seenMoviesData) || [],
+      }).catch(() => {});
       setActiveFilm(null);
       setShowDatePicker(false);
       setWatchedInCinema(false);

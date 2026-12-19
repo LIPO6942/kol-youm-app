@@ -22,6 +22,7 @@ import { MovieCategoryPicker, CategoryBadge, CategorySelectModal } from '@/compo
 import { SagaDetailModal } from '@/components/tfarrej/SagaDetailModal';
 import { ManageSagaDialog } from '@/components/tfarrej/ManageSagaDialog';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
+import { checkMovieReunionsAfterSeen } from '@/lib/tfarrej/movie-credits-client';
 import { formatCountryCode, getCountryFullName } from '@/lib/country-code-utils';
 import type { DuelMovieItem } from '@/lib/movie-duel-engine';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -2995,6 +2996,17 @@ export function MovieListSheet({ trigger, title, description, listType, type = '
       } else {
         toast({ title: `"${movie.title}" ajouté aux vus.` });
       }
+
+      // Retrouvailles ciné en lecture seule (ne modifie ni les films vus ni leurs dates)
+      checkMovieReunionsAfterSeen({
+        title: movie.title,
+        type: type === 'tv' ? 'tv' : 'movie',
+        tmdbId: movie.id,
+        year: movie.year,
+        country: movie.country,
+        viewedAt: viewedAt.getTime(),
+        seenItems: (type === 'tv' ? userProfile?.seenSeriesData : userProfile?.seenMoviesData) || [],
+      }).catch(() => {});
 
       // If we are moving from a watchlist, remove any matching case/apostrophe variant
       const normTitle = (s?: string) => (s || '').toLowerCase().trim().replace(/['’`]/g, "'");

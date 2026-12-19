@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { auth } from '@/lib/firebase/client';
 import { rejectMovie, addSeenMovieWithDate, addSeenSeriesWithDate, MovieCategory } from '@/lib/firebase/firestore';
+import { checkMovieReunionsAfterSeen } from '@/lib/tfarrej/movie-credits-client';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
 import { MovieCategoryPicker } from '@/components/tfarrej/movie-category-picker';
 import Image from 'next/image';
@@ -189,6 +190,16 @@ export default function MovieSwiper({ genre, type = 'movie' }: { genre: string; 
           : "Ajouté à vos visionnages.",
         className: 'bg-emerald-600 text-white font-bold border-none shadow-lg',
       });
+
+      checkMovieReunionsAfterSeen({
+        title: markingSeenMovie.title,
+        type: type === 'tv' ? 'tv' : 'movie',
+        tmdbId: markingSeenMovie.id,
+        year: markingSeenMovie.year,
+        country: markingSeenMovie.country,
+        viewedAt: viewedAtTimestamp,
+        seenItems: (type === 'tv' ? userProfile?.seenSeriesData : userProfile?.seenMoviesData) || [],
+      }).catch(() => {});
 
       setMarkingSeenMovie(null);
       setCurrentIndex(prev => prev + 1);

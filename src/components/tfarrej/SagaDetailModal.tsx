@@ -25,6 +25,7 @@ import {
   MovieCategory,
 } from '@/lib/firebase/firestore';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
+import { checkMovieReunionsAfterSeen } from '@/lib/tfarrej/movie-credits-client';
 import { MovieCategoryPicker } from '@/components/tfarrej/movie-category-picker';
 import { SagaDuelModal, SagaDuelMovie } from '@/components/tfarrej/SagaDuelModal';
 import { ManageSagaDialog } from '@/components/tfarrej/ManageSagaDialog';
@@ -267,6 +268,22 @@ export function SagaDetailModal({
         description: `"${markingSeenPart.title}" a été marqué comme vu avec succès.`,
         className: 'bg-emerald-600 text-white font-bold border-none shadow-lg',
       });
+
+      checkMovieReunionsAfterSeen({
+        title: markingSeenPart.title,
+        type: 'movie',
+        tmdbId: markingSeenPart.id,
+        year: markingSeenPart.year,
+        country: (markingSeenPart as any)?.country,
+        collection: {
+          id: sagaId,
+          name: collectionData?.name || sagaName,
+          posterUrl: collectionData?.posterUrl || fallbackPosterUrl,
+          isCustom,
+        },
+        viewedAt: viewedAtTimestamp,
+        seenItems: userProfile?.seenMoviesData || [],
+      }).catch(() => {});
 
       setMarkingSeenPart(null);
       fetchSagaData();

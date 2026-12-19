@@ -1,4 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getAdminFirestore } from '@/lib/firebase/admin';
+import {
+  buildCreditsDocId,
+  buildTitleAliasDocId,
+  normalizeMovieTitleKey,
+} from '@/lib/tfarrej/movie-reunion-utils';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,6 +45,13 @@ export async function POST(req: NextRequest) {
 
     const endpoint = type === 'tv' ? 'tv' : 'movie';
     const results: Record<string, TitleCredit> = {};
+
+    let adminDb: FirebaseFirestore.Firestore | null = null;
+    try {
+      adminDb = getAdminFirestore();
+    } catch {
+      adminDb = null;
+    }
 
     // Traiter jusqu'aux 100 premiers films par lots de 10 pour respecter les limites TMDB
     const targetTitles = titles.slice(0, 100);
@@ -84,6 +97,12 @@ export async function POST(req: NextRequest) {
             const director = (creditsData.crew || []).find(
               (c: any) => c.job === 'Director' || c.job === 'Creator'
             );
+            const writer = (creditsData.crew || []).find(
+              (c: any) => c.job === 'Screenplay' || c.job === 'Writer' || c.job === 'Story'
+            );
+            const composer = (creditsData.crew || []).find(
+              (c: any) => c.job === 'Original Music Composer' || c.job === 'Music'
+            );
 
             // Origin country from TMDB search result (TV ou Film)
             let countryCode: string | undefined = undefined;
@@ -127,6 +146,57 @@ export async function POST(req: NextRequest) {
                 : undefined,
               countryCode,
             };
+
+            // Alimenter gratuitement le cache partagé Firestore `movieCredits` (0 appel TMDB en plus)
+            if (adminDb && item.id) {
+              try {
+                const docId = buildCreditsDocId(endpoint, Number(item.id));
+                const resolvedTitle = String(item.title || item.name || title).trim();
+                const dateStr = item.release_date || item.first_air_date;
+                const year = dateStr ? Number(String(dateStr).slice(0, 4)) || null : null;
+                const compact: Record<string, any> = {
+                  tmdbId: Number(item.id),
+                  type: endpoint,
+                  title: resolvedTitle,
+                  topCast: cast.slice(0, 5).map((m, idx) => ({
+                    id: Number(m.id),
+                    name: m.name,
+                    order: typeof m.order === 'number' ? m.order : idx,
+                  })),
+                  updatedAt: Date.now(),
+                };
+                if (item.original_title || item.original_name) {
+                  compact.originalTitle = String(item.original_title || item.original_name).trim();
+                }
+                if (year) compact.year = year;
+                if (countryCode) compact.countryCode = countryCode;
+                if (director?.id && director?.name) {
+                  compact.director = { id: Number(director.id), name: String(director.name).trim() };
+                }
+                if (writer?.id && writer?.name) {
+                  compact.writer = { id: Number(writer.id), name: String(writer.name).trim() };
+                }
+                if (composer?.id && composer?.name) {
+                  compact.composer = { id: Number(composer.id), name: String(composer.name).trim() };
+                }
+
+                const batch = adminDb.batch();
+                batch.set(adminDb.collection('movieCredits').doc(docId), compact, { merge: true });
+                const aliasSet = new Set([title, resolvedTitle]);
+                if (compact.originalTitle) aliasSet.add(compact.originalTitle);
+                for (const aliasTitle of aliasSet) {
+                  if (!normalizeMovieTitleKey(aliasTitle)) continue;
+                  batch.set(
+                    adminDb.collection('movieCreditsAliases').doc(buildTitleAliasDocId(endpoint, aliasTitle)),
+                    { docId, tmdbId: Number(item.id), type: endpoint, title: aliasTitle, updatedAt: Date.now() },
+                    { merge: true }
+                  );
+                }
+                await batch.commit();
+              } catch {
+                // Non bloquant pour ADN Cinéphile
+              }
+            }
           } catch {
             // Skip individual title errors silently
           }

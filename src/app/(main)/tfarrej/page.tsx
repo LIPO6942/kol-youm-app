@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TfarrejStatsDialog } from '@/components/tfarrej/tfarrej-stats-dialog';
 import { MovieDuelModal } from '@/components/tfarrej/MovieDuelModal';
 import { CinematicDnaModal } from '@/components/tfarrej/CinematicDnaModal';
+import { MovieReunionBanner } from '@/components/tfarrej/MovieReunionBanner';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import type { DuelMovieItem } from '@/lib/movie-duel-engine';
@@ -826,6 +827,8 @@ function TfarrejContent({ type, setType }: { type: 'movie' | 'tv'; setType: (t: 
         onOpenDuel={() => setIsDuelOpen(true)}
         initialMediaType={type}
       />
+
+      <MovieReunionBanner />
     </div>
   );
 }
