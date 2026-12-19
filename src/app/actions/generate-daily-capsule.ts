@@ -866,6 +866,53 @@ ${wordLines}
   }`;
 }
 
+const CREATIVE_ANGLES_FR = [
+  'Antiquité & bassin méditerranéen',
+  'Inventions insolites du XIXe siècle',
+  'Asie de l’Est : arts, savoir-faire et traditions',
+  'Explorations maritimes et grandes traversées',
+  'Astronomie, horlogerie et mesure du temps',
+  'Architecture audacieuse et monuments méconnus',
+  'Origine surprenante des mots et expressions',
+  'Océans, déserts et phénomènes naturels rares',
+  'Musique, acoustique et instruments oubliés',
+  'Gastronomie du monde et routes des épices',
+  'Ruses historiques, diplomatie et stratégie',
+  'Médecine, botanique et découvertes de hasard',
+  'Europe du Nord : climat, mythes et ingéniosité',
+  'Afrique : carrefours commerciaux et manuscrits anciens',
+  'Amériques : civilisations anciennes et grands défis',
+  'Physique du quotidien, optique et illusions d’optique',
+];
+
+const CREATIVE_ANGLES_EN = [
+  'Ancient Mediterranean worlds and daily life',
+  'Clever 19th-century inventions and happy accidents',
+  'East Asian craft, design, and surprising habits',
+  'Ocean voyages, maps, and navigation mysteries',
+  'Stars, clocks, and how humans learned to measure time',
+  'Unusual buildings and clever engineering around the world',
+  'Fun word origins and everyday language surprises',
+  'Wild nature, volcanoes, oceans, and rare weather',
+  'Music, sound tricks, and forgotten instruments',
+  'World food traditions and spice route stories',
+  'Clever real-life bluffs, puzzles, and smart decisions',
+  'Nature, plants, and accidental science discoveries',
+  'Northern Europe life, climate tricks, and folklore',
+  'African crossroads, old libraries, and trade cities',
+  'Ancient Americas and bold explorers',
+  'Everyday physics, light, mirrors, and optical illusions',
+];
+
+function computeSeedHash(raw: string): number {
+  let h = 0;
+  for (let i = 0; i < raw.length; i++) {
+    h = (h << 5) - h + raw.charCodeAt(i);
+    h |= 0;
+  }
+  return Math.abs(h);
+}
+
 export async function generateDailyCapsuleAction(
   dateStr: string,
   excludeWords: string[] = [],
@@ -877,11 +924,13 @@ export async function generateDailyCapsuleAction(
   expressionReviewContext?: ExpressionReviewContext,
   wordRecallContext?: WordRecallContext,
   excludeSignatures?: FallbackExclusionSignatures,
-  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
+  playerSeed = ''
 ): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
   const diffSpec = getCapsuleDifficultySpec(difficultyLevel, language);
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
+  const sessionNonce = `${playerSeed || 'guest'}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
   const activeReviewContext =
     expressionReviewContext &&
     expressionReviewContext.language === language &&
@@ -928,29 +977,50 @@ export async function generateDailyCapsuleAction(
       heroTerm && heroTerm !== wikiTerm ? fetchWikipediaMeta(heroTerm, language) : Promise.resolve(null),
     ]);
 
-    const salt = `${dateStr}-${language}-${chosenUniverse}-${Math.floor(Math.random() * 1000)}`;
-    const rotatedHeroFallback = pickRotatedLocalImage(salt, HERO_LOCAL_POOL);
+    const saltBase = `${dateStr}-${language}-${chosenUniverse}-${playerSeed || 'anon'}-${Date.now().toString(36)}`;
+    const rotatedHeroFallback = pickRotatedLocalImage(`${saltBase}-hero`, HERO_LOCAL_POOL);
+    const externalHero =
+      capsule.heroImageUrl && !capsule.heroImageUrl.startsWith('/images/5amem/')
+        ? capsule.heroImageUrl
+        : undefined;
+    const externalClimax =
+      capsule.climax.imageUrl && !capsule.climax.imageUrl.startsWith('/images/5amem/')
+        ? capsule.climax.imageUrl
+        : undefined;
     const resolvedHeroImg =
       heroMeta?.imageUrl ||
       wikiMeta?.imageUrl ||
-      capsule.heroImageUrl ||
+      externalHero ||
       rotatedHeroFallback;
     const resolvedClimaxImg =
       wikiMeta?.imageUrl ||
-      capsule.climax.imageUrl ||
-      pickRotatedLocalImage(`${salt}-climax`, HERO_LOCAL_POOL);
+      externalClimax ||
+      pickRotatedLocalImage(`${saltBase}-climax`, HERO_LOCAL_POOL);
 
-    const step1Img =
-      capsule.stepImages?.step1 || pickRotatedLocalImage(`${salt}-s1`, STEP_BANNER_POOL);
-    const step2Img =
-      capsule.stepImages?.step2 || pickRotatedLocalImage(`${salt}-s2`, STEP_BANNER_POOL);
-    const step3Img =
-      capsule.stepImages?.step3 || pickRotatedLocalImage(`${salt}-s3`, STEP_BANNER_POOL);
+    // Garantir 4 bannières distinctes dans la même capsule autant que possible
+    const pickDistinctStepImg = (seedKey: string, used: Set<string>): string => {
+      const start = computeSeedHash(seedKey) % STEP_BANNER_POOL.length;
+      for (let off = 0; off < STEP_BANNER_POOL.length; off++) {
+        const candidate = STEP_BANNER_POOL[(start + off) % STEP_BANNER_POOL.length];
+        if (!used.has(candidate)) {
+          used.add(candidate);
+          return candidate;
+        }
+      }
+      return STEP_BANNER_POOL[start];
+    };
+    const usedStepImgs = new Set<string>();
+    const step1Img = capsule.stepImages?.step1 || pickDistinctStepImg(`${saltBase}-s1`, usedStepImgs);
+    usedStepImgs.add(step1Img);
+    const step2Img = capsule.stepImages?.step2 || pickDistinctStepImg(`${saltBase}-s2`, usedStepImgs);
+    usedStepImgs.add(step2Img);
+    const step3Img = capsule.stepImages?.step3 || pickDistinctStepImg(`${saltBase}-s3`, usedStepImgs);
+    usedStepImgs.add(step3Img);
     const step4Img =
       capsule.stepImages?.step4 ||
-      (wikiMeta?.imageUrl && wikiMeta.imageUrl !== resolvedHeroImg
+      (wikiMeta?.imageUrl && wikiMeta.imageUrl !== resolvedHeroImg && !usedStepImgs.has(wikiMeta.imageUrl)
         ? wikiMeta.imageUrl
-        : pickRotatedLocalImage(`${salt}-s4`, STEP_BANNER_POOL));
+        : pickDistinctStepImg(`${saltBase}-s4`, usedStepImgs));
 
     return {
       ...capsule,
@@ -982,7 +1052,8 @@ export async function generateDailyCapsuleAction(
       language,
       excludeWords,
       excludeSignatures,
-      difficultyLevel
+      difficultyLevel,
+      playerSeed
     );
     const attachedReview = activeReviewContext
       ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
@@ -1014,17 +1085,29 @@ export async function generateDailyCapsuleAction(
 
   const themePool =
     language === 'en' ? chosenUniverseCfg.themesEn : chosenUniverseCfg.themesFr;
+  const anglePool = language === 'en' ? CREATIVE_ANGLES_EN : CREATIVE_ANGLES_FR;
   const chosenTheme =
     initialSpecialMeta.themeOverride ||
-    themePool[Math.floor(Math.random() * themePool.length)];
+    themePool[computeSeedHash(`${sessionNonce}-theme`) % themePool.length];
+  const chosenCreativeAngle =
+    anglePool[computeSeedHash(`${sessionNonce}-angle`) % anglePool.length];
   const universeDirective =
     !initialSpecialMeta.themeOverride
       ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
       : '';
   const preferOrderMechanic = Math.random() < 0.45;
-  const recentExclusions = excludeWords.slice(0, 80).join(', ');
-  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 35).join(' | ');
-  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 35).join(' | ');
+  const recentExclusions = excludeWords.slice(0, 120).join(', ');
+  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 45).join(' | ');
+  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 45).join(' | ');
+  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 30).join(' | ');
+  const uniquenessDirectiveEn = `\nUNIQUE PERSONAL EDITION (nonce: ${sessionNonce}):
+- This capsule is crafted UNIQUELY for this individual player — different players on the same date MUST receive completely different stories, countries, historical figures, idioms, and words!
+- Creative sub-angle to explore today (unless overridden by a special movie/dish edition): "${chosenCreativeAngle}".
+- Do NOT reuse or imitate any previous theme/story/concept from: [${recentPlayedThemes || 'none yet'}]. Every capsule must feel radically fresh and unmistakably different from all earlier ones.`;
+  const uniquenessDirectiveFr = `\nÉDITION PERSONNELLE UNIQUE (jeton : ${sessionNonce}) :
+- Cette capsule est créée SPÉCIFIQUEMENT pour ce joueur — deux joueurs le même jour NE doivent PAS recevoir la même histoire, le même pays, le même personnage ni la même expression !
+- Angle créatif inédit à privilégier aujourd'hui (sauf édition spéciale film/série/plat) : « ${chosenCreativeAngle} ».
+- Ne reprends ni n'imite aucun des thèmes/sujets récents déjà joués : [${recentPlayedThemes || 'aucun encore'}]. Chaque capsule doit être radicalement nouvelle et ne ressembler à aucune autre.`;
 
   const adaptiveLevelDirectiveEn =
     difficultyLevel === 1
@@ -1061,7 +1144,7 @@ export async function generateDailyCapsuleAction(
   const systemPrompt =
     language === 'en'
       ? `You are the lead game designer and cultural curator for Kol Youm.
-Design a ${diffSpec.cefrEn} English Capsule around the theme: "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+Design a ${diffSpec.cefrEn} English Capsule around the theme: "${chosenTheme}".${universeDirective}${uniquenessDirectiveEn}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 
 ${adaptiveLevelDirectiveEn}
 
@@ -1178,7 +1261,7 @@ Return strict JSON matching this schema:
   }
 }`
       : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS (${diffSpec.labelFr}), factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+Conçois une Capsule 5amem 100 % EN FRANÇAIS (${diffSpec.labelFr}), factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${uniquenessDirectiveFr}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 
 ${adaptiveLevelDirectiveFr}
 
@@ -1316,8 +1399,8 @@ Format JSON obligatoire :
   const callGroq = async (model: string, withJsonFormat: boolean, retryCorrection: string) => {
     const baseUserMsg =
       language === 'en'
-        ? `Generate today's ${diffSpec.cefrEn} English 5amem Capsule (${baseDate}, adaptive level ${difficultyLevel}/4) for the theme: "${chosenTheme}". TargetWord ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, extraLetters ${diffSpec.extraLetterCount} letters. Reply ONLY with valid JSON.`
-        : `Génère la Capsule 5amem 100 % française du jour (${baseDate}, niveau adaptatif ${difficultyLevel}/4 — ${diffSpec.frTierName}) autour du thème : "${chosenTheme}". Mot cible ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, ${diffSpec.extraLetterCount} extraLetters. Réponds UNIQUEMENT en JSON valide.`;
+        ? `Generate a brand-new, unique ${diffSpec.cefrEn} English 5amem Capsule (${baseDate}, seed=${sessionNonce}, angle="${chosenCreativeAngle}", adaptive level ${difficultyLevel}/4) for the theme: "${chosenTheme}". TargetWord ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, extraLetters ${diffSpec.extraLetterCount} letters. Reply ONLY with valid JSON.`
+        : `Génère une Capsule 5amem 100 % française totalement inédite et unique (${baseDate}, seed=${sessionNonce}, angle="${chosenCreativeAngle}", niveau adaptatif ${difficultyLevel}/4 — ${diffSpec.frTierName}) autour du thème : "${chosenTheme}". Mot cible ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, ${diffSpec.extraLetterCount} extraLetters. Réponds UNIQUEMENT en JSON valide.`;
 
     return fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -1334,7 +1417,7 @@ Format JSON obligatoire :
             content: retryCorrection ? `${baseUserMsg}\n\n${retryCorrection}` : baseUserMsg,
           },
         ],
-        temperature: 0.82,
+        temperature: retryCorrection ? 0.9 : 0.95,
         ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
       }),
       cache: 'no-store',
@@ -1556,7 +1639,8 @@ Format JSON obligatoire :
     language,
     excludeWords,
     excludeSignatures,
-    difficultyLevel
+    difficultyLevel,
+    playerSeed
   );
   const attachedReview = activeReviewContext
     ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)

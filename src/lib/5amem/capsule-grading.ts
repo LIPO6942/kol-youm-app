@@ -5,12 +5,43 @@ export interface CapsuleGradingInput {
   step1FirstTry: boolean;
   step2FirstTry: boolean;
   step3FirstTry: boolean;
+  /** Nombre d'erreurs sur une séquence logique complète (pénalité progressive : -0,5, -1, -2, -3...) */
+  step3OrderMistakes?: number;
   step4CorrectCount: number;
   step4TotalCount: number;
   hasWordRecall: boolean;
   step6FirstTry?: boolean;
   scrabbleHintsUsed?: number;
   scrabbleRevealedSolution?: boolean;
+}
+
+/**
+ * Pénalité marginale appliquée lors de la N-ième erreur de séquence logique :
+ * 1re erreur : 0.5 pt, 2e : 1 pt, 3e : 2 pts, 4e : 3 pts, 5e+ : 4 pts.
+ */
+export function getOrderPenaltyForNthMistake(nthMistake: number): number {
+  if (!Number.isFinite(nthMistake) || nthMistake <= 0) return 0;
+  const n = Math.floor(nthMistake);
+  if (n === 1) return 0.5;
+  if (n === 2) return 1;
+  if (n === 3) return 2;
+  if (n === 4) return 3;
+  return 4;
+}
+
+/**
+ * Pénalité cumulée pour `mistakeCount` erreurs en mode Séquence Logique
+ * (0 -> 0, 1 -> 0.5, 2 -> 1.5, 3 -> 3.5, 4 -> 6.5, plafonnée à 8 pts).
+ */
+export function computeOrderSequencePenalty(mistakeCount: number): number {
+  if (!Number.isFinite(mistakeCount) || mistakeCount <= 0) return 0;
+  const count = Math.floor(mistakeCount);
+  let total = 0;
+  for (let i = 1; i <= count; i++) {
+    total += getOrderPenaltyForNthMistake(i);
+    if (total >= 8) return 8;
+  }
+  return Math.min(8, Math.round(total * 2) / 2);
 }
 
 /**
@@ -23,6 +54,7 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     step1FirstTry,
     step2FirstTry,
     step3FirstTry,
+    step3OrderMistakes,
     step4CorrectCount,
     step4TotalCount,
     hasWordRecall,
@@ -35,7 +67,11 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
 
   if (!step1FirstTry) deduction += 1;
   if (!step2FirstTry) deduction += 1;
-  if (!step3FirstTry) deduction += 1;
+  if (typeof step3OrderMistakes === 'number' && step3OrderMistakes > 0) {
+    deduction += computeOrderSequencePenalty(step3OrderMistakes);
+  } else if (!step3FirstTry) {
+    deduction += 1;
+  }
   if (hasWordRecall && !step6FirstTry) deduction += 1;
 
   const wrongCards = Math.max(0, (step4TotalCount || 0) - (step4CorrectCount || 0));

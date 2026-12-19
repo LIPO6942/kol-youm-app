@@ -1741,14 +1741,15 @@ export function getFallbackCapsuleForDate(
   language: ExpressionLanguage = 'fr',
   excludeWords: string[] = [],
   excludeSignatures: FallbackExclusionSignatures = {},
-  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
+  playerSeed = ''
 ): DailyCapsule {
   const isBonus = dateStr.endsWith('-bonus');
   const baseDate = isBonus ? dateStr.replace(/-bonus$/, '') : dateStr;
   const rawPool = language === 'en' ? FALLBACK_EN_CAPSULES : FALLBACK_FR_CAPSULES;
   const spec = getCapsuleDifficultySpec(difficultyLevel, language);
 
-  // Trier par proximité de longueur du mot Scrabble avec le niveau demandé tout en gardant la diversité de rotation
+  // Trier par proximité de longueur du mot Scrabble avec le niveau demandé tout en gardant la diversité par joueur
   const pool = [...rawPool].sort((a, b) => {
     const aLen = normalizeWordASCII(a.climax?.targetWord || '').length;
     const bLen = normalizeWordASCII(b.climax?.targetWord || '').length;
@@ -1757,9 +1758,10 @@ export function getFallbackCapsuleForDate(
     return aInBand - bInBand;
   });
 
+  const hashSeed = `${baseDate}|${playerSeed || 'anon'}|${language}|${isBonus ? 'bonus' : 'main'}`;
   let hash = 0;
-  for (let i = 0; i < baseDate.length; i++) {
-    hash = (hash << 5) - hash + baseDate.charCodeAt(i);
+  for (let i = 0; i < hashSeed.length; i++) {
+    hash = (hash << 5) - hash + hashSeed.charCodeAt(i);
     hash |= 0;
   }
   const baseIndex = Math.abs(hash) % pool.length;

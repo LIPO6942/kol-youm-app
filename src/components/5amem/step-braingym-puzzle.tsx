@@ -23,6 +23,11 @@ import {
   Target,
 } from 'lucide-react';
 import type { DailyBrainGym, ExpressionLanguage, Step3Variant } from '@/lib/5amem/capsule-types';
+import {
+  computeOrderSequencePenalty,
+  getOrderPenaltyForNthMistake,
+  formatSchoolGradeScore,
+} from '@/lib/5amem/capsule-grading';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
@@ -32,7 +37,7 @@ interface StepBrainGymPuzzleProps {
   variant?: Step3Variant;
   bannerImageUrl?: string;
   language?: ExpressionLanguage;
-  onSolved: (firstTry: boolean) => void;
+  onSolved: (firstTry: boolean, orderMistakesCount?: number) => void;
 }
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -91,7 +96,8 @@ export default function StepBrainGymPuzzle({
     new Array(brainGym.options.length).fill(null)
   );
   const [orderCompleted, setOrderCompleted] = useState(false);
-  const [orderFirstTry, setOrderFirstTry] = useState(true);
+  const [orderMistakesCount, setOrderMistakesCount] = useState(0);
+  const orderMistakesRef = React.useRef(0);
   const [shakeOrder, setShakeOrder] = useState(false);
 
   const handleSelectGrid = (idx: number) => {
@@ -143,9 +149,11 @@ export default function StepBrainGymPuzzle({
       if (isMatch) {
         setOrderCompleted(true);
         soundFX.playSuccess();
-        onSolved(orderFirstTry);
+        const mistakes = orderMistakesRef.current;
+        onSolved(mistakes === 0, mistakes);
       } else {
-        setOrderFirstTry(false);
+        orderMistakesRef.current += 1;
+        setOrderMistakesCount(orderMistakesRef.current);
         soundFX.playError();
         setShakeOrder(true);
         setTimeout(() => setShakeOrder(false), 450);
@@ -267,6 +275,21 @@ export default function StepBrainGymPuzzle({
                   </button>
                 ))}
               </motion.div>
+
+              {!orderCompleted && orderMistakesCount > 0 && (
+                <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 flex-wrap">
+                  <span>
+                    {isEn
+                      ? `Wrong order (#${orderMistakesCount}): −${formatSchoolGradeScore(getOrderPenaltyForNthMistake(orderMistakesCount), 'en')} pt`
+                      : `Ordre incorrect (essai raté n°${orderMistakesCount}) : −${formatSchoolGradeScore(getOrderPenaltyForNthMistake(orderMistakesCount), 'fr')} pt`}
+                  </span>
+                  <span className="font-bold">
+                    {isEn
+                      ? `Total: −${formatSchoolGradeScore(computeOrderSequencePenalty(orderMistakesCount), 'en')} pt`
+                      : `Total : −${formatSchoolGradeScore(computeOrderSequencePenalty(orderMistakesCount), 'fr')} pt`}
+                  </span>
+                </div>
+              )}
 
               {!orderCompleted && (
                 <div className="space-y-2 pt-1 border-t border-slate-900/10 dark:border-white/10">

@@ -24,8 +24,12 @@ import {
 } from '../src/lib/5amem/letter-reserve';
 import {
   computeCapsuleSchoolGrade,
+  computeOrderSequencePenalty,
+  getOrderPenaltyForNthMistake,
   formatSchoolGradeScore,
 } from '../src/lib/5amem/capsule-grading';
+import { getFallbackCapsuleForDate } from '../src/lib/5amem/capsule-fallback-db';
+import { findCapsuleWordCollisions } from '../src/lib/5amem/word-guard';
 import {
   computeNextDifficultyLevel,
   deriveCapsuleDifficultyState,
@@ -424,6 +428,101 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   assert.ok(mergedAfterSync.letterBank.length <= MAX_LETTER_BANK_SIZE);
 
   console.log('✅ TEST 9 & 10 PASSED: Plafond de lettres (< 26) et finalisation anti-résurrection validés.');
+}
+
+// TEST 11: Pénalités progressives sur les erreurs de Séquence Logique (-0,5, -1, -2, -3...)
+{
+  assert.equal(getOrderPenaltyForNthMistake(0), 0);
+  assert.equal(getOrderPenaltyForNthMistake(1), 0.5);
+  assert.equal(getOrderPenaltyForNthMistake(2), 1);
+  assert.equal(getOrderPenaltyForNthMistake(3), 2);
+  assert.equal(getOrderPenaltyForNthMistake(4), 3);
+
+  assert.equal(computeOrderSequencePenalty(0), 0);
+  assert.equal(computeOrderSequencePenalty(1), 0.5);
+  assert.equal(computeOrderSequencePenalty(2), 1.5);
+  assert.equal(computeOrderSequencePenalty(3), 3.5);
+  assert.equal(computeOrderSequencePenalty(4), 6.5);
+  assert.equal(computeOrderSequencePenalty(10), 8);
+
+  const grade1 = computeCapsuleSchoolGrade({
+    language: 'fr',
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: false,
+    step3OrderMistakes: 1,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+  });
+  assert.equal(grade1.score, 19.5);
+
+  const grade2 = computeCapsuleSchoolGrade({
+    language: 'fr',
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: false,
+    step3OrderMistakes: 2,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+  });
+  assert.equal(grade2.score, 18.5);
+
+  const grade3 = computeCapsuleSchoolGrade({
+    language: 'fr',
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: false,
+    step3OrderMistakes: 3,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+  });
+  assert.equal(grade3.score, 16.5);
+
+  console.log('✅ TEST 11 PASSED: Pénalités progressives Séquence Logique (-0,5 / -1 / -2...) validées.');
+}
+
+// TEST 12: Aléatoire par joueur + anti-rejeu sur histoires quasi-identiques
+{
+  const seenIds = new Set<string>();
+  for (const player of ['uid-alpha', 'uid-beta', 'uid-gamma', 'uid-delta', 'uid-epsilon', 'uid-zeta']) {
+    const cap = getFallbackCapsuleForDate('2026-12-19', 'fr', [], {}, 2, player);
+    seenIds.add(cap.climax.storyTitle);
+  }
+  assert.ok(seenIds.size >= 2, `Les joueurs devraient obtenir des capsules variées le même jour (obtenu: ${seenIds.size})`);
+
+  const first = getFallbackCapsuleForDate('2026-12-19', 'fr', [], {}, 2, 'uid-alpha');
+  const second = getFallbackCapsuleForDate(
+    '2026-12-20',
+    'fr',
+    [first.rareWord.word, first.climax.targetWord],
+    {
+      storyTitles: [first.climax.storyTitle],
+      expressions: [first.expression.expression],
+    },
+    2,
+    'uid-alpha'
+  );
+  assert.notEqual(
+    second.climax.storyTitle,
+    first.climax.storyTitle,
+    'Une histoire déjà jouée ne doit jamais être rejouée'
+  );
+
+  // Détection de titre d'histoire quasi-identique
+  const reworded = {
+    ...first,
+    climax: { ...first.climax, storyTitle: `Le mystère du ${first.climax.storyTitle}` },
+  };
+  const collision = findCapsuleWordCollisions(reworded, [], {
+    storyTitles: [first.climax.storyTitle],
+  });
+  assert.equal(collision.hasCollision, true);
+  assert.equal(collision.source, 'history_storyTitle');
+
+  console.log('✅ TEST 12 PASSED: Aléatoire par joueur et blocage anti-rejeu (titres proches inclus) validés.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

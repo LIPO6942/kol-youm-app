@@ -288,6 +288,29 @@ export function checkSpecialSubjectRelevance(
   return { isRelevant: true };
 }
 
+function areStoryTitlesTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+  const a = normalizeSignatureText(rawA);
+  const b = normalizeSignatureText(rawB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const stop = new Set([
+    'dans', 'avec', 'pour', 'sans', 'sous', 'vers', 'chez', 'plus', 'tout', 'tous', 'cette', 'leur', 'dont', 'mais',
+    'from', 'with', 'that', 'this', 'into', 'over', 'about', 'when', 'where', 'what', 'secret', 'secrets', 'story',
+    'histoire', 'mystere', 'enigme',
+  ]);
+  const tokensA = new Set(a.split(' ').filter((t) => t.length >= 4 && !stop.has(t)));
+  const tokensB = new Set(b.split(' ').filter((t) => t.length >= 4 && !stop.has(t)));
+  if (tokensA.size < 2 || tokensB.size < 2) return false;
+
+  let overlap = 0;
+  for (const tok of tokensA) {
+    if (tokensB.has(tok)) overlap++;
+  }
+  const minSize = Math.min(tokensA.size, tokensB.size);
+  return overlap >= 2 && overlap / minSize >= 0.7;
+}
+
 /**
  * Vérifie qu'un mot du Puzzle Scrabble (Étape 5 Climax) ne coïncide JAMAIS avec :
  * 1) le mot rare de l'Étape 2,
@@ -423,16 +446,16 @@ export function findCapsuleWordCollisions(
     }
   }
 
-  // Vérifier qu'une histoire ou expression déjà jouée ne réapparaît pas
+  // Vérifier qu'une histoire ou expression déjà jouée ne réapparaît pas (exacte ou quasi-identique)
   const normStory = normalizeSignatureText(capsule.climax?.storyTitle);
   if (normStory && Array.isArray(options.storyTitles)) {
     for (const oldTitle of options.storyTitles) {
-      if (normalizeSignatureText(oldTitle) === normStory) {
+      if (areStoryTitlesTooSimilar(capsule.climax?.storyTitle, oldTitle)) {
         return {
           hasCollision: true,
           source: 'history_storyTitle',
           collidedWith: oldTitle,
-          reason: `Story "${capsule.climax?.storyTitle}" was already played in a completed capsule.`,
+          reason: `Story "${capsule.climax?.storyTitle}" repeats or closely resembles an already played capsule ("${oldTitle}").`,
         };
       }
     }

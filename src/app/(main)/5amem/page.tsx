@@ -135,6 +135,8 @@ export default function AmemPage() {
   }>({ fr: null, en: null });
 
   const [loadingLang, setLoadingLang] = useState<ExpressionLanguage | null>('fr');
+  const [profileWaitExpired, setProfileWaitExpired] = useState(false);
+  const playerSeedRef = useRef<string>('');
   const [bonusCapsule, setBonusCapsule] = useState<DailyCapsule | null>(null);
   const [isLoadingBonus, setIsLoadingBonus] = useState(false);
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
@@ -454,9 +456,44 @@ export default function AmemPage() {
     }
   }, [user?.uid, userProfile?.completedCapsules, userProfile?.favoritesSavoir]);
 
+  const getOrCreatePlayerSeed = useCallback((): string => {
+    if (user?.uid && user.uid !== 'guest') return user.uid;
+    if (playerSeedRef.current) return playerSeedRef.current;
+    if (typeof window !== 'undefined') {
+      try {
+        const key = 'kolyoum_5amem_player_seed_v1';
+        let existing = localStorage.getItem(key);
+        if (!existing) {
+          existing = `anon_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem(key, existing);
+        }
+        playerSeedRef.current = existing;
+        return existing;
+      } catch {}
+    }
+    playerSeedRef.current = `anon_${Math.random().toString(36).slice(2, 10)}`;
+    return playerSeedRef.current;
+  }, [user?.uid]);
+
+  // Garde-fou court (2.5s max) : si un utilisateur connecté arrive sur un nouvel appareil,
+  // attendre brièvement son userProfile Firestore avant de charger une capsule pour ne jamais rejouer une capsule déjà finie.
+  useEffect(() => {
+    if (!user?.uid || user.uid === 'guest' || userProfile) {
+      setProfileWaitExpired(true);
+      return;
+    }
+    setProfileWaitExpired(false);
+    const t = setTimeout(() => setProfileWaitExpired(true), 2500);
+    return () => clearTimeout(t);
+  }, [user?.uid, userProfile]);
+
   // Charger la capsule de la langue sélectionnée (jamais si déjà jouée aujourd'hui)
   useEffect(() => {
     if (authLoading) return;
+    if (user?.uid && user.uid !== 'guest' && !userProfile && !profileWaitExpired) {
+      setLoadingLang(selectedLang);
+      return;
+    }
 
     if (completedByLang[selectedLang]) {
       setLoadingLang(null);
@@ -494,6 +531,7 @@ export default function AmemPage() {
       const excludedVocabulary = getExcludedVocabularyForLanguage(lang, allCompleted);
       const excludedSignatures = getExcludedCapsuleSignatures(lang, allCompleted);
       const difficultyLevel = getDifficultyLevelForLanguage(allCompleted, lang);
+      const playerSeed = getOrCreatePlayerSeed();
       const specialContext = selectSpecialCapsuleContext({
         completedCapsules: allCompleted,
         userProfile: latestProfile,
@@ -533,7 +571,8 @@ export default function AmemPage() {
           lang,
           excludedVocabulary,
           excludedSignatures,
-          difficultyLevel
+          difficultyLevel,
+          playerSeed
         );
         return {
           ...fb,
@@ -568,7 +607,8 @@ export default function AmemPage() {
           expressionReviewContext,
           wordRecallContext,
           excludedSignatures,
-          difficultyLevel
+          difficultyLevel,
+          playerSeed
         );
         if (isMounted) {
           const loaded = res.success && res.capsule
@@ -593,7 +633,7 @@ export default function AmemPage() {
     return () => {
       isMounted = false;
     };
-  }, [authLoading, todayDate, selectedLang, capsulesByLang, completedByLang, sessionVariants.wordRecallMode]);
+  }, [authLoading, user?.uid, userProfile, profileWaitExpired, todayDate, selectedLang, capsulesByLang, completedByLang, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
 
   const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
     const allCompleted = mergeCompletedCapsules(
@@ -938,16 +978,21 @@ export default function AmemPage() {
   );
 
   const handleStartBonusCapsule = useCallback(async () => {
-    if (isBonusCapsuleCompletedToday()) return;
-    setIsLoadingBonus(true);
-    const bonusKey = `${todayDate}-bonus`;
     const allCompleted = mergeCompletedCapsules(
       getCompletedCapsules(),
-      userProfile?.completedCapsules
+      userProfileRef.current?.completedCapsules
     );
+    const existingBonusToday = allCompleted.find((c) => c.date === todayDate && Boolean(c.isBonus));
+    if (existingBonusToday || isBonusCapsuleCompletedToday()) {
+      if (existingBonusToday) setBonusRecord(existingBonusToday);
+      return;
+    }
+    setIsLoadingBonus(true);
+    const bonusKey = `${todayDate}-bonus`;
     const excludedVocabulary = getExcludedVocabularyForLanguage(selectedLang, allCompleted);
     const excludedSignatures = getExcludedCapsuleSignatures(selectedLang, allCompleted);
     const difficultyLevel = getDifficultyLevelForLanguage(allCompleted, selectedLang);
+    const playerSeed = getOrCreatePlayerSeed();
     const specialContext = selectSpecialCapsuleContext({
       completedCapsules: allCompleted,
       userProfile,
@@ -975,7 +1020,8 @@ export default function AmemPage() {
         selectedLang,
         excludedVocabulary,
         excludedSignatures,
-        difficultyLevel
+        difficultyLevel,
+        playerSeed
       );
       return {
         ...fb,
@@ -1010,7 +1056,8 @@ export default function AmemPage() {
         expressionReviewContext,
         wordRecallContext,
         excludedSignatures,
-        difficultyLevel
+        difficultyLevel,
+        playerSeed
       );
       if (res.success && res.capsule) {
         setBonusCapsule(res.capsule);
@@ -1023,7 +1070,7 @@ export default function AmemPage() {
       setIsLoadingBonus(false);
       setIsBonusTunnelOpen(true);
     }
-  }, [todayDate, selectedLang, userProfile, sessionVariants.wordRecallMode]);
+  }, [todayDate, selectedLang, userProfile, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
 
   const currentCompleted = completedByLang[selectedLang];
   const otherLang: ExpressionLanguage = selectedLang === 'fr' ? 'en' : 'fr';
@@ -1390,7 +1437,24 @@ export default function AmemPage() {
 
                   <Button
                     type="button"
-                    onClick={() => setIsTunnelOpen(true)}
+                    onClick={() => {
+                      const allCompleted = mergeCompletedCapsules(
+                        getCompletedCapsules(),
+                        userProfileRef.current?.completedCapsules
+                      );
+                      const alreadyDone = allCompleted.find(
+                        (c) =>
+                          c.date === todayDate &&
+                          !c.isBonus &&
+                          (c.language || c.expression?.lang || 'fr') === selectedLang
+                      );
+                      if (alreadyDone) {
+                        setCompletedByLang((prev) => ({ ...prev, [selectedLang]: alreadyDone }));
+                        setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                        return;
+                      }
+                      setIsTunnelOpen(true);
+                    }}
                     className="w-full h-12 rounded-2xl font-bold text-sm gap-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-lg shadow-blue-500/25 active:scale-[0.98] transition-all cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-white" />

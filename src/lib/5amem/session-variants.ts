@@ -28,6 +28,12 @@ const WORD_RECALL_MODES: WordRecallMode[] = [
 ];
 
 export const HERO_LOCAL_POOL = [
+  '/images/5amem/hero-atlas-night.jpg',
+  '/images/5amem/hero-library-mystery.jpg',
+  '/images/5amem/hero-medina-horizon.jpg',
+  '/images/5amem/step-world-mosaic.jpg',
+  '/images/5amem/step-clockwork-mind.jpg',
+  '/images/5amem/step-curiosity-desk.jpg',
   '/images/5amem/capsule-hero.jpg',
   '/images/5amem/anecdote-fallback.jpg',
   '/images/5amem/trivia.png',
@@ -36,6 +42,12 @@ export const HERO_LOCAL_POOL = [
 ];
 
 export const STEP_BANNER_POOL = [
+  '/images/5amem/step-curiosity-desk.jpg',
+  '/images/5amem/step-clockwork-mind.jpg',
+  '/images/5amem/step-world-mosaic.jpg',
+  '/images/5amem/hero-atlas-night.jpg',
+  '/images/5amem/hero-library-mystery.jpg',
+  '/images/5amem/hero-medina-horizon.jpg',
   '/images/5amem/step1-expression.jpg',
   '/images/5amem/step2-rareword.jpg',
   '/images/5amem/step3-braingym.jpg',

@@ -127,6 +127,7 @@ export default function CapsuleTunnel({
     step1FirstTry: true,
     step2FirstTry: true,
     step3FirstTry: true,
+    step3OrderMistakes: 0,
     step6FirstTry: true,
     step4CorrectCount: 3,
     step4TotalCount: 3,
@@ -225,6 +226,7 @@ export default function CapsuleTunnel({
       step1FirstTry: perf.step1FirstTry,
       step2FirstTry: perf.step2FirstTry,
       step3FirstTry: perf.step3FirstTry,
+      step3OrderMistakes: perf.step3OrderMistakes,
       step4CorrectCount: perf.step4CorrectCount,
       step4TotalCount: perf.step4TotalCount,
       hasWordRecall: Boolean(capsule.wordRecall),
@@ -442,7 +444,12 @@ export default function CapsuleTunnel({
                   variant={variants.step3}
                   bannerImageUrl={capsule.stepImages?.step3}
                   language={lang}
-                  onSolved={(firstTry) => registerStepSolved('step3FirstTry', firstTry, setStep3Done)}
+                  onSolved={(firstTry, orderMistakesCount) => {
+                    if (typeof orderMistakesCount === 'number') {
+                      performanceRef.current.step3OrderMistakes = orderMistakesCount;
+                    }
+                    registerStepSolved('step3FirstTry', firstTry, setStep3Done);
+                  }}
                 />
               </motion.div>
             )}
