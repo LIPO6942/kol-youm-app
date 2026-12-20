@@ -1,13 +1,16 @@
 import type {
+  CapsuleDifficultyLevel,
   CompletedCapsuleRecord,
+  DailyCapsule,
   ExpressionLanguage,
   RevealedCapsuleRewardSummary,
   SimilarUnseenSuggestion,
 } from './capsule-types';
-import { extractWikiEntityFromUrl, normalizeWordASCII } from './word-guard';
+import { extractWikiEntityFromUrl, isCapsuleAlreadyPlayed, normalizeWordASCII } from './word-guard';
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
+const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v1';
 
 export function getTodayDateString(): string {
   const now = new Date();
@@ -46,6 +49,127 @@ export function getTodayCompletedRecord(language: ExpressionLanguage = 'fr'): Co
   const today = getTodayDateString();
   const all = getCompletedCapsules();
   return all.find(c => c.date === today && !c.isBonus && getRecordLanguage(c) === language) || null;
+}
+
+interface StoredDraftCapsuleEntry {
+  date: string;
+  language: ExpressionLanguage;
+  ownerSeed: string;
+  difficultyLevel: CapsuleDifficultyLevel;
+  hasExpressionReview: boolean;
+  isAiGenerated: boolean;
+  aiModelUsed?: string;
+  savedAt: number;
+  capsule: DailyCapsule;
+}
+
+function getDraftMapKey(date: string, language: ExpressionLanguage, ownerSeed: string): string {
+  return `${date}::${language}::${ownerSeed || 'anon'}`;
+}
+
+function readDraftStore(): Record<string, StoredDraftCapsuleEntry> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(DRAFT_CAPSULES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Recharge une capsule IA non encore jouée mise en cache pour ce joueur/jour/langue
+ * afin d'éviter un appel Groq superflu à chaque rafraîchissement de page.
+ * Ne restaure JAMAIS un brouillon déjà joué, obsolète, d'un autre joueur ou issu du fallback.
+ */
+export function getDraftCapsuleFromLocal(params: {
+  date: string;
+  language: ExpressionLanguage;
+  ownerSeed: string;
+  difficultyLevel: CapsuleDifficultyLevel;
+  hasExpressionReview: boolean;
+  completedCapsules: CompletedCapsuleRecord[];
+}): { capsule: DailyCapsule; aiModelUsed?: string } | null {
+  if (typeof window === 'undefined') return null;
+  const store = readDraftStore();
+  const key = getDraftMapKey(params.date, params.language, params.ownerSeed);
+  const entry = store[key];
+  if (!entry || !entry.capsule || !entry.isAiGenerated) return null;
+  if (entry.date !== params.date || entry.language !== params.language) return null;
+  if (entry.ownerSeed !== (params.ownerSeed || 'anon')) return null;
+  if (entry.difficultyLevel !== params.difficultyLevel) return null;
+  if (Boolean(entry.hasExpressionReview) !== Boolean(params.hasExpressionReview)) return null;
+  if (isCapsuleAlreadyPlayed(entry.capsule, params.completedCapsules).hasCollision) {
+    clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
+    return null;
+  }
+  return { capsule: entry.capsule, aiModelUsed: entry.aiModelUsed };
+}
+
+export function saveDraftCapsuleToLocal(params: {
+  date: string;
+  language: ExpressionLanguage;
+  ownerSeed: string;
+  difficultyLevel: CapsuleDifficultyLevel;
+  capsule: DailyCapsule;
+  isAiGenerated: boolean;
+  aiModelUsed?: string;
+}): void {
+  if (typeof window === 'undefined' || !params.isAiGenerated) return;
+  const store = readDraftStore();
+  // Purger les anciens jours pour garder localStorage léger
+  const cleaned: Record<string, StoredDraftCapsuleEntry> = {};
+  for (const [k, v] of Object.entries(store)) {
+    if (v && v.date === params.date) {
+      cleaned[k] = v;
+    }
+  }
+  const key = getDraftMapKey(params.date, params.language, params.ownerSeed);
+  cleaned[key] = {
+    date: params.date,
+    language: params.language,
+    ownerSeed: params.ownerSeed || 'anon',
+    difficultyLevel: params.difficultyLevel,
+    hasExpressionReview: Boolean(params.capsule.expressionReview),
+    isAiGenerated: true,
+    aiModelUsed: params.aiModelUsed,
+    savedAt: Date.now(),
+    capsule: params.capsule,
+  };
+  try {
+    localStorage.setItem(DRAFT_CAPSULES_KEY, JSON.stringify(cleaned));
+  } catch {
+    // Ignorer si quota localStorage saturé
+  }
+}
+
+export function clearDraftCapsuleFromLocal(
+  date: string,
+  language: ExpressionLanguage,
+  ownerSeed?: string
+): void {
+  if (typeof window === 'undefined') return;
+  const store = readDraftStore();
+  let changed = false;
+  for (const key of Object.keys(store)) {
+    if (ownerSeed) {
+      if (key === getDraftMapKey(date, language, ownerSeed)) {
+        delete store[key];
+        changed = true;
+      }
+    } else if (key.startsWith(`${date}::${language}::`)) {
+      delete store[key];
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  try {
+    localStorage.setItem(DRAFT_CAPSULES_KEY, JSON.stringify(store));
+  } catch {
+    // Silencieux
+  }
 }
 
 /**

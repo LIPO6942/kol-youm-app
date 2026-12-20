@@ -933,6 +933,8 @@ export async function generateDailyCapsuleAction(
   success: boolean;
   capsule: DailyCapsule | null;
   isAiGenerated?: boolean;
+  aiModelUsed?: string;
+  fallbackReason?: string;
   allFallbacksExhausted?: boolean;
   error?: string;
 }> {
@@ -1055,13 +1057,17 @@ export async function generateDailyCapsuleAction(
     };
   };
 
-  const tryBuildSafeFallback = async (): Promise<{
+  const tryBuildSafeFallback = async (
+    fallbackReason: string
+  ): Promise<{
     success: boolean;
     capsule: DailyCapsule | null;
     isAiGenerated?: boolean;
+    fallbackReason?: string;
     allFallbacksExhausted?: boolean;
     error?: string;
   }> => {
+    console.warn(`[generateDailyCapsuleAction] Fallback triggered (reason=${fallbackReason}, lang=${language})`);
     const baseFallback = findUnplayedFallbackCapsule(
       dateStr,
       language,
@@ -1075,11 +1081,12 @@ export async function generateDailyCapsuleAction(
         success: false,
         capsule: null,
         isAiGenerated: false,
+        fallbackReason,
         allFallbacksExhausted: true,
         error:
           language === 'en'
-            ? 'Could not generate a brand-new unseen capsule right now (AI temporarily unavailable and all offline backups have already been played). Please retry.'
-            : 'Impossible de générer une capsule inédite pour le moment (IA temporairement indisponible et toutes les capsules de secours ont déjà été jouées). Réessayez.',
+            ? `Could not generate a brand-new unseen capsule right now (${fallbackReason}). Please retry.`
+            : `Impossible de générer une capsule inédite pour le moment (${fallbackReason}). Réessayez.`,
       };
     }
 
@@ -1108,11 +1115,12 @@ export async function generateDailyCapsuleAction(
       success: true,
       capsule: fallback,
       isAiGenerated: false,
+      fallbackReason,
     };
   };
 
   if (!apiKey) {
-    return tryBuildSafeFallback();
+    return tryBuildSafeFallback('missing_api_key');
   }
 
   const themePool =
@@ -1128,285 +1136,81 @@ export async function generateDailyCapsuleAction(
       ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
       : '';
   const preferOrderMechanic = Math.random() < 0.45;
-  const recentExclusions = excludeWords.slice(0, 180).join(', ');
-  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 100).join(' | ');
-  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 80).join(' | ');
-  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 80).join(' | ');
-  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 50).join(' | ');
-  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 50).join(' | ');
-  const uniquenessDirectiveEn = `\nUNIQUE PERSONAL EDITION (nonce: ${sessionNonce}):
-- This capsule is crafted UNIQUELY for this individual player — different players on the same date MUST receive completely different stories, countries, historical figures, idioms, and words!
-- Creative sub-angle to explore today (unless overridden by a special movie/dish edition): "${chosenCreativeAngle}".
-- STRICT ZERO-REPLAY & ZERO-SIMILARITY RULE (cross-language): NEVER repeat, translate, adapt, or pick a topic closely related to ANY already-played story [${recentPlayedStories || 'none yet'}], Wikipedia subject/person/event [${recentPlayedWikiTerms || 'none yet'}], special subject [${recentSpecialRefs || 'none yet'}], or theme [${recentPlayedThemes || 'none yet'}]. Pick a COMPLETELY unrelated historical event, country, figure, or discovery!`;
-  const uniquenessDirectiveFr = `\nÉDITION PERSONNELLE UNIQUE (jeton : ${sessionNonce}) :
-- Cette capsule est créée SPÉCIFIQUEMENT pour ce joueur — deux joueurs le même jour NE doivent PAS recevoir la même histoire, le même pays, le même personnage ni la même expression !
-- Angle créatif inédit à privilégier aujourd'hui (sauf édition spéciale film/série/plat) : « ${chosenCreativeAngle} ».
-- RÈGLE STRICTE ZÉRO REJEU ET ZÉRO SUJET PROCHE (FR & EN confondus) : INTERDICTION ABSOLUE de reprendre, traduire, paraphraser ou frôler l'un des récits déjà joués [${recentPlayedStories || 'aucun encore'}], sujets/personnages/lieux Wikipédia déjà abordés [${recentPlayedWikiTerms || 'aucun encore'}], références spéciales [${recentSpecialRefs || 'aucune encore'}] ou thèmes récents [${recentPlayedThemes || 'aucun encore'}]. Choisis un fait, un lieu ou un personnage RADICALEMENT différent !`;
+  // Limiter les listes envoyées au prompt pour rester largement sous le plafond TPM Groq (8 000 TPM sur le free tier Qwen 3.8).
+  // L'historique COMPLET reste vérifié strictement côté serveur par findCapsuleWordCollisions.
+  const recentExclusions = excludeWords.slice(0, 55).join(', ');
+  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 35).join(' | ');
+  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 30).join(' | ');
+  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 30).join(' | ');
+  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 15).join(' | ');
+  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 15).join(' | ');
+  const banSummaryEn = [
+    recentExclusions ? `words:[${recentExclusions}]` : '',
+    recentPlayedStories ? `stories:[${recentPlayedStories}]` : '',
+    recentPlayedWikiTerms ? `topics:[${recentPlayedWikiTerms}]` : '',
+    recentPlayedExpressions ? `idioms:[${recentPlayedExpressions}]` : '',
+    recentSpecialRefs ? `specials:[${recentSpecialRefs}]` : '',
+    recentPlayedThemes ? `themes:[${recentPlayedThemes}]` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const banSummaryFr = [
+    recentExclusions ? `mots:[${recentExclusions}]` : '',
+    recentPlayedStories ? `histoires:[${recentPlayedStories}]` : '',
+    recentPlayedWikiTerms ? `sujets:[${recentPlayedWikiTerms}]` : '',
+    recentPlayedExpressions ? `expressions:[${recentPlayedExpressions}]` : '',
+    recentSpecialRefs ? `spéciaux:[${recentSpecialRefs}]` : '',
+    recentPlayedThemes ? `thèmes:[${recentPlayedThemes}]` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  const adaptiveLevelDirectiveEn =
+  const levelShortEn =
     difficultyLevel === 1
-      ? `ADAPTIVE DIFFICULTY — LEVEL 1 (GENTLE A1-A2):
-- User scored under 15/20 last time in English: make this capsule noticeably EASIER, warmer, and immediately accessible.
-- Use very short everyday sentences (max 10 words), ultra-common high-frequency idioms (e.g. "Break the ice", "Once in a blue moon"), clear obvious distractors, straightforward Brain Gym & Swipe questions, a familiar 4-5 letter concrete "targetWord", and only 1 decoy letter in "extraLetters".`
+      ? 'L1 A1-A2 easy: short sentences, common idiom, obvious distractors.'
       : difficultyLevel === 3
-        ? `ADAPTIVE DIFFICULTY — LEVEL 3 (STEPPED UP B1+-B2):
-- User scored > 18/20 last time in English: RAISE the challenge thoughtfully!
-- Use natural, richer B1+-B2 English with nuanced phrasing, less obvious idiomatic expressions, plausible subtle distractors, deeper analytical Brain Gym & tricky Swipe Reflex cards, a richer ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letter "targetWord", and ${diffSpec.extraLetterCount} realistic decoy letters.`
+        ? 'L3 B1+-B2 richer: nuanced idiom, subtler distractors, sharper puzzle.'
         : difficultyLevel === 4
-          ? `ADAPTIVE DIFFICULTY — LEVEL 4 (ADVANCED B2-C1):
-- User excelled (> 18/20 repeatedly) in English: craft an ELEVATED B2-C1 intellectual capsule.
-- Use crisp B2-C1 idiomatic expressions, sophisticated nuanced vocabulary in Step 2, subtle near-plausible distractors, sharp lateral-thinking puzzles & counter-intuitive true/false myths, a ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letter nuanced "targetWord" with indirect clues, and ${diffSpec.extraLetterCount} plausible decoy letters.`
-          : `ADAPTIVE DIFFICULTY — LEVEL 2 (STANDARD A2-B1):
-- Write clear, accessible A2-B1 everyday English sentences (max 10-14 words each) that any French-speaking learner understands smoothly, with a concrete ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letter "targetWord" and ${diffSpec.extraLetterCount} decoy letters.`;
+          ? 'L4 B2-C1 advanced: elevated idiom, nuanced vocab, tricky distractors, indirect clue.'
+          : 'L2 A2-B1 clear everyday English, max 12 words/sentence.';
 
-  const adaptiveLevelDirectiveFr =
+  const levelShortFr =
     difficultyLevel === 1
-      ? `NIVEAU ADAPTATIF — PALIER 1 (ACCESSIBLE & FLUIDE) :
-- L'utilisateur a obtenu moins de 15/20 la dernière fois en français : RENDS cette capsule plus accessible et encourageante.
-- Choisis une expression courante limpide, un mot juste concret et non obscur, des distracteurs franchement distincts pour éviter les pièges ambigus, des indices Scrabble explicites, un "targetWord" de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres maximum et ${diffSpec.extraLetterCount} lettres pièges.`
+      ? 'N1 accessible : tournure courante, mot concret, indices explicites, distracteurs nets.'
       : difficultyLevel === 3
-        ? `NIVEAU ADAPTATIF — PALIER 3 (SOUTENU & EXIGEANT) :
-- L'utilisateur a dépassé 18/20 la dernière fois en français : AUGMENTE nettement le niveau !
-- Utilise une expression idiomatique plus fine ou littéraire, un mot rare exigeant et élégant, des distracteurs crédibles et proches sémantiquement, des énigmes de réflexion plus pointues, des cartes Swipe piégeuses nuancées, un "targetWord" de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres peu évident avec un indice indirect, et ${diffSpec.extraLetterCount} lettres pièges réalistes.`
+        ? 'N3 soutenu : tournure fine, mot exigeant, leurres crédibles, énigme pointue.'
         : difficultyLevel === 4
-          ? `NIVEAU ADAPTATIF — PALIER 4 (ÉRUDIT & EXPERT) :
-- L'utilisateur excelle (> 18/20 à répétition) en français : conçois une capsule d'un niveau littéraire, intellectuel et stratégique relevé.
-- Privilégie une tournure idiomatique rare ou classique, un vocable recherché de haute précision, des leurres très crédibles demandant un vrai discernement, une énigme complexe, un "targetWord" soutenu de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres aux indices métaphoriques subtils et ${diffSpec.extraLetterCount} lettres pièges très fréquentes.`
-          : `NIVEAU ADAPTATIF — PALIER 2 (CULTIVÉ STANDARD) :
-- Niveau cultivé équilibré : expression riche mais naturelle, mot rare élégant, énigmes stimulantes, "targetWord" de ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres et ${diffSpec.extraLetterCount} lettres pièges réalistes.`;
+          ? 'N4 érudit : tournure rare, mot précis, leurres subtils, indice métaphorique.'
+          : 'N2 cultivé standard : français naturel, mot rare élégant, énigmes équilibrées.';
 
   const systemPrompt =
     language === 'en'
-      ? `You are the lead game designer and cultural curator for Kol Youm.
-Design a ${diffSpec.cefrEn} English Capsule around the theme: "${chosenTheme}".${universeDirective}${uniquenessDirectiveEn}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
-
-${adaptiveLevelDirectiveEn}
-
-CRITICAL LANGUAGE & GRAMMAR RULES:
-1. STRICT MONOLINGUAL ENGLISH (target CEFR level: ${diffSpec.cefrEn}): Match vocabulary, sentence complexity, and trap subtlety to Level ${difficultyLevel} (${diffSpec.cefrEn}). Provide accurate helpful French translations inside "meaningFR" and "equivalentFR".
-2. Step 1 (English Idiom at ${diffSpec.cefrEn} level):
-   - "expression": English idiom adapted to ${diffSpec.cefrEn} (e.g. Level 1-2: "Break the ice", "Piece of cake"; Level 3-4: "Beat around the bush", "Cut corners", "A blessing in disguise", "Play devil's advocate").
-   - "dialogueTarget": exact conjugated phrase fitting inside speakerB's reply.
-   - "distractorExpressions": 2 wrong idioms ALREADY conjugated in the EXACT same tense, person, article form, and case as "dialogueTarget".
-   - "meaningDistractors": 2 plausible wrong 1-sentence English explanations scaled in subtlety to Level ${difficultyLevel}.
-   - Split speakerB cleanly into "text", "beforeBlank", and "afterBlank" around "dialogueTarget".
-3. Step 2 (${diffSpec.cefrEn} Vocabulary Word):
-   - Choose a fitting English word calibrated to Level ${difficultyLevel} (${diffSpec.cefrEn}). Keep "definition" concise (1 clear sentence).
-   - Fill "meaningFR" with an accurate French translation AND "distractorWords" with 2 English words of the same grammatical type.
-   - In "nuanceQuestion", provide "correctChoice" (the accurate nuance) and "wrongChoices" (2 wrong choices). The server will shuffle them.
-4. Step 3 (Brain Gym - ZERO INDEX CALCULATION):
-   - ${preferOrderMechanic ? 'Use "order" mechanic: output "orderedSteps" as 4 clear English steps ALREADY IN THEIR TRUE CHRONOLOGICAL/LOGICAL ORDER from step 1 to step 4. NEVER output index numbers like (0), (1), (2), (3) in the explanation!' : 'Use "grid" mechanic: output "correctOption" (the single true/odd-one-out answer) and "wrongOptions" (3 plausible distractors scaled to Level ' + difficultyLevel + '). Keep facts verifiable. NEVER cite array indices like (0), (1) in the explanation!'}
-   - Supply 4 icon keys (NO emojis!) from ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] in "optionBadges".
-5. Step 4 (Swipe Reflex):
-   - 3 crisp English true/false statements in "swipeCards" ({ statement, isTrue, feedback }).
-   - CRITICAL EXPLANATION RULE: Every card's "feedback" MUST explain clearly WHY the statement is true or false in 1-2 complete sentences (12-28 words). NEVER output empty praise like "Correct!" or "Trap!" alone.
-6. Step 5 (Contextual Story & ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} Letter Scrabble):
-   - Provide "storyContext" (1 framing sentence setting era, place, and link to "${chosenTheme}").
-   - "wikiSearchTerm": exact English Wikipedia page title.
-   - "storyText": 2-3 cohesive sentences continuing naturally from "storyContext" and stopping right before the missing word ("...").
-   - "targetWord": UPPERCASE English word (**${diffSpec.targetWordMin} to ${diffSpec.targetWordMax} letters**, A-Z ONLY) calibrated to Level ${difficultyLevel} (${diffSpec.cefrEn}).
-   - STRICT ZERO-COLLISION RULE: "targetWord" (including plurals or same grammatical root) MUST NEVER match or appear anywhere inside Step 1 ("expression" / "expressionReview"), Step 2 ("rareWord"), Step 3 ("brainGym"), Step 4 ("flashQuiz"), nor any previously learned word in [${recentExclusions}].
-   - STRICT ANTI-LEAK RULE: NEVER include "targetWord", its grammatical root, or any obvious cognate inside "storyTitle", "storyContext", "storyText", "mysteryClue", or "secondaryClue".
-   - "mysteryClue": a well-calibrated clue matching Level ${difficultyLevel}.
-   - "secondaryClue": a second helpful angle (etymology or nuance, no root leak) shown when asking for a second hint.
-   - "wordExplanation": clear 1-2 sentence explanation of what "targetWord" means.
-   - "extraLetters": strictly ${diffSpec.extraLetterCount} realistic decoy letter${diffSpec.extraLetterCount > 1 ? 's' : ''} (A-Z).
-7. Never reuse these already-learned words: [${recentExclusions}], nor already-played stories [${recentPlayedStories}], nor already-played idioms [${recentPlayedExpressions}]. Create a fresh, never-played capsule.
-8. NEVER present an answer or fact without a clear brief explanation.
-
-Return strict JSON matching this schema:
-{
-  "theme": "${chosenTheme}",
-  "tagline": "Evocative short quote or literary subtitle tied to today's story/subject (max 10 words, never a generic slogan)",
-  "heroSearchTerm": "Exact visual English Wikipedia page title representing this country, figure, or topic for the hero image",
-  "expression": {
-    "expression": "Canonical English idiom",
-    "dialogueTarget": "exact conjugated form fitting the blank",
-    "language": "en",
-    "pronunciation": "/IPA/",
-    "meaningFR": "Courte traduction en français",
-    "meaningEN": "Clear 1-sentence English definition",
-    "equivalentFR": "Équivalent français court",
-    "categoryLabel": "Short label",
-    "distractorExpressions": ["Conjugated wrong idiom 1", "Conjugated wrong idiom 2"],
-    "meaningDistractors": ["Plausible wrong English meaning 1", "Plausible wrong English meaning 2"],
-    "howToUse": {
-      "context": "When to use it in 1 short sentence",
-      "dialogue": {
-        "speakerA": { "name": "Name A", "text": "Short English line A" },
-        "speakerB": {
-          "name": "Name B",
-          "text": "Full English reply containing dialogueTarget",
-          "beforeBlank": "Start of reply before blank ",
-          "afterBlank": " end of reply"
-        }
-      },
-      "tip": "Short 1-sentence origin note in English"
-    }
-  },
-  "rareWord": {
-    "word": "Rare English word",
-    "phonetic": "/IPA/",
-    "grammaticalType": "noun | adjective | verb",
-    "definition": "Concise 1-sentence English definition",
-    "etymology": "Short etymology note in English",
-    "usageExample": "Modern, crisp English example sentence",
-    "whyItsCool": "Why this word is handy in English",
-    "meaningFR": "Traduction courte en français",
-    "distractorWords": ["Other English word 1", "Other English word 2"],
-    "nuanceQuestion": {
-      "prompt": "Quick English intuition check?",
-      "correctChoice": "The single accurate nuance",
-      "wrongChoices": ["Wrong nuance 1", "Wrong nuance 2"]
-    }
-  },
-  "brainGym": {
-    "title": "Short puzzle title in English",
-    "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
-    "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
-    "optionBadges": ["search", "compass", "zap", "award"],
-    "prompt": "Short clear puzzle prompt in English",
-    ${preferOrderMechanic ? '"orderedSteps": ["First logical step", "Second logical step", "Third logical step", "Fourth logical step"],' : '"correctOption": "Exact text of the right option",\n    "wrongOptions": ["Wrong option 1", "Wrong option 2", "Wrong option 3"],'}
-    "explanation": "Concise explanation in natural English WITHOUT any index numbers like (0) or (1)"
-  },
-  "flashQuiz": {
-    "swipeCards": [
-      { "statement": "Short English statement 1", "isTrue": true, "feedback": "True: clear 1-2 sentence explanation of why this fact or origin holds." },
-      { "statement": "Short tricky English statement 2", "isTrue": false, "feedback": "False (trap): clear 1-2 sentence explanation revealing what is actually true instead." },
-      { "statement": "Short English statement 3", "isTrue": true, "feedback": "True: clear 1-2 sentence explanation giving the concrete context or mechanism." }
-    ],
-    "question": "Fallback English question",
-    "options": ["A", "B", "C", "D"],
-    "correctIndex": 0,
-    "explanation": "Concise factual English explanation"
-  },
-  "climax": {
-    "storyTitle": "Short English story title",
-    "storyContext": "1 framing sentence setting era, place, stakes, and link to today's theme",
-    "wikiSearchTerm": "Exact English Wikipedia title",
-    "imageCaption": "City, year",
-    "storyText": "Short 2-3 sentence true story in English ending right before the target word (NEVER mention the target word or its root anywhere)...",
-    "mysteryClue": "Indirect riddle calibrated to Level ${difficultyLevel} without root words",
-    "secondaryClue": "Different explanatory angle or etymological hint without root words",
-    "wordExplanation": "Clear 1-2 sentence explanation of targetWord's exact meaning and nuance",
-    "targetWord": "TARGET",
-    "extraLetters": ["E", "T"],
-    "storyResolution": "Memorable 1-2 sentence resolution in English"
-  }
-}`
-      : `Tu es le concepteur intellectuel et game designer en chef de Kol Youm.
-Conçois une Capsule 5amem 100 % EN FRANÇAIS (${diffSpec.labelFr}), factuellement rigoureuse, visuelle et cohérente autour du thème : "${chosenTheme}".${universeDirective}${uniquenessDirectiveFr}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
-
-${adaptiveLevelDirectiveFr}
-
-RÈGLES STRICTES DE LANGUE, VÉRACITÉ ET LOGIQUE :
-1. MONOLINGUE FRANÇAIS STRICT : Toute la capsule (titre, dialogue A et B, les 3 choix, mot rare, puzzle, cartes réflexe, anecdote, mot Scrabble et explications) DOIT ÊTRE 100 % EN FRANÇAIS.
-2. Étape 1 (Expression française) :
-   - "expression" : forme dictionnaire (ex: "Tourner autour du pot").
-   - "dialogueTarget" : forme EXACTE conjuguée/accordée qui complète speakerB.
-   - "distractorExpressions" : 2 fausses expressions DÉJÀ CONJUGUÉES à la même personne, au même temps et à la même casse que "dialogueTarget" pour qu'elles s'insèrent toutes sans faute de grammaire ni d'élision entre "beforeBlank" et "afterBlank".
-   - Découpe proprement speakerB en "text", "beforeBlank" et "afterBlank" autour de "dialogueTarget".
-3. Étape 2 (Mot rare français) :
-   - Un mot français adapté au palier ${difficultyLevel} (${diffSpec.frTierName}), précis et exact, lié au thème.
-   - Dans "nuanceQuestion", fournis "correctChoice" (la bonne nuance) et "wrongChoices" (2 mauvaises nuances). Le serveur mélangera automatiquement.
-4. Étape 3 (Gym cérébrale — ZÉRO CALCUL D'INDEX) :
-   - ${preferOrderMechanic ? 'Utilise le mode "order" : fournis "orderedSteps" contenant les 4 étapes DÉJÀ CLASSÉES DANS LE VRAI ORDRE LOGIQUE ET CHRONOLOGIQUE, de la 1re à la 4e ! N’écris JAMAIS de numéros d’index techniques comme (0), (1), (2), (3) dans "explanation" !' : 'Utilise le mode "grid" : fournis "correctOption" (le texte exact de la seule bonne réponse) et "wrongOptions" (3 distracteurs crédibles adaptés au niveau). Vérifie que tes faits sont 100 % exacts. N’écris JAMAIS d’index techniques comme (0), (1) dans "explanation" !'}
-   - Fournis 4 identifiants d'icônes (PAS d'émojis) parmi ["search", "zap", "compass", "gem", "shield", "clock", "sparkles", "award", "puzzle", "landmark", "target"] dans "optionBadges".
-5. Étape 4 (Swipe Réflexe) :
-   - 3 affirmations factuelles courtes en français dans "swipeCards" ({ statement, isTrue, feedback }).
-   - RÈGLE D'EXPLICATION OBLIGATOIRE : dans "feedback", explique TOUJOURS clairement POURQUOI l'affirmation est vraie ou POURQUOI c'est un piège en 1 à 2 phrases pédagogiques (15 à 35 mots : donne le vrai fait, le mécanisme ou la correction). INTERDIT de répondre seulement "Exact !", "Bravo !", "Tout juste !" ou "Piège !" sans explication.
-6. Étape 5 (Anecdote contextualisée & Scrabble — ${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres) :
-   - Ne parachute JAMAIS une histoire sans préambule ! Fournis "storyContext" (1 phrase claire qui situe l'époque, le lieu, les enjeux ET le lien direct avec le thème "${chosenTheme}").
-   - "wikiSearchTerm" : titre précis d'article Wikipédia en français.
-   - "storyText" : 2-3 phrases courtes dans la continuité fluide de "storyContext", s'arrêtant pile avant le mot manquant ("...").
-   - "targetWord" : mot français adapté au niveau ${difficultyLevel} en MAJUSCULES sans accents (**${diffSpec.targetWordMin} à ${diffSpec.targetWordMax} lettres**, A-Z uniquement). INTERDICTION d'utiliser des mots trop faciles/clichés comme COURAGE, SECRET, ESPOIR, VISION, CHANCE, TALENT, FORCE, BRAVO.
-   - RÈGLE ZÉRO COLLISION STRICTE : "targetWord" (ainsi que ses pluriels ou mots de la même famille/racine) NE DOIT JAMAIS figurer nulle part dans l'Étape 1 ("expression" / "expressionReview"), l'Étape 2 ("rareWord"), l'Étape 3 ("brainGym"), l'Étape 4 ("flashQuiz"), ni parmi les mots déjà joués [${recentExclusions}].
-   - RÈGLE ANTI-FUITE STRICTE : le "targetWord", son radical ou un mot de la même famille ne doivent JAMAIS apparaître dans "storyTitle", "storyContext", "storyText" ni "mysteryClue".
-   - "mysteryClue" : un indice calibré pour le palier ${difficultyLevel} (jamais un synonyme trop évident qui donne la réponse d'emblée).
-   - "secondaryClue" : une DEUXIÈME explication différente (angle étymologique, métaphore ou nuance culturelle, toujours sans révéler le mot ni sa racine) affichée au 2e clic sur Indice.
-   - "wordExplanation" : explication claire en 1 à 2 phrases du sens exact, de la nuance et de l'usage de "targetWord" (affichée lorsque l'utilisateur touche le mot après résolution).
-   - "extraLetters" : ${diffSpec.extraLetterCount} lettres pièges réalistes et fréquentes en français (ex: ["E", "R", "S", "N", "T"]) — ÉVITE les lettres rares trop faciles à éliminer comme X, K, Z, Q.
-7. Ne jamais réutiliser ces mots déjà joués : [${recentExclusions}], ni ces anecdotes déjà jouées : [${recentPlayedStories}], ni ces expressions déjà apprises : [${recentPlayedExpressions}]. Invente une capsule totalement inédite.
-8. Règle absolue : ne donne JAMAIS une information, un fait ou une réponse sans expliquer brièvement le pourquoi.
-
-Format JSON obligatoire :
-{
-  "theme": "${chosenTheme}",
-  "tagline": "Citation ou sous-titre évocateur lié à l'anecdote du jour (max 10 mots, ex: « L'incendie qui ne fit que des curieux », jamais un slogan générique)",
-  "heroSearchTerm": "Titre exact d'un article Wikipédia en français très visuel illustrant ce pays, personnage ou fait du jour",
-  "expression": {
-    "expression": "Forme dictionnaire en français",
-    "dialogueTarget": "Forme exacte conjuguée qui complète beforeBlank + ... + afterBlank",
-    "language": "fr",
-    "pronunciation": "/phonétique/",
-    "meaningFR": "Définition courte en français (1 phrase)",
-    "equivalentEN": "Short English equivalent",
-    "categoryLabel": "Label court",
-    "distractorExpressions": ["Fausse expression déjà conjuguée 1", "Fausse expression déjà conjuguée 2"],
-    "meaningDistractors": ["Fausse définition plausible 1", "Fausse définition plausible 2"],
-    "howToUse": {
-      "context": "Quand la placer (1 phrase courte)",
-      "dialogue": {
-        "speakerA": { "name": "Prénom A", "text": "Réplique A courte en français" },
-        "speakerB": {
-          "name": "Prénom B",
-          "text": "Réplique B complète en français incluant dialogueTarget",
-          "beforeBlank": "Début de réplique B avant le trou ",
-          "afterBlank": " fin de réplique B"
-        }
-      },
-      "tip": "Anecdote courte sur son origine (1 phrase)"
-    }
-  },
-  "rareWord": {
-    "word": "Mot rare en français",
-    "phonetic": "/phonétique/",
-    "grammaticalType": "nom masculin | nom féminin | adjectif | verbe",
-    "definition": "Définition percutante en 1 phrase",
-    "etymology": "Origine courte (1 phrase)",
-    "usageExample": "Exemple moderne et élégant en français",
-    "whyItsCool": "Pourquoi ce mot fait mouche (1 phrase)",
-    "distractorWords": ["Autre mot français 1", "Autre mot français 2"],
-    "nuanceQuestion": {
-      "prompt": "Mini-devinette d'intuition sur le mot ?",
-      "correctChoice": "La bonne nuance exacte",
-      "wrongChoices": ["Fausse nuance 1", "Fausse nuance 2"]
-    }
-  },
-  "brainGym": {
-    "title": "Titre court du défi",
-    "challengeType": "${preferOrderMechanic ? 'order' : 'intrus'}",
-    "mechanic": "${preferOrderMechanic ? 'order' : 'grid'}",
-    "optionBadges": ["search", "compass", "zap", "award"],
-    "prompt": "Consigne courte et claire en français",
-    ${preferOrderMechanic ? '"orderedSteps": ["1re étape logique", "2e étape logique", "3e étape logique", "4e étape logique"],' : '"correctOption": "Texte exact de la bonne réponse",\n    "wrongOptions": ["Mauvaise réponse 1", "Mauvaise réponse 2", "Mauvaise réponse 3"],'}
-    "explanation": "Explication fluide en français SANS aucun numéro d'index entre parenthèses comme (0) ou (1)"
-  },
-  "flashQuiz": {
-    "swipeCards": [
-      { "statement": "Affirmation courte 1", "isTrue": true, "feedback": "Vrai : explication concrète en 1-2 phrases précisant pourquoi c'est exact." },
-      { "statement": "Affirmation piège 2", "isTrue": false, "feedback": "Faux (piège) : explication précise en 1-2 phrases qui rétablit la vérité." },
-      { "statement": "Affirmation courte 3", "isTrue": true, "feedback": "Vrai : explication concrète en 1-2 phrases donnant le fait ou mécanisme." }
-    ],
-    "question": "Question de secours",
-    "options": ["A", "B", "C", "D"],
-    "correctIndex": 0,
-    "explanation": "Explication pédagogique complète"
-  },
-  "climax": {
-    "storyTitle": "Titre court de l'anecdote",
-    "storyContext": "1 phrase situant l'époque, le lieu, l'enjeu et le lien avec le thème du jour",
-    "wikiSearchTerm": "Titre précis sur Wikipédia FR",
-    "imageCaption": "Lieu, année",
-    "storyText": "Récit court (2-3 phrases max) en français s'arrêtant pile avant le mot à trouver (sans jamais citer ce mot ni sa racine)...",
-    "mysteryClue": "Indice subtil et indirect sans mot de la même famille",
-    "secondaryClue": "Deuxième angle explicatif ou étymologique sans mot de la même famille",
-    "wordExplanation": "Explication claire en 1 à 2 phrases du sens et de la nuance exacte du mot cible",
-    "targetWord": "MOTCIBLE",
-    "extraLetters": ["E", "R", "S", "N", "T"],
-    "storyResolution": "Chute mémorable en 1 à 2 phrases en français."
-  }
-}`;
+      ? `Kol Youm game designer. Output ONLY valid JSON for a unique ${diffSpec.cefrEn} English Capsule.
+Theme:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+Level: ${levelShortEn}
+FORBIDDEN (never repeat/translate/paraphrase): ${banSummaryEn || 'none'}.
+Rules:
+- Strictly English (except French inside meaningFR/equivalentFR). Unique story per player.
+- expression: idiom + exact conjugated dialogueTarget matching speakerB blank + 2 distractors same tense/case + 2 meaningDistractors.
+- rareWord: concise def, meaningFR, 2 same-POS distractors, nuanceQuestion (correctChoice + 2 wrongChoices).
+- brainGym: ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps ALREADY in true logical order' : 'mechanic="grid", correctOption + 3 wrongOptions'}, optionBadges from [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], NO numeric index like (0)/(1) in explanation.
+- flashQuiz: 3 swipeCards {statement,isTrue,feedback} where feedback explains WHY in 12-25 words (never just "True!"/"Trap!").
+- climax: storyContext (1 sentence) + storyText (2-3 sentences ending before missing word) + targetWord (UPPERCASE A-Z, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, NOT in clues/title/storyText/rareWord/forbidden) + secondaryClue + wordExplanation + extraLetters (${diffSpec.extraLetterCount} common A-Z).
+JSON schema:
+{"theme":"${chosenTheme}","tagline":"short evocative quote (max 10w)","heroSearchTerm":"visual EN Wikipedia title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wikipedia title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
+      : `Game designer Kol Youm. Réponds UNIQUEMENT en JSON valide pour une Capsule 5amem 100 % FRANÇAISE, unique et vérifiable.
+Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
+Niveau : ${levelShortFr}
+INTERDIT (ne jamais répéter/traduire/paraphraser ni choisir un sujet proche) : ${banSummaryFr || 'aucun'}.
+Règles :
+- Tout en français. Sujet/personnage/lieu inédit et différent pour chaque joueur.
+- expression : forme dictionnaire + dialogueTarget conjugué exactement pour le trou de speakerB + 2 distractorExpressions déjà conjuguées à la même personne/temps/casse + 2 meaningDistractors.
+- rareWord : définition 1 phrase, 2 distractorWords de même nature, nuanceQuestion (correctChoice + 2 wrongChoices).
+- brainGym : ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes DÉJÀ dans le vrai ordre logique 1->4' : 'mechanic="grid", correctOption + 3 wrongOptions'}, optionBadges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], JAMAIS d'index technique (0)/(1) dans explanation.
+- flashQuiz : 3 swipeCards {statement,isTrue,feedback} où feedback explique POURQUOI en 15-30 mots (jamais seulement "Exact !"/"Piège !").
+- climax : storyContext (1 phrase cadre) + storyText (2-3 phrases s'arrêtant avant le mot manquant) + targetWord (MAJUSCULES A-Z sans accents, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, non cliché, absent de storyTitle/storyContext/storyText/mysteryClue/secondaryClue/rareWord/interdits) + secondaryClue + wordExplanation + extraLetters (${diffSpec.extraLetterCount} lettres fréquentes E,R,S,N,T,A,I,L,O,M).
+Schéma JSON :
+{"theme":"${chosenTheme}","tagline":"citation évocatrice liée au récit (max 10 mots)","heroSearchTerm":"titre Wikipédia FR visuel","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wikipédia FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
 
   const primaryModel = 'qwen/qwen3.8-27b';
   const fallbackModel = 'llama-3.3-70b-versatile';
@@ -1443,35 +1247,46 @@ Format JSON obligatoire :
     const attemptNonce = `${sessionNonce}-a${attemptIndex}`;
     const baseUserMsg =
       language === 'en'
-        ? `Generate a brand-new, unique ${diffSpec.cefrEn} English 5amem Capsule (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", adaptive level ${difficultyLevel}/4) for the theme: "${chosenTheme}". Pick a totally novel story/person/place NOT similar to anything played before. TargetWord ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, extraLetters ${diffSpec.extraLetterCount} letters. Reply ONLY with valid JSON.`
-        : `Génère une Capsule 5amem 100 % française totalement inédite et unique (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", niveau adaptatif ${difficultyLevel}/4 — ${diffSpec.frTierName}) autour du thème : "${chosenTheme}". Choisis un sujet, personnage ou lieu radicalement nouveau et éloigné de tout sujet déjà joué. Mot cible ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, ${diffSpec.extraLetterCount} extraLetters. Réponds UNIQUEMENT en JSON valide.`;
+        ? `Unique ${diffSpec.cefrEn} EN capsule (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", target=${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L). JSON only.`
+        : `Capsule FR inédite (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", mot=${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L). JSON uniquement.`;
 
-    return fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          {
-            role: 'user',
-            content: retryCorrection ? `${baseUserMsg}\n\n${retryCorrection}` : baseUserMsg,
-          },
-        ],
-        temperature: retryCorrection ? 1.0 : 0.95,
-        ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
-      }),
-      cache: 'no-store',
-    });
+    const isQwenModel = model.startsWith('qwen/');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    try {
+      return await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: retryCorrection ? `${baseUserMsg}\n${retryCorrection}` : baseUserMsg,
+            },
+          ],
+          temperature: retryCorrection ? 0.95 : 0.9,
+          max_tokens: 2048,
+          ...(isQwenModel ? { reasoning_effort: 'none' } : {}),
+          ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+        }),
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
   };
 
   const tryExtractCapsuleFromResponse = async (
     res: Response,
-    allowLocalReviewFallback: boolean
-  ): Promise<{ capsule: DailyCapsule | null; rejectionReason?: string }> => {
+    allowLocalReviewFallback: boolean,
+    allowSoftPriorStepOverlap: boolean
+  ): Promise<{ capsule: DailyCapsule | null; rejectionReason?: string; isHardReplay?: boolean }> => {
     if (!res.ok) return { capsule: null };
     const data = await res.json().catch(() => null);
     const rawText = data?.choices?.[0]?.message?.content;
@@ -1628,64 +1443,156 @@ Format JSON obligatoire :
       requireStrictSpecialSubject: !allowLocalReviewFallback,
     });
     if (collision.hasCollision) {
-      console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', collision.reason);
       const isReplay = isHardReplayCollision(collision.source);
-      return {
-        capsule: null,
-        rejectionReason: isReplay
-          ? `HARD REPLAY BLOCKED: ${collision.reason} Switch to a COMPLETELY DIFFERENT country, era, historical figure, scientific fact, story, idiom, and vocabulary word. Never reuse or paraphrase anything similar.`
-          : `CORRECTION REQUIRED: ${collision.reason} Choose fresh non-repeating content and keep all games strongly aligned with any active special film/series/dish.`,
-      };
+      // Ne jamais gaspiller un appel IA supplémentaire sur un simple mot banal mentionné dans une étape antérieure
+      // si la capsule est totalement inédite et que l'on est déjà sur une passe de secours/retry.
+      if (allowSoftPriorStepOverlap && collision.source === 'prior_step') {
+        console.info('[generateDailyCapsuleAction] Soft prior_step overlap tolerated to preserve AI quota:', collision.reason);
+      } else {
+        console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', collision.reason);
+        return {
+          capsule: null,
+          isHardReplay: isReplay,
+          rejectionReason: isReplay
+            ? `HARD REPLAY BLOCKED: ${collision.reason} Choose a completely different country/era/figure/story/word.`
+            : `FIX: ${collision.reason}`,
+        };
+      }
     }
 
     return { capsule: await enrichWithWiki(rawCapsule) };
   };
 
+  let lastFailureReason = 'unknown';
   try {
-    const attempts: Array<[string, boolean]> = [
-      [primaryModel, true],
-      [primaryModel, false],
-      [fallbackModel, true],
-      [fallbackModel, false],
-      [primaryModel, true],
-      [fallbackModel, true],
-    ];
-
-    const rejectedReasons: string[] = [];
-    for (let idx = 0; idx < attempts.length; idx++) {
-      const [model, withJson] = attempts[idx];
-      const isLastAttempt = idx === attempts.length - 1;
-      const retryFeedback = rejectedReasons.slice(-2).join('\n');
+    // Budget strict anti-429 (max 2–3 appels max par capsule au lieu d'une tempête de 6 appels) :
+    // 1) Qwen 3.8 en JSON strict avec reasoning_effort='none'
+    // 2) Seulement si 400 -> Qwen 3.8 sans response_format
+    // 3) Si 429/5xx/timeout/collision/erreur -> UN seul essai sur Llama 3.3 70B (quota TPM/RPM séparé sur Groq)
+    const runSingleAttempt = async (
+      model: string,
+      withJson: boolean,
+      retryFeedback: string,
+      attemptIdx: number,
+      allowSoftPrior: boolean
+    ): Promise<{
+      capsule?: DailyCapsule;
+      status?: number;
+      rejectionReason?: string;
+      isHardReplay?: boolean;
+      errorTag?: string;
+    }> => {
       try {
-        const res = await callGroq(model, withJson, retryFeedback, idx);
-        if (res.status === 401) break;
-        if (res.ok) {
-          const { capsule: built, rejectionReason } = await tryExtractCapsuleFromResponse(
-            res,
-            isLastAttempt || idx >= 1
-          );
-          if (built) {
-            return {
-              success: true,
-              capsule: built,
-              isAiGenerated: true,
-            };
-          }
-          if (rejectionReason) {
-            rejectedReasons.push(rejectionReason);
-          }
-        } else {
+        const res = await callGroq(model, withJson, retryFeedback, attemptIdx);
+        if (!res.ok) {
           const errSnippet = await res.text().catch(() => '');
-          console.warn(`[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status}: ${errSnippet.slice(0, 180)}`);
+          const tag =
+            res.status === 401
+              ? 'auth_401'
+              : res.status === 429
+                ? 'rate_limited_429'
+                : `http_${res.status}`;
+          console.warn(
+            `[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status}: ${errSnippet.slice(0, 200)}`
+          );
+          return { status: res.status, errorTag: tag };
         }
-      } catch (attemptErr) {
-        console.warn(`[generateDailyCapsuleAction] ${model} (json=${withJson}) exception:`, attemptErr);
+        const extracted = await tryExtractCapsuleFromResponse(
+          res,
+          attemptIdx >= 1,
+          allowSoftPrior
+        );
+        if (extracted.capsule) {
+          return { capsule: extracted.capsule, status: 200 };
+        }
+        return {
+          status: 200,
+          rejectionReason: extracted.rejectionReason,
+          isHardReplay: extracted.isHardReplay,
+          errorTag: extracted.isHardReplay ? 'collision_rejected' : 'parse_or_validation_error',
+        };
+      } catch (err: any) {
+        const isAbort = err?.name === 'AbortError';
+        console.warn(
+          `[generateDailyCapsuleAction] ${model} (json=${withJson}) exception (${isAbort ? 'timeout' : 'network'}):`,
+          err?.message || err
+        );
+        return { errorTag: isAbort ? 'timeout' : 'network_error' };
+      }
+    };
+
+    // Tentative 1 : Qwen 3.8 (modèle principal configuré sur Vercel)
+    const first = await runSingleAttempt(primaryModel, true, '', 0, true);
+    if (first.capsule) {
+      return {
+        success: true,
+        capsule: first.capsule,
+        isAiGenerated: true,
+        aiModelUsed: primaryModel,
+      };
+    }
+    if (first.status === 401) {
+      return tryBuildSafeFallback('auth_401');
+    }
+    lastFailureReason = first.errorTag || lastFailureReason;
+
+    // Tentative 2 : seulement si Qwen a refusé json_object (HTTP 400), réessayer Qwen sans format strict
+    if (first.status === 400) {
+      const qwenRaw = await runSingleAttempt(primaryModel, false, '', 1, true);
+      if (qwenRaw.capsule) {
+        return {
+          success: true,
+          capsule: qwenRaw.capsule,
+          isAiGenerated: true,
+          aiModelUsed: primaryModel,
+        };
+      }
+      if (qwenRaw.status === 401) {
+        return tryBuildSafeFallback('auth_401');
+      }
+      lastFailureReason = qwenRaw.errorTag || lastFailureReason;
+    }
+
+    // Tentative finale : bascule immédiate vers Llama 3.3 70B (quota séparé) — sans marteler Qwen après un 429 !
+    const retryNote = first.rejectionReason || '';
+    const llama = await runSingleAttempt(fallbackModel, true, retryNote, 2, true);
+    if (llama.capsule) {
+      return {
+        success: true,
+        capsule: llama.capsule,
+        isAiGenerated: true,
+        aiModelUsed: fallbackModel,
+      };
+    }
+    if (llama.errorTag) {
+      lastFailureReason = llama.errorTag;
+    }
+
+    // Si Llama a été rejeté uniquement pour collision de sujet (pas 429/401), un dernier essai ciblé sur Qwen si Qwen n'était pas en 429
+    if (
+      llama.isHardReplay &&
+      first.status !== 429 &&
+      first.errorTag !== 'timeout'
+    ) {
+      const combinedNote = [retryNote, llama.rejectionReason].filter(Boolean).join('\n');
+      const finalQwen = await runSingleAttempt(primaryModel, true, combinedNote, 3, true);
+      if (finalQwen.capsule) {
+        return {
+          success: true,
+          capsule: finalQwen.capsule,
+          isAiGenerated: true,
+          aiModelUsed: primaryModel,
+        };
+      }
+      if (finalQwen.errorTag) {
+        lastFailureReason = finalQwen.errorTag;
       }
     }
   } catch (err) {
     console.error('[generateDailyCapsuleAction] Erreur Groq, utilisation du fallback local:', err);
+    lastFailureReason = 'unexpected_error';
   }
 
-  // En cas de panne réseau/API ou de rejets répétés : uniquement un fallback JAMAIS joué (sinon erreur + bouton réessayer)
-  return tryBuildSafeFallback();
+  // En cas de panne réseau/API ou de quota épuisé : uniquement un fallback JAMAIS joué (sinon erreur + bouton réessayer)
+  return tryBuildSafeFallback(lastFailureReason);
 }
