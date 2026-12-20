@@ -28,12 +28,25 @@ import {
   getOrderPenaltyForNthMistake,
   computeScrabbleHintPenalty,
   getScrabbleHintPenaltyForNthHint,
+  computeScrabbleWrongAttemptPenalty,
+  getScrabbleWrongAttemptPenaltyForNthMistake,
   computeMonthlyGradeCertificate,
   formatSchoolGradeScore,
 } from '../src/lib/5amem/capsule-grading';
 import type { CompletedCapsuleRecord } from '../src/lib/5amem/capsule-types';
-import { getFallbackCapsuleForDate } from '../src/lib/5amem/capsule-fallback-db';
-import { findCapsuleWordCollisions } from '../src/lib/5amem/word-guard';
+import {
+  FALLBACK_FR_CAPSULES,
+  findUnplayedFallbackCapsule,
+  getFallbackCapsuleForDate,
+} from '../src/lib/5amem/capsule-fallback-db';
+import {
+  areStoryTitlesTooSimilar,
+  areWikiTermsTooSimilar,
+  extractWikiEntityFromUrl,
+  findCapsuleWordCollisions,
+  isCapsuleAlreadyPlayed,
+  isHardReplayCollision,
+} from '../src/lib/5amem/word-guard';
 import {
   computeNextDifficultyLevel,
   deriveCapsuleDifficultyState,
@@ -635,6 +648,152 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   assert.equal(emptyCert.en, null);
 
   console.log('✅ TEST 14 PASSED: Attestation mensuelle FR/EN (moyennes, meilleures notes, filtrage mois) validée.');
+}
+
+// TEST 15: Pénalités progressives des tentatives complètes erronées au Scrabble final
+{
+  assert.equal(getScrabbleWrongAttemptPenaltyForNthMistake(0), 0);
+  assert.equal(getScrabbleWrongAttemptPenaltyForNthMistake(1), 0.5);
+  assert.equal(getScrabbleWrongAttemptPenaltyForNthMistake(2), 1);
+  assert.equal(getScrabbleWrongAttemptPenaltyForNthMistake(4), 1);
+
+  assert.equal(computeScrabbleWrongAttemptPenalty(0), 0);
+  assert.equal(computeScrabbleWrongAttemptPenalty(1), 0.5);
+  assert.equal(computeScrabbleWrongAttemptPenalty(2), 1.5);
+  assert.equal(computeScrabbleWrongAttemptPenalty(3), 2.5);
+  assert.equal(computeScrabbleWrongAttemptPenalty(10), 5, 'Plafond des tentatives fausses à 5 pts');
+
+  const baseInput = {
+    language: 'fr' as const,
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: true,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+  };
+
+  assert.equal(
+    computeCapsuleSchoolGrade({ ...baseInput, scrabbleWrongAttempts: 1 }).score,
+    19.5,
+    '1re tentative fausse au Scrabble : -0,5 pt'
+  );
+  assert.equal(
+    computeCapsuleSchoolGrade({ ...baseInput, scrabbleWrongAttempts: 2 }).score,
+    18.5,
+    '2 tentatives fausses au Scrabble : -1,5 pt'
+  );
+  assert.equal(
+    computeCapsuleSchoolGrade({
+      ...baseInput,
+      scrabbleHintsUsed: 2,
+      scrabbleWrongAttempts: 2,
+    }).score,
+    17,
+    '2 indices (-1,5) + 2 tentatives fausses (-1,5) = -3 pts'
+  );
+  assert.equal(
+    computeCapsuleSchoolGrade({
+      ...baseInput,
+      scrabbleHintsUsed: 1,
+      scrabbleWrongAttempts: 2,
+      scrabbleRevealedSolution: true,
+    }).score,
+    15,
+    'Solution révélée (-3,5) + 2 tentatives fausses (-1,5) = -5 pts'
+  );
+
+  console.log('✅ TEST 15 PASSED: Pénalités tentatives fausses Scrabble (1re: -0,5, 2e+: -1, plafond 5) validées.');
+}
+
+// TEST 16: Anti-rejeu strict & détection des sujets proches (inter-langues + exhaustion fallbacks)
+{
+  assert.equal(
+    extractWikiEntityFromUrl('https://fr.wikipedia.org/wiki/Passage_du_Rubicon'),
+    'Passage du Rubicon'
+  );
+  assert.equal(
+    extractWikiEntityFromUrl('https://fr.wikipedia.org/w/index.php?search=Test'),
+    undefined
+  );
+
+  // Sujets Wikipédia identiques ou proches (FR <-> EN inclus)
+  assert.equal(areWikiTermsTooSimilar('La Joconde', 'Mona Lisa'), true);
+  assert.equal(areWikiTermsTooSimilar('Passage du Rubicon', 'Crossing the Rubicon'), true);
+  assert.equal(areWikiTermsTooSimilar('Islande', 'Iceland'), true);
+  assert.equal(areWikiTermsTooSimilar('Hedy Lamarr', 'Ada Lovelace'), false);
+
+  // Titres d'histoires quasi-identiques avec entité commune
+  assert.equal(
+    areStoryTitlesTooSimilar('Le Voleur de la Joconde', 'La Joconde disparue'),
+    true
+  );
+  assert.equal(
+    areStoryTitlesTooSimilar('La Réponse de César au Rubicon', 'César franchit le Rubicon'),
+    true
+  );
+  assert.equal(
+    areStoryTitlesTooSimilar('Le Secret du Kintsugi', 'Kintsugi et l’art de réparer'),
+    true
+  );
+  assert.equal(
+    areStoryTitlesTooSimilar('Les Flammes du Ciel Polaire', 'Le Manuscrit de Vienne'),
+    false
+  );
+
+  // Capsule candidate bloquée contre un historique Firestore via storyUrl même sans wikiSearchTerm
+  const firstFallback = FALLBACK_FR_CAPSULES[0]; // La Joconde
+  const nearDuplicateCandidate = {
+    ...firstFallback,
+    id: 'capsule-new-en',
+    language: 'en' as const,
+    rareWord: { ...firstFallback.rareWord, word: 'Discerning' },
+    expression: { ...firstFallback.expression, expression: 'See through the fog', language: 'en' as const },
+    climax: {
+      ...firstFallback.climax,
+      storyTitle: 'The Missing Mona Lisa Painting',
+      wikiSearchTerm: 'Mona Lisa',
+      targetWord: 'FORGERY',
+    },
+  };
+  const historicalRecord: CompletedCapsuleRecord = {
+    date: '2026-12-01',
+    completedAt: Date.now() - 86400000,
+    language: 'fr',
+    theme: firstFallback.theme,
+    tagline: firstFallback.tagline,
+    rareWord: { word: firstFallback.rareWord.word, definition: firstFallback.rareWord.definition },
+    expression: { phrase: firstFallback.expression.expression, meaning: firstFallback.expression.meaningFR, lang: 'fr' },
+    scrabbleWord: firstFallback.climax.targetWord,
+    quizSuccess: true,
+    streak: 1,
+    storyTitle: firstFallback.climax.storyTitle,
+    storyUrl: firstFallback.climax.storyUrl,
+  };
+
+  const replayCheck = isCapsuleAlreadyPlayed(nearDuplicateCandidate, [historicalRecord]);
+  assert.equal(replayCheck.hasCollision, true);
+  assert.equal(isHardReplayCollision(replayCheck.source), true);
+
+  // Quand toutes les capsules de secours ont été jouées, findUnplayedFallbackCapsule DOIT retourner null
+  const allPlayedWords = FALLBACK_FR_CAPSULES.flatMap((c) => [c.rareWord.word, c.climax.targetWord]);
+  const allPlayedTitles = FALLBACK_FR_CAPSULES.map((c) => c.climax.storyTitle);
+  const allPlayedWiki = FALLBACK_FR_CAPSULES.map((c) => c.climax.wikiSearchTerm || '');
+  const exhausted = findUnplayedFallbackCapsule(
+    '2026-12-20',
+    'fr',
+    allPlayedWords,
+    { storyTitles: allPlayedTitles, wikiTerms: allPlayedWiki },
+    2,
+    'veteran-user'
+  );
+  assert.equal(
+    exhausted,
+    null,
+    'Ne jamais retourner silencieusement une capsule déjà jouée quand tous les fallbacks sont épuisés'
+  );
+
+  console.log('✅ TEST 16 PASSED: Anti-rejeu strict inter-langues, détection sujets proches et blocage fallback épuisé validés.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

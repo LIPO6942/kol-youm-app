@@ -322,8 +322,11 @@ export interface CompletedCapsuleRecord {
   comboScore?: number;
   schoolGrade?: CapsuleSchoolGrade;
   difficultyLevel?: CapsuleDifficultyLevel;
+  universe?: CapsuleUniverse;
   storyTitle?: string;
   storyUrl?: string;
+  wikiSearchTerm?: string;
+  heroSearchTerm?: string;
   isBonus?: boolean;
   isExpressionReview?: boolean;
   specialKind?: CapsuleSpecialKind;

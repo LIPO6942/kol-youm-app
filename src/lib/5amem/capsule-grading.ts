@@ -16,6 +16,7 @@ export interface CapsuleGradingInput {
   hasWordRecall: boolean;
   step6FirstTry?: boolean;
   scrabbleHintsUsed?: number;
+  scrabbleWrongAttempts?: number;
   scrabbleRevealedSolution?: boolean;
 }
 
@@ -73,6 +74,32 @@ export function computeScrabbleHintPenalty(hintsUsed: number): number {
     if (total >= 3) return 3;
   }
   return Math.min(3, Math.round(total * 2) / 2);
+}
+
+/**
+ * Pénalité marginale appliquée lors de la N-ième tentative complète erronée au Scrabble final :
+ * 1re erreur : 0.5 pt, 2e et suivantes : 1 pt chacune (plafond 5 pts).
+ */
+export function getScrabbleWrongAttemptPenaltyForNthMistake(nthMistake: number): number {
+  if (!Number.isFinite(nthMistake) || nthMistake <= 0) return 0;
+  const n = Math.floor(nthMistake);
+  if (n === 1) return 0.5;
+  return 1;
+}
+
+/**
+ * Pénalité cumulée pour `wrongAttempts` mots complets soumis incorrects au Scrabble final
+ * (0 -> 0, 1 -> 0.5, 2 -> 1.5, 3 -> 2.5, 4 -> 3.5, 5 -> 4.5, 6+ -> 5.0).
+ */
+export function computeScrabbleWrongAttemptPenalty(wrongAttempts: number): number {
+  if (!Number.isFinite(wrongAttempts) || wrongAttempts <= 0) return 0;
+  const count = Math.floor(wrongAttempts);
+  let total = 0;
+  for (let i = 1; i <= count; i++) {
+    total += getScrabbleWrongAttemptPenaltyForNthMistake(i);
+    if (total >= 5) return 5;
+  }
+  return Math.min(5, Math.round(total * 2) / 2);
 }
 
 export function getGradeMentionAndAppreciation(
@@ -144,6 +171,7 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     hasWordRecall,
     step6FirstTry = true,
     scrabbleHintsUsed = 0,
+    scrabbleWrongAttempts = 0,
     scrabbleRevealedSolution = false,
   } = input;
 
@@ -162,10 +190,11 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
   deduction += Math.min(3, wrongCards * 1);
 
   const hintPenalty = computeScrabbleHintPenalty(scrabbleHintsUsed);
+  const wrongAttemptPenalty = computeScrabbleWrongAttemptPenalty(scrabbleWrongAttempts);
   if (scrabbleRevealedSolution) {
-    deduction += Math.max(3.5, hintPenalty);
+    deduction += Math.max(3.5, hintPenalty) + wrongAttemptPenalty;
   } else {
-    deduction += hintPenalty;
+    deduction += hintPenalty + wrongAttemptPenalty;
   }
 
   const rawScore = Math.max(8, Math.min(20, 20 - deduction));

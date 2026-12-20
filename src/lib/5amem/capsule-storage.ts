@@ -4,7 +4,7 @@ import type {
   RevealedCapsuleRewardSummary,
   SimilarUnseenSuggestion,
 } from './capsule-types';
-import { normalizeWordASCII } from './word-guard';
+import { extractWikiEntityFromUrl, normalizeWordASCII } from './word-guard';
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
@@ -250,14 +250,18 @@ export function getExcludedVocabularyForLanguage(
 
 export interface ExcludedCapsuleSignatures {
   storyTitles: string[];
+  wikiTerms: string[];
+  taglines: string[];
   expressions: string[];
   themes: string[];
   specialReferences: string[];
 }
 
 /**
- * Retourne les signatures déjà accomplies par l'utilisateur (histoires, expressions,
- * thèmes et références spéciales) afin qu'une capsule déjà jouée ne réapparaisse plus.
+ * Retourne les signatures déjà accomplies par l'utilisateur (histoires, sujets Wikipédia,
+ * citations, expressions, thèmes et références spéciales) afin qu'une capsule déjà jouée
+ * ou trop proche d'un sujet déjà vu ne réapparaisse plus.
+ * Les histoires, sujets Wikipédia, citations et références spéciales sont exclus toutes langues confondues.
  */
 export function getExcludedCapsuleSignatures(
   language: ExpressionLanguage,
@@ -265,6 +269,8 @@ export function getExcludedCapsuleSignatures(
 ): ExcludedCapsuleSignatures {
   const merged = mergeCompletedCapsules(getCompletedCapsules(), extraCapsules);
   const storyTitles = new Set<string>();
+  const wikiTerms = new Set<string>();
+  const taglines = new Set<string>();
   const expressions = new Set<string>();
   const themes = new Set<string>();
   const specialReferences = new Set<string>();
@@ -273,20 +279,36 @@ export function getExcludedCapsuleSignatures(
     if (record.specialReference?.trim()) {
       specialReferences.add(record.specialReference.trim());
     }
-    if (getRecordLanguage(record) !== language) continue;
     if (record.storyTitle?.trim()) {
       storyTitles.add(record.storyTitle.trim());
     }
-    if (!record.isExpressionReview && record.expression?.phrase?.trim()) {
-      expressions.add(record.expression.phrase.trim());
+    if (record.tagline?.trim()) {
+      taglines.add(record.tagline.trim());
     }
     if (record.theme?.trim()) {
       themes.add(record.theme.trim());
+    }
+    if (record.wikiSearchTerm?.trim()) {
+      wikiTerms.add(record.wikiSearchTerm.trim());
+    }
+    if (record.heroSearchTerm?.trim()) {
+      wikiTerms.add(record.heroSearchTerm.trim());
+    }
+    const urlEntity = extractWikiEntityFromUrl(record.storyUrl);
+    if (urlEntity) {
+      wikiTerms.add(urlEntity);
+    }
+
+    if (getRecordLanguage(record) !== language) continue;
+    if (!record.isExpressionReview && record.expression?.phrase?.trim()) {
+      expressions.add(record.expression.phrase.trim());
     }
   }
 
   return {
     storyTitles: Array.from(storyTitles),
+    wikiTerms: Array.from(wikiTerms),
+    taglines: Array.from(taglines),
     expressions: Array.from(expressions),
     themes: Array.from(themes),
     specialReferences: Array.from(specialReferences),
@@ -388,6 +410,12 @@ export function mergeCompletedCapsules(
         ...other,
         ...winner,
         tagline: winner.tagline || other.tagline,
+        storyTitle: winner.storyTitle || other.storyTitle,
+        storyUrl: winner.storyUrl || other.storyUrl,
+        wikiSearchTerm: winner.wikiSearchTerm || other.wikiSearchTerm,
+        heroSearchTerm: winner.heroSearchTerm || other.heroSearchTerm,
+        universe: winner.universe || other.universe,
+        specialReference: winner.specialReference || other.specialReference,
         revealedReward: winner.revealedReward || other.revealedReward,
         schoolGrade: winner.schoolGrade || other.schoolGrade,
         language: getRecordLanguage(winner),

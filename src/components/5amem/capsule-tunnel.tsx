@@ -136,6 +136,7 @@ export default function CapsuleTunnel({
     step4CorrectCount: 3,
     step4TotalCount: 3,
     scrabbleHintsUsed: 0,
+    scrabbleWrongAttempts: 0,
     scrabbleRevealedSolution: false,
   });
   const [imgSrc, setImgSrc] = useState(
@@ -186,6 +187,7 @@ export default function CapsuleTunnel({
   const handleScrabbleSolved = useCallback((metrics?: ScrabbleSolveMetrics) => {
     if (metrics) {
       performanceRef.current.scrabbleHintsUsed = metrics.hintsUsed;
+      performanceRef.current.scrabbleWrongAttempts = metrics.wrongAttempts ?? 0;
       performanceRef.current.scrabbleRevealedSolution = metrics.revealedSolution;
     }
     setIsScrabbleSolved(true);
@@ -236,6 +238,7 @@ export default function CapsuleTunnel({
       hasWordRecall: Boolean(capsule.wordRecall),
       step6FirstTry: perf.step6FirstTry,
       scrabbleHintsUsed: perf.scrabbleHintsUsed,
+      scrabbleWrongAttempts: perf.scrabbleWrongAttempts,
       scrabbleRevealedSolution: perf.scrabbleRevealedSolution,
     });
 
@@ -269,8 +272,11 @@ export default function CapsuleTunnel({
       comboScore: combo,
       schoolGrade,
       difficultyLevel: capsule.difficultyLevel,
+      ...(capsule.universe ? { universe: capsule.universe } : {}),
       storyTitle: capsule.climax.storyTitle,
       storyUrl: wikipediaUrl,
+      ...(capsule.climax.wikiSearchTerm ? { wikiSearchTerm: capsule.climax.wikiSearchTerm } : {}),
+      ...(capsule.heroSearchTerm ? { heroSearchTerm: capsule.heroSearchTerm } : {}),
       isBonus,
       isExpressionReview: Boolean(review),
       specialKind: capsule.specialBadge?.kind,

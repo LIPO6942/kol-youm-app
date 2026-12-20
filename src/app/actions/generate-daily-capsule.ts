@@ -17,7 +17,7 @@ import {
   getCapsuleDifficultySpec,
 } from '@/lib/5amem/capsule-difficulty';
 import {
-  getFallbackCapsuleForDate,
+  findUnplayedFallbackCapsule,
   type FallbackExclusionSignatures,
 } from '@/lib/5amem/capsule-fallback-db';
 import {
@@ -35,7 +35,10 @@ import {
   parseGeneratedWordRecall,
   type WordRecallContext,
 } from '@/lib/5amem/word-recall';
-import { findCapsuleWordCollisions } from '@/lib/5amem/word-guard';
+import {
+  findCapsuleWordCollisions,
+  isHardReplayCollision,
+} from '@/lib/5amem/word-guard';
 
 const MOVIE_DISH_FALLBACKS = [
   { dish: 'Ramen', movie: 'Tampopo' },
@@ -926,7 +929,13 @@ export async function generateDailyCapsuleAction(
   excludeSignatures?: FallbackExclusionSignatures,
   difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
   playerSeed = ''
-): Promise<{ success: boolean; capsule: DailyCapsule; isAiGenerated?: boolean; error?: string }> {
+): Promise<{
+  success: boolean;
+  capsule: DailyCapsule | null;
+  isAiGenerated?: boolean;
+  allFallbacksExhausted?: boolean;
+  error?: string;
+}> {
   const diffSpec = getCapsuleDifficultySpec(difficultyLevel, language);
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
@@ -1046,8 +1055,14 @@ export async function generateDailyCapsuleAction(
     };
   };
 
-  if (!apiKey) {
-    const baseFallback = getFallbackCapsuleForDate(
+  const tryBuildSafeFallback = async (): Promise<{
+    success: boolean;
+    capsule: DailyCapsule | null;
+    isAiGenerated?: boolean;
+    allFallbacksExhausted?: boolean;
+    error?: string;
+  }> => {
+    const baseFallback = findUnplayedFallbackCapsule(
       dateStr,
       language,
       excludeWords,
@@ -1055,6 +1070,19 @@ export async function generateDailyCapsuleAction(
       difficultyLevel,
       playerSeed
     );
+    if (!baseFallback) {
+      return {
+        success: false,
+        capsule: null,
+        isAiGenerated: false,
+        allFallbacksExhausted: true,
+        error:
+          language === 'en'
+            ? 'Could not generate a brand-new unseen capsule right now (AI temporarily unavailable and all offline backups have already been played). Please retry.'
+            : 'Impossible de générer une capsule inédite pour le moment (IA temporairement indisponible et toutes les capsules de secours ont déjà été jouées). Réessayez.',
+      };
+    }
+
     const attachedReview = activeReviewContext
       ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
       : undefined;
@@ -1081,6 +1109,10 @@ export async function generateDailyCapsuleAction(
       capsule: fallback,
       isAiGenerated: false,
     };
+  };
+
+  if (!apiKey) {
+    return tryBuildSafeFallback();
   }
 
   const themePool =
@@ -1096,18 +1128,20 @@ export async function generateDailyCapsuleAction(
       ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
       : '';
   const preferOrderMechanic = Math.random() < 0.45;
-  const recentExclusions = excludeWords.slice(0, 120).join(', ');
-  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 45).join(' | ');
-  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 45).join(' | ');
-  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 30).join(' | ');
+  const recentExclusions = excludeWords.slice(0, 180).join(', ');
+  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 100).join(' | ');
+  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 80).join(' | ');
+  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 80).join(' | ');
+  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 50).join(' | ');
+  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 50).join(' | ');
   const uniquenessDirectiveEn = `\nUNIQUE PERSONAL EDITION (nonce: ${sessionNonce}):
 - This capsule is crafted UNIQUELY for this individual player — different players on the same date MUST receive completely different stories, countries, historical figures, idioms, and words!
 - Creative sub-angle to explore today (unless overridden by a special movie/dish edition): "${chosenCreativeAngle}".
-- Do NOT reuse or imitate any previous theme/story/concept from: [${recentPlayedThemes || 'none yet'}]. Every capsule must feel radically fresh and unmistakably different from all earlier ones.`;
+- STRICT ZERO-REPLAY & ZERO-SIMILARITY RULE (cross-language): NEVER repeat, translate, adapt, or pick a topic closely related to ANY already-played story [${recentPlayedStories || 'none yet'}], Wikipedia subject/person/event [${recentPlayedWikiTerms || 'none yet'}], special subject [${recentSpecialRefs || 'none yet'}], or theme [${recentPlayedThemes || 'none yet'}]. Pick a COMPLETELY unrelated historical event, country, figure, or discovery!`;
   const uniquenessDirectiveFr = `\nÉDITION PERSONNELLE UNIQUE (jeton : ${sessionNonce}) :
 - Cette capsule est créée SPÉCIFIQUEMENT pour ce joueur — deux joueurs le même jour NE doivent PAS recevoir la même histoire, le même pays, le même personnage ni la même expression !
 - Angle créatif inédit à privilégier aujourd'hui (sauf édition spéciale film/série/plat) : « ${chosenCreativeAngle} ».
-- Ne reprends ni n'imite aucun des thèmes/sujets récents déjà joués : [${recentPlayedThemes || 'aucun encore'}]. Chaque capsule doit être radicalement nouvelle et ne ressembler à aucune autre.`;
+- RÈGLE STRICTE ZÉRO REJEU ET ZÉRO SUJET PROCHE (FR & EN confondus) : INTERDICTION ABSOLUE de reprendre, traduire, paraphraser ou frôler l'un des récits déjà joués [${recentPlayedStories || 'aucun encore'}], sujets/personnages/lieux Wikipédia déjà abordés [${recentPlayedWikiTerms || 'aucun encore'}], références spéciales [${recentSpecialRefs || 'aucune encore'}] ou thèmes récents [${recentPlayedThemes || 'aucun encore'}]. Choisis un fait, un lieu ou un personnage RADICALEMENT différent !`;
 
   const adaptiveLevelDirectiveEn =
     difficultyLevel === 1
@@ -1396,11 +1430,21 @@ Format JSON obligatoire :
     },
   });
 
-  const callGroq = async (model: string, withJsonFormat: boolean, retryCorrection: string) => {
+  const callGroq = async (
+    model: string,
+    withJsonFormat: boolean,
+    retryCorrection: string,
+    attemptIndex: number
+  ) => {
+    const rotatedAngle =
+      attemptIndex === 0
+        ? chosenCreativeAngle
+        : anglePool[(computeSeedHash(`${sessionNonce}-angle`) + attemptIndex * 5) % anglePool.length];
+    const attemptNonce = `${sessionNonce}-a${attemptIndex}`;
     const baseUserMsg =
       language === 'en'
-        ? `Generate a brand-new, unique ${diffSpec.cefrEn} English 5amem Capsule (${baseDate}, seed=${sessionNonce}, angle="${chosenCreativeAngle}", adaptive level ${difficultyLevel}/4) for the theme: "${chosenTheme}". TargetWord ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, extraLetters ${diffSpec.extraLetterCount} letters. Reply ONLY with valid JSON.`
-        : `Génère une Capsule 5amem 100 % française totalement inédite et unique (${baseDate}, seed=${sessionNonce}, angle="${chosenCreativeAngle}", niveau adaptatif ${difficultyLevel}/4 — ${diffSpec.frTierName}) autour du thème : "${chosenTheme}". Mot cible ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, ${diffSpec.extraLetterCount} extraLetters. Réponds UNIQUEMENT en JSON valide.`;
+        ? `Generate a brand-new, unique ${diffSpec.cefrEn} English 5amem Capsule (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", adaptive level ${difficultyLevel}/4) for the theme: "${chosenTheme}". Pick a totally novel story/person/place NOT similar to anything played before. TargetWord ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, extraLetters ${diffSpec.extraLetterCount} letters. Reply ONLY with valid JSON.`
+        : `Génère une Capsule 5amem 100 % française totalement inédite et unique (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", niveau adaptatif ${difficultyLevel}/4 — ${diffSpec.frTierName}) autour du thème : "${chosenTheme}". Choisis un sujet, personnage ou lieu radicalement nouveau et éloigné de tout sujet déjà joué. Mot cible ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, ${diffSpec.extraLetterCount} extraLetters. Réponds UNIQUEMENT en JSON valide.`;
 
     return fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -1417,7 +1461,7 @@ Format JSON obligatoire :
             content: retryCorrection ? `${baseUserMsg}\n\n${retryCorrection}` : baseUserMsg,
           },
         ],
-        temperature: retryCorrection ? 0.9 : 0.95,
+        temperature: retryCorrection ? 1.0 : 0.95,
         ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
       }),
       cache: 'no-store',
@@ -1576,15 +1620,21 @@ Format JSON obligatoire :
 
     const collision = findCapsuleWordCollisions(rawCapsule, excludeWords, {
       storyTitles: excludeSignatures?.storyTitles,
+      wikiTerms: excludeSignatures?.wikiTerms,
+      taglines: excludeSignatures?.taglines,
       expressions: excludeSignatures?.expressions,
+      specialReferences: excludeSignatures?.specialReferences,
       specialContext,
       requireStrictSpecialSubject: !allowLocalReviewFallback,
     });
     if (collision.hasCollision) {
       console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', collision.reason);
+      const isReplay = isHardReplayCollision(collision.source);
       return {
         capsule: null,
-        rejectionReason: `CORRECTION REQUIRED: ${collision.reason} Choose fresh non-repeating content and keep all games strongly aligned with any active special film/series/dish.`,
+        rejectionReason: isReplay
+          ? `HARD REPLAY BLOCKED: ${collision.reason} Switch to a COMPLETELY DIFFERENT country, era, historical figure, scientific fact, story, idiom, and vocabulary word. Never reuse or paraphrase anything similar.`
+          : `CORRECTION REQUIRED: ${collision.reason} Choose fresh non-repeating content and keep all games strongly aligned with any active special film/series/dish.`,
       };
     }
 
@@ -1597,14 +1647,17 @@ Format JSON obligatoire :
       [primaryModel, false],
       [fallbackModel, true],
       [fallbackModel, false],
+      [primaryModel, true],
+      [fallbackModel, true],
     ];
 
-    let retryFeedback = '';
+    const rejectedReasons: string[] = [];
     for (let idx = 0; idx < attempts.length; idx++) {
       const [model, withJson] = attempts[idx];
       const isLastAttempt = idx === attempts.length - 1;
+      const retryFeedback = rejectedReasons.slice(-2).join('\n');
       try {
-        const res = await callGroq(model, withJson, retryFeedback);
+        const res = await callGroq(model, withJson, retryFeedback, idx);
         if (res.status === 401) break;
         if (res.ok) {
           const { capsule: built, rejectionReason } = await tryExtractCapsuleFromResponse(
@@ -1619,7 +1672,7 @@ Format JSON obligatoire :
             };
           }
           if (rejectionReason) {
-            retryFeedback = rejectionReason;
+            rejectedReasons.push(rejectionReason);
           }
         } else {
           const errSnippet = await res.text().catch(() => '');
@@ -1633,39 +1686,6 @@ Format JSON obligatoire :
     console.error('[generateDailyCapsuleAction] Erreur Groq, utilisation du fallback local:', err);
   }
 
-  // En cas de panne réseau/API, retourner une capsule générique cohérente SANS coller un titre spécial incohérent dessus
-  const baseFallback = getFallbackCapsuleForDate(
-    dateStr,
-    language,
-    excludeWords,
-    excludeSignatures,
-    difficultyLevel,
-    playerSeed
-  );
-  const attachedReview = activeReviewContext
-    ? buildLocalFallbackExpressionReview(activeReviewContext, baseFallback.theme)
-    : undefined;
-  const attachedRecall = activeWordRecallContext
-    ? buildLocalFallbackWordRecall(activeWordRecallContext)
-    : undefined;
-  const fallback = await enrichWithWiki({
-    ...baseFallback,
-    ...(attachedReview ? { expressionReview: attachedReview } : {}),
-    ...(attachedRecall ? { wordRecall: attachedRecall } : {}),
-    climax: {
-      ...baseFallback.climax,
-      extraLetters: buildRealisticExtraLetters(
-        baseFallback.climax.extraLetters,
-        baseFallback.climax.targetWord,
-        language,
-        reserveHintLetters,
-        difficultyLevel
-      ),
-    },
-  });
-  return {
-    success: true,
-    capsule: fallback,
-    isAiGenerated: false,
-  };
+  // En cas de panne réseau/API ou de rejets répétés : uniquement un fallback JAMAIS joué (sinon erreur + bouton réessayer)
+  return tryBuildSafeFallback();
 }

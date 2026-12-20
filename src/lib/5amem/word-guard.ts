@@ -1,4 +1,8 @@
-import type { DailyCapsule, SpecialCapsuleContext } from './capsule-types';
+import type {
+  DailyCapsule,
+  CompletedCapsuleRecord,
+  SpecialCapsuleContext,
+} from './capsule-types';
 
 const PREFIX_APOSTROPHE_RX =
   /(?:^|[\s"'«»(,;:.!?])(?:l|d|s|qu|n|m|t|c|j)['’]/gi;
@@ -164,7 +168,10 @@ export interface CapsuleCollisionReport {
     | 'history_target'
     | 'history_rareWord'
     | 'history_storyTitle'
+    | 'history_wikiTerm'
+    | 'history_tagline'
     | 'history_expression'
+    | 'history_specialReference'
     | 'special_relevance';
   collidedWith?: string;
   reason?: string;
@@ -172,9 +179,201 @@ export interface CapsuleCollisionReport {
 
 export interface ExcludeCapsuleSignatureSet {
   storyTitles?: string[];
+  wikiTerms?: string[];
+  taglines?: string[];
   expressions?: string[];
+  specialReferences?: string[];
   specialContext?: SpecialCapsuleContext;
   requireStrictSpecialSubject?: boolean;
+}
+
+const GENERIC_TOPIC_TOKENS = new Set([
+  'dans', 'avec', 'pour', 'sans', 'sous', 'vers', 'chez', 'plus', 'moins', 'tout', 'tous',
+  'toute', 'toutes', 'cette', 'leur', 'leurs', 'dont', 'mais', 'alors', 'ainsi', 'entre',
+  'apres', 'avant', 'encore', 'meme', 'aussi', 'comment', 'pourquoi', 'quand', 'quel',
+  'quelle', 'from', 'with', 'that', 'this', 'these', 'those', 'into', 'over', 'about',
+  'when', 'where', 'what', 'which', 'while', 'through', 'under', 'only', 'very', 'just',
+  'secret', 'secrets', 'story', 'stories', 'histoire', 'histoires', 'mystere', 'mysteres',
+  'mystery', 'mysteries', 'enigme', 'enigmes', 'incroyable', 'incroyables', 'amazing',
+  'strange', 'true', 'vrai', 'vrais', 'faux', 'false', 'cache', 'cachee', 'caches', 'hidden',
+  'oublie', 'oubliee', 'oublies', 'forgotten', 'unknown', 'meconnu', 'meconnue', 'insolite',
+  'insolites', 'unusual', 'surprising', 'fascinant', 'fascinante', 'monde', 'world', 'temps',
+  'time', 'jour', 'jours', 'nuit', 'nuits', 'night', 'nights', 'premier', 'premiere', 'first',
+  'grand', 'grande', 'grands', 'grandes', 'great', 'petit', 'petite', 'little', 'small',
+  'long', 'longue', 'ancien', 'ancienne', 'ancient', 'moderne', 'modern', 'nouveau', 'nouvelle',
+  'siecle', 'siecles', 'century', 'annee', 'annees', 'year', 'years', 'origine', 'origines',
+  'origin', 'origins', 'tradition', 'traditions', 'culture', 'cultures', 'science', 'nature',
+  'history', 'historique', 'coulisses', 'behind', 'scenes', 'portrait', 'portraits', 'destin',
+  'destins', 'legende', 'legend', 'mythe', 'mythes', 'myth', 'verite', 'truth', 'decouverte',
+  'discovery', 'invention', 'inventions', 'voyage', 'voyages', 'escale', 'escales', 'carnet',
+  'carnets', 'capsule', 'edition', 'special', 'speciale', 'climax', 'film', 'films', 'movie',
+  'movies', 'serie', 'series', 'plat', 'plats', 'dish', 'dishes', 'recette', 'recipe', 'saveur',
+  'saveurs', 'flavor', 'cuisine', 'homme', 'femme', 'person', 'people', 'maison', 'ville',
+  'pays', 'city', 'country', 'route', 'routes', 'pierre', 'pierres', 'stone', 'mort', 'guerre',
+  'paix', 'livre', 'lettre', 'note', 'notes', 'maison', 'silence', 'ombre', 'flamme', 'lumiere',
+  'musique', 'music', 'archive', 'archives', 'article', 'reponse', 'question', 'force', 'power',
+  'magic', 'magie', 'simple', 'smart', 'clever', 'bold', 'warm', 'cold', 'dark', 'light',
+  'noir', 'blanc', 'rouge', 'bleu', 'dore', 'gold', 'golden', 'silver', 'blue', 'quiet',
+  'made', 'make', 'built', 'born', 'found', 'used', 'called', 'named', 'known', 'famous',
+  'other', 'others', 'autre', 'autres', 'two', 'deux', 'three', 'trois', 'four', 'quatre',
+  'how', 'why', 'who', 'did', 'was', 'were', 'had', 'has', 'have', 'been', 'will', 'would',
+]);
+
+const BILINGUAL_ENTITY_CANONICAL: Record<string, string> = {
+  joconde: 'monalisa',
+  monalisa: 'monalisa',
+  rubicon: 'rubicon',
+  cesar: 'caesar',
+  caesar: 'caesar',
+  islande: 'iceland',
+  iceland: 'iceland',
+  vienne: 'vienna',
+  vienna: 'vienna',
+  aurore: 'aurora',
+  aurores: 'aurora',
+  aurora: 'aurora',
+  boussole: 'compass',
+  compass: 'compass',
+  levure: 'yeast',
+  yeast: 'yeast',
+  lanterne: 'lantern',
+  lantern: 'lantern',
+  safran: 'saffron',
+  saffron: 'saffron',
+  penicilline: 'penicillin',
+  penicillin: 'penicillin',
+  epice: 'spice',
+  epices: 'spice',
+  spice: 'spice',
+  spices: 'spice',
+  eclipse: 'eclipse',
+  eclipses: 'eclipse',
+  pont: 'bridge',
+  bridge: 'bridge',
+  aqueduc: 'aqueduct',
+  aqueduct: 'aqueduct',
+  kintsugi: 'kintsugi',
+  shinkansen: 'shinkansen',
+  lovelace: 'lovelace',
+  lamarr: 'lamarr',
+  fleming: 'fleming',
+  nakatsu: 'nakatsu',
+  brooklyn: 'brooklyn',
+  hoian: 'hoian',
+  egypte: 'egypt',
+  egypt: 'egypt',
+  japon: 'japan',
+  japan: 'japan',
+  maroc: 'morocco',
+  morocco: 'morocco',
+  italie: 'italy',
+  italy: 'italy',
+  espagne: 'spain',
+  spain: 'spain',
+  grece: 'greece',
+  greece: 'greece',
+  chine: 'china',
+  china: 'china',
+  coree: 'korea',
+  korea: 'korea',
+  allemagne: 'germany',
+  germany: 'germany',
+  norvege: 'norway',
+  norway: 'norway',
+  suede: 'sweden',
+  sweden: 'sweden',
+  russie: 'russia',
+  russia: 'russia',
+  inde: 'india',
+  india: 'india',
+  bresil: 'brazil',
+  brazil: 'brazil',
+  mexique: 'mexico',
+  mexico: 'mexico',
+  perou: 'peru',
+  peru: 'peru',
+  georgie: 'georgia',
+  georgia: 'georgia',
+  turquie: 'turkey',
+  turkey: 'turkey',
+  tunisie: 'tunisia',
+  tunisia: 'tunisia',
+  algerie: 'algeria',
+  algeria: 'algeria',
+  portugal: 'portugal',
+  chocolat: 'chocolate',
+  chocolate: 'chocolate',
+  partition: 'sheetmusic',
+  sheetmusic: 'sheetmusic',
+};
+
+const BROAD_COUNTRY_CANONICALS = new Set([
+  'egypt', 'japan', 'morocco', 'italy', 'spain', 'greece', 'china', 'korea',
+  'germany', 'norway', 'sweden', 'russia', 'india', 'brazil', 'mexico', 'peru',
+  'georgia', 'turkey', 'tunisia', 'algeria', 'portugal', 'iceland', 'france',
+  'england', 'vietnam', 'canada', 'usa', 'america', 'africa', 'europe', 'asia',
+]);
+
+const GENERIC_TAGLINE_PATTERNS = [
+  /^4 minutes/i,
+  /^un voyage intellectuel/i,
+  /^an intellectual journey/i,
+];
+
+function canonicalizeTopicToken(tok: string): string {
+  return BILINGUAL_ENTITY_CANONICAL[tok] || tok;
+}
+
+function normalizeWikiLabel(raw?: string | null): string {
+  return normalizeSignatureText(
+    String(raw || '')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/_/g, ' ')
+      .replace(/^(?:le|la|les|l|un|une|des|the|an|a)\s+/i, '')
+  );
+}
+
+/**
+ * Extrait l'entité Wikipédia canonique depuis une URL d'article (`/wiki/...`).
+ * Ignore les URL de simple recherche (`?search=...`).
+ */
+export function extractWikiEntityFromUrl(url?: string | null): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  const match = url.match(/wikipedia\.org\/wiki\/([^?#]+)/i);
+  if (!match || !match[1]) return undefined;
+  try {
+    const decoded = decodeURIComponent(match[1]).replace(/_/g, ' ').trim();
+    if (!decoded || decoded.includes(':') || decoded.length < 3) return undefined;
+    return decoded;
+  } catch {
+    return undefined;
+  }
+}
+
+export function extractDistinctiveTopicTokens(raw?: string | null): string[] {
+  const norm = normalizeSignatureText(raw);
+  if (!norm) return [];
+  const compact = norm.replace(/\s+/g, '');
+  const tokens = norm
+    .split(' ')
+    .filter((t) => t.length >= 4 && !GENERIC_TOPIC_TOKENS.has(t))
+    .map(canonicalizeTopicToken);
+  if (compact.includes('monalisa')) tokens.push('monalisa');
+  if (compact.includes('hoian')) tokens.push('hoian');
+  if (compact.includes('ibnbattuta')) tokens.push('ibnbattuta');
+  return Array.from(new Set(tokens));
+}
+
+export function isHardReplayCollision(source?: CapsuleCollisionReport['source']): boolean {
+  return (
+    source === 'history_target' ||
+    source === 'history_rareWord' ||
+    source === 'history_storyTitle' ||
+    source === 'history_wikiTerm' ||
+    source === 'history_tagline' ||
+    source === 'history_expression' ||
+    source === 'history_specialReference'
+  );
 }
 
 function normalizeSignatureText(raw?: string | null): string {
@@ -288,27 +487,113 @@ export function checkSpecialSubjectRelevance(
   return { isRelevant: true };
 }
 
-function areStoryTitlesTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+export function areStoryTitlesTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
   const a = normalizeSignatureText(rawA);
   const b = normalizeSignatureText(rawB);
   if (!a || !b) return false;
   if (a === b) return true;
 
-  const stop = new Set([
-    'dans', 'avec', 'pour', 'sans', 'sous', 'vers', 'chez', 'plus', 'tout', 'tous', 'cette', 'leur', 'dont', 'mais',
-    'from', 'with', 'that', 'this', 'into', 'over', 'about', 'when', 'where', 'what', 'secret', 'secrets', 'story',
-    'histoire', 'mystere', 'enigme',
-  ]);
-  const tokensA = new Set(a.split(' ').filter((t) => t.length >= 4 && !stop.has(t)));
-  const tokensB = new Set(b.split(' ').filter((t) => t.length >= 4 && !stop.has(t)));
-  if (tokensA.size < 2 || tokensB.size < 2) return false;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length >= 12 && longer.includes(shorter)) return true;
 
+  const tokensA = new Set(extractDistinctiveTopicTokens(rawA));
+  const tokensB = new Set(extractDistinctiveTopicTokens(rawB));
+  if (tokensA.size === 0 || tokensB.size === 0) return false;
+
+  let overlap = 0;
+  let sharedStrongEntity = false;
+  for (const tokA of tokensA) {
+    for (const tokB of tokensB) {
+      if (tokA === tokB || (tokA.length >= 6 && tokB.length >= 6 && areWordsRelated(tokA, tokB))) {
+        overlap++;
+        if (tokA.length >= 6 && !BROAD_COUNTRY_CANONICALS.has(tokA)) {
+          sharedStrongEntity = true;
+        }
+        break;
+      }
+    }
+  }
+
+  if (sharedStrongEntity) return true;
+  const minSize = Math.min(tokensA.size, tokensB.size);
+  return overlap >= 2 && overlap / minSize >= 0.5;
+}
+
+export function areWikiTermsTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+  const a = normalizeWikiLabel(rawA);
+  const b = normalizeWikiLabel(rawB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length >= 6 && longer.includes(shorter)) {
+    const tokensShort = extractDistinctiveTopicTokens(shorter);
+    if (tokensShort.some((t) => !BROAD_COUNTRY_CANONICALS.has(t))) return true;
+  }
+
+  const tokensA = extractDistinctiveTopicTokens(a);
+  const tokensB = extractDistinctiveTopicTokens(b);
+  if (tokensA.length === 0 || tokensB.length === 0) return false;
+
+  // Entités Wikipédia bilingues équivalentes (ex: "La Joconde" / "Mona Lisa", "Passage du Rubicon" / "Crossing the Rubicon")
+  if (tokensA.length === 1 && tokensB.length === 1 && tokensA[0] === tokensB[0]) {
+    return true;
+  }
+
+  const nonBroadA = tokensA.filter((t) => !BROAD_COUNTRY_CANONICALS.has(t));
+  const nonBroadB = tokensB.filter((t) => !BROAD_COUNTRY_CANONICALS.has(t));
+  for (const tokA of nonBroadA) {
+    for (const tokB of nonBroadB) {
+      if (tokA === tokB && tokA.length >= 5) return true;
+      if (tokA.length >= 6 && tokB.length >= 6 && areWordsRelated(tokA, tokB)) return true;
+    }
+  }
+
+  let overlap = 0;
+  for (const tokA of tokensA) {
+    if (tokensB.includes(tokA)) overlap++;
+  }
+  const minSize = Math.min(tokensA.length, tokensB.length);
+  return overlap >= 2 && overlap / minSize >= 0.65;
+}
+
+export function areTaglinesTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+  const cleanA = String(rawA || '').trim();
+  const cleanB = String(rawB || '').trim();
+  if (!cleanA || !cleanB) return false;
+  if (
+    GENERIC_TAGLINE_PATTERNS.some((rx) => rx.test(cleanA)) ||
+    GENERIC_TAGLINE_PATTERNS.some((rx) => rx.test(cleanB))
+  ) {
+    return false;
+  }
+  return areStoryTitlesTooSimilar(cleanA, cleanB);
+}
+
+export function areExpressionsTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+  const a = normalizeSignatureText(rawA);
+  const b = normalizeSignatureText(rawB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const tokensA = new Set(a.split(' ').filter((t) => t.length >= 4 && !GENERIC_TOPIC_TOKENS.has(t)));
+  const tokensB = new Set(b.split(' ').filter((t) => t.length >= 4 && !GENERIC_TOPIC_TOKENS.has(t)));
+  if (tokensA.size < 2 || tokensB.size < 2) return false;
   let overlap = 0;
   for (const tok of tokensA) {
     if (tokensB.has(tok)) overlap++;
   }
   const minSize = Math.min(tokensA.size, tokensB.size);
   return overlap >= 2 && overlap / minSize >= 0.7;
+}
+
+export function areSpecialReferencesTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+  const a = normalizeSignatureText(rawA);
+  const b = normalizeSignatureText(rawB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const segsA = String(rawA || '').split(/\s+[—–-]\s+/).map(normalizeSignatureText).filter((s) => s.length >= 4);
+  const segsB = String(rawB || '').split(/\s+[—–-]\s+/).map(normalizeSignatureText).filter((s) => s.length >= 4);
+  return segsA.some((sa) => segsB.some((sb) => sa === sb));
 }
 
 /**
@@ -446,9 +731,8 @@ export function findCapsuleWordCollisions(
     }
   }
 
-  // Vérifier qu'une histoire ou expression déjà jouée ne réapparaît pas (exacte ou quasi-identique)
-  const normStory = normalizeSignatureText(capsule.climax?.storyTitle);
-  if (normStory && Array.isArray(options.storyTitles)) {
+  // Vérifier qu'une histoire déjà jouée ne réapparaît pas (exacte ou sujet proche, FR/EN confondus)
+  if (Array.isArray(options.storyTitles)) {
     for (const oldTitle of options.storyTitles) {
       if (areStoryTitlesTooSimilar(capsule.climax?.storyTitle, oldTitle)) {
         return {
@@ -461,16 +745,66 @@ export function findCapsuleWordCollisions(
     }
   }
 
+  // Vérifier les entités Wikipédia / sujets principaux (attrape aussi "La Joconde" vs "Mona Lisa", etc.)
+  if (Array.isArray(options.wikiTerms) && options.wikiTerms.length > 0) {
+    const candidateEntities = [
+      capsule.climax?.wikiSearchTerm,
+      capsule.heroSearchTerm,
+      extractWikiEntityFromUrl(capsule.climax?.storyUrl),
+    ].filter((v): v is string => Boolean(v && v.trim()));
+
+    for (const candidateEntity of candidateEntities) {
+      for (const oldEntity of options.wikiTerms) {
+        if (areWikiTermsTooSimilar(candidateEntity, oldEntity)) {
+          return {
+            hasCollision: true,
+            source: 'history_wikiTerm',
+            collidedWith: oldEntity,
+            reason: `Topic/entity "${candidateEntity}" repeats or is too close to an already played subject ("${oldEntity}").`,
+          };
+        }
+      }
+    }
+  }
+
+  // Vérifier les sous-titres / citations déjà joués
+  if (Array.isArray(options.taglines) && capsule.tagline?.trim()) {
+    for (const oldTagline of options.taglines) {
+      if (areTaglinesTooSimilar(capsule.tagline, oldTagline)) {
+        return {
+          hasCollision: true,
+          source: 'history_tagline',
+          collidedWith: oldTagline,
+          reason: `Tagline "${capsule.tagline}" closely resembles an already played capsule ("${oldTagline}").`,
+        };
+      }
+    }
+  }
+
+  // Vérifier qu'une référence spéciale (film, série, plat, pays) déjà jouée ne réapparaît pas
+  if (Array.isArray(options.specialReferences) && capsule.specialBadge?.highlight) {
+    for (const oldRef of options.specialReferences) {
+      if (areSpecialReferencesTooSimilar(capsule.specialBadge.highlight, oldRef)) {
+        return {
+          hasCollision: true,
+          source: 'history_specialReference',
+          collidedWith: oldRef,
+          reason: `Special subject "${capsule.specialBadge.highlight}" was already featured in a completed capsule ("${oldRef}").`,
+        };
+      }
+    }
+  }
+
   if (!capsule.expressionReview && Array.isArray(options.expressions)) {
-    const normExpr = normalizeSignatureText(capsule.expression?.expression);
-    if (normExpr) {
+    const exprText = capsule.expression?.expression;
+    if (exprText) {
       for (const oldExpr of options.expressions) {
-        if (normalizeSignatureText(oldExpr) === normExpr) {
+        if (areExpressionsTooSimilar(exprText, oldExpr)) {
           return {
             hasCollision: true,
             source: 'history_expression',
             collidedWith: oldExpr,
-            reason: `Expression "${capsule.expression?.expression}" was already played in a completed capsule.`,
+            reason: `Expression "${exprText}" was already played or too close to a completed capsule ("${oldExpr}").`,
           };
         }
       }
@@ -486,6 +820,142 @@ export function findCapsuleWordCollisions(
         collidedWith: rel.subject,
         reason: rel.reason,
       };
+    }
+  }
+
+  return { hasCollision: false };
+}
+
+/**
+ * Vérification canonique anti-rejeu utilisée côté client et avant lancement d'un tunnel :
+ * détecte si une capsule candidate reprend exactement ou de façon trop proche
+ * une capsule déjà complétée par l'utilisateur (local + Firestore).
+ */
+export function isCapsuleAlreadyPlayed(
+  capsule: DailyCapsule,
+  completedCapsules: CompletedCapsuleRecord[] = []
+): CapsuleCollisionReport {
+  if (!capsule || !Array.isArray(completedCapsules) || completedCapsules.length === 0) {
+    return { hasCollision: false };
+  }
+
+  const lang = capsule.language || capsule.expression?.language || 'fr';
+  const sameLangWords = new Set<string>();
+  const sameLangExpressions: string[] = [];
+  const allStoryTitles: string[] = [];
+  const allWikiTerms: string[] = [];
+  const allTaglines: string[] = [];
+  const allSpecialRefs: string[] = [];
+
+  for (const rec of completedCapsules) {
+    if (!rec) continue;
+    const recLang = rec.language || rec.expression?.lang || 'fr';
+    if (rec.storyTitle?.trim()) allStoryTitles.push(rec.storyTitle.trim());
+    if (rec.tagline?.trim()) allTaglines.push(rec.tagline.trim());
+    if (rec.specialReference?.trim()) allSpecialRefs.push(rec.specialReference.trim());
+    if (rec.wikiSearchTerm?.trim()) allWikiTerms.push(rec.wikiSearchTerm.trim());
+    if (rec.heroSearchTerm?.trim()) allWikiTerms.push(rec.heroSearchTerm.trim());
+    const urlEntity = extractWikiEntityFromUrl(rec.storyUrl);
+    if (urlEntity) allWikiTerms.push(urlEntity);
+
+    if (recLang === lang) {
+      if (rec.scrabbleWord?.trim()) sameLangWords.add(rec.scrabbleWord.trim());
+      if (rec.rareWord?.word?.trim()) sameLangWords.add(rec.rareWord.word.trim());
+      if (!rec.isExpressionReview && rec.expression?.phrase?.trim()) {
+        sameLangExpressions.push(rec.expression.phrase.trim());
+      }
+    }
+  }
+
+  // Vérifier uniquement les collisions historiques (pas les règles internes prior_step/special_relevance)
+  const targetClean = normalizeWordASCII(capsule.climax?.targetWord || '');
+  const rareRaw = capsule.rareWord?.word || '';
+
+  for (const prev of sameLangWords) {
+    if (areWordsRelated(targetClean, prev)) {
+      return {
+        hasCollision: true,
+        source: 'history_target',
+        collidedWith: prev,
+        reason: `Climax targetWord "${targetClean}" already played in previous capsule ("${prev}").`,
+      };
+    }
+    if (areWordsRelated(rareRaw, prev)) {
+      return {
+        hasCollision: true,
+        source: 'history_rareWord',
+        collidedWith: prev,
+        reason: `Step 2 rareWord "${rareRaw}" already played in previous capsule ("${prev}").`,
+      };
+    }
+  }
+
+  for (const oldTitle of allStoryTitles) {
+    if (areStoryTitlesTooSimilar(capsule.climax?.storyTitle, oldTitle)) {
+      return {
+        hasCollision: true,
+        source: 'history_storyTitle',
+        collidedWith: oldTitle,
+        reason: `Story "${capsule.climax?.storyTitle}" repeats or closely resembles an already played capsule ("${oldTitle}").`,
+      };
+    }
+  }
+
+  const candidateEntities = [
+    capsule.climax?.wikiSearchTerm,
+    capsule.heroSearchTerm,
+    extractWikiEntityFromUrl(capsule.climax?.storyUrl),
+  ].filter((v): v is string => Boolean(v && v.trim()));
+
+  for (const candidateEntity of candidateEntities) {
+    for (const oldEntity of allWikiTerms) {
+      if (areWikiTermsTooSimilar(candidateEntity, oldEntity)) {
+        return {
+          hasCollision: true,
+          source: 'history_wikiTerm',
+          collidedWith: oldEntity,
+          reason: `Topic/entity "${candidateEntity}" repeats or is too close to an already played subject ("${oldEntity}").`,
+        };
+      }
+    }
+  }
+
+  if (capsule.tagline?.trim()) {
+    for (const oldTagline of allTaglines) {
+      if (areTaglinesTooSimilar(capsule.tagline, oldTagline)) {
+        return {
+          hasCollision: true,
+          source: 'history_tagline',
+          collidedWith: oldTagline,
+          reason: `Tagline "${capsule.tagline}" closely resembles an already played capsule ("${oldTagline}").`,
+        };
+      }
+    }
+  }
+
+  if (capsule.specialBadge?.highlight) {
+    for (const oldRef of allSpecialRefs) {
+      if (areSpecialReferencesTooSimilar(capsule.specialBadge.highlight, oldRef)) {
+        return {
+          hasCollision: true,
+          source: 'history_specialReference',
+          collidedWith: oldRef,
+          reason: `Special subject "${capsule.specialBadge.highlight}" was already featured ("${oldRef}").`,
+        };
+      }
+    }
+  }
+
+  if (!capsule.expressionReview && capsule.expression?.expression) {
+    for (const oldExpr of sameLangExpressions) {
+      if (areExpressionsTooSimilar(capsule.expression.expression, oldExpr)) {
+        return {
+          hasCollision: true,
+          source: 'history_expression',
+          collidedWith: oldExpr,
+          reason: `Expression "${capsule.expression.expression}" was already played or too close ("${oldExpr}").`,
+        };
+      }
     }
   }
 

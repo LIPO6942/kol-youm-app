@@ -1732,18 +1732,21 @@ export const FALLBACK_EN_CAPSULES: DailyCapsule[] = [
 
 export interface FallbackExclusionSignatures {
   storyTitles?: string[];
+  wikiTerms?: string[];
+  taglines?: string[];
   expressions?: string[];
   themes?: string[];
+  specialReferences?: string[];
 }
 
-export function getFallbackCapsuleForDate(
+function selectUnplayedFallbackCandidate(
   dateStr: string,
-  language: ExpressionLanguage = 'fr',
-  excludeWords: string[] = [],
-  excludeSignatures: FallbackExclusionSignatures = {},
-  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
-  playerSeed = ''
-): DailyCapsule {
+  language: ExpressionLanguage,
+  excludeWords: string[],
+  excludeSignatures: FallbackExclusionSignatures,
+  difficultyLevel: CapsuleDifficultyLevel,
+  playerSeed: string
+): { capsule: DailyCapsule | null; defaultFallback: DailyCapsule; baseDate: string } {
   const isBonus = dateStr.endsWith('-bonus');
   const baseDate = isBonus ? dateStr.replace(/-bonus$/, '') : dateStr;
   const rawPool = language === 'en' ? FALLBACK_EN_CAPSULES : FALLBACK_FR_CAPSULES;
@@ -1767,30 +1770,78 @@ export function getFallbackCapsuleForDate(
   const baseIndex = Math.abs(hash) % pool.length;
   const startIndex = isBonus ? (baseIndex + 1) % pool.length : baseIndex;
 
-  const excludedTitles = new Set(
-    (excludeSignatures.storyTitles || []).map((t) => normalizeWordASCII(t)).filter(Boolean)
-  );
-  const excludedExprs = new Set(
-    (excludeSignatures.expressions || []).map((e) => normalizeWordASCII(e)).filter(Boolean)
-  );
-
-  let capsule = pool[startIndex];
+  let unplayed: DailyCapsule | null = null;
   for (let offset = 0; offset < pool.length; offset++) {
     const candidate = pool[(startIndex + offset) % pool.length];
     const collisions = findCapsuleWordCollisions(candidate, excludeWords, {
       storyTitles: excludeSignatures.storyTitles,
+      wikiTerms: excludeSignatures.wikiTerms,
+      taglines: excludeSignatures.taglines,
       expressions: excludeSignatures.expressions,
+      specialReferences: excludeSignatures.specialReferences,
     });
-    const sameTitle = excludedTitles.has(normalizeWordASCII(candidate.climax.storyTitle));
-    const sameExpr = excludedExprs.has(normalizeWordASCII(candidate.expression.expression));
-    if (!collisions.hasCollision && !sameTitle && !sameExpr) {
-      capsule = candidate;
+    if (!collisions.hasCollision) {
+      unplayed = candidate;
       break;
     }
   }
 
   return {
+    capsule: unplayed,
+    defaultFallback: pool[startIndex],
+    baseDate,
+  };
+}
+
+/**
+ * Retourne strictement une capsule de secours JAMAIS jouée ni trop proche d'une capsule déjà jouée.
+ * Retourne `null` si tout le pool local a déjà été consommé afin de NE JAMAIS faire rejouer une capsule.
+ */
+export function findUnplayedFallbackCapsule(
+  dateStr: string,
+  language: ExpressionLanguage = 'fr',
+  excludeWords: string[] = [],
+  excludeSignatures: FallbackExclusionSignatures = {},
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
+  playerSeed = ''
+): DailyCapsule | null {
+  const { capsule, baseDate } = selectUnplayedFallbackCandidate(
+    dateStr,
+    language,
+    excludeWords,
+    excludeSignatures,
+    difficultyLevel,
+    playerSeed
+  );
+  if (!capsule) return null;
+  return {
     ...capsule,
+    id: `capsule-${dateStr}-${language}`,
+    date: baseDate,
+    language,
+    difficultyLevel,
+  };
+}
+
+export function getFallbackCapsuleForDate(
+  dateStr: string,
+  language: ExpressionLanguage = 'fr',
+  excludeWords: string[] = [],
+  excludeSignatures: FallbackExclusionSignatures = {},
+  difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
+  playerSeed = ''
+): DailyCapsule {
+  const { capsule, defaultFallback, baseDate } = selectUnplayedFallbackCandidate(
+    dateStr,
+    language,
+    excludeWords,
+    excludeSignatures,
+    difficultyLevel,
+    playerSeed
+  );
+  const picked = capsule || defaultFallback;
+  return {
+    ...picked,
     id: `capsule-${dateStr}-${language}`,
     date: baseDate,
     language,

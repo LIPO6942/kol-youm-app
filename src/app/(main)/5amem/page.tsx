@@ -107,7 +107,9 @@ import {
   saveCineMindStateToFirestore,
 } from '@/lib/firebase/firestore';
 import { generateDailyCapsuleAction } from '@/app/actions/generate-daily-capsule';
-import { getFallbackCapsuleForDate } from '@/lib/5amem/capsule-fallback-db';
+import { findUnplayedFallbackCapsule } from '@/lib/5amem/capsule-fallback-db';
+import { isCapsuleAlreadyPlayed } from '@/lib/5amem/word-guard';
+import { useToast } from '@/hooks/use-toast';
 import CapsuleTunnel from '@/components/5amem/capsule-tunnel';
 import CapsuleCompletedView from '@/components/5amem/capsule-completed-view';
 import CarnetSavoirsModal from '@/components/5amem/carnet-savoirs-modal';
@@ -118,6 +120,7 @@ import { cn } from '@/lib/utils';
 
 export default function AmemPage() {
   const { user, userProfile, loading: authLoading, updateUserProfile } = useAuth();
+  const { toast } = useToast();
   const [todayDate, setTodayDate] = useState(() => getTodayDateString());
   const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
   const [cloudSynced, setCloudSynced] = useState(false);
@@ -136,6 +139,10 @@ export default function AmemPage() {
   }>({ fr: null, en: null });
 
   const [loadingLang, setLoadingLang] = useState<ExpressionLanguage | null>('fr');
+  const [generationErrorByLang, setGenerationErrorByLang] = useState<{
+    fr: string | null;
+    en: string | null;
+  }>({ fr: null, en: null });
   const [profileWaitExpired, setProfileWaitExpired] = useState(false);
   const playerSeedRef = useRef<string>('');
   const [bonusCapsule, setBonusCapsule] = useState<DailyCapsule | null>(null);
@@ -421,7 +428,7 @@ export default function AmemPage() {
     setBonusRecord(isBonusCapsuleCompletedToday() ? getTodayBonusRecord() : null);
     setStreak(calculateCurrentStreak());
 
-    // Ne jamais laisser en cache une capsule déjà jouée, obsolète face à une révision #10 ou d'un mauvais palier adaptatif
+    // Ne jamais laisser en cache une capsule déjà jouée (aujourd'hui OU dans l'historique), obsolète face à une révision #10 ou d'un mauvais palier adaptatif
     const shouldBeReviewFr = Boolean(
       !doneFr && selectExpressionReviewContext({ completedCapsules: mergedCapsules, language: 'fr' })
     );
@@ -431,12 +438,20 @@ export default function AmemPage() {
     const expectedDiffFr = getDifficultyLevelForLanguage(mergedCapsules, 'fr');
     const expectedDiffEn = getDifficultyLevelForLanguage(mergedCapsules, 'en');
     setCapsulesByLang((prev) => {
+      const frReplayed = Boolean(
+        prev.fr && isCapsuleAlreadyPlayed(prev.fr, mergedCapsules).hasCollision
+      );
+      const enReplayed = Boolean(
+        prev.en && isCapsuleAlreadyPlayed(prev.en, mergedCapsules).hasCollision
+      );
       const clearFr =
         Boolean(doneFr && prev.fr) ||
+        frReplayed ||
         Boolean(shouldBeReviewFr && prev.fr && !prev.fr.expressionReview) ||
         Boolean(!doneFr && prev.fr && prev.fr.difficultyLevel !== expectedDiffFr);
       const clearEn =
         Boolean(doneEn && prev.en) ||
+        enReplayed ||
         Boolean(shouldBeReviewEn && prev.en && !prev.en.expressionReview) ||
         Boolean(!doneEn && prev.en && prev.en.difficultyLevel !== expectedDiffEn);
       if (!clearFr && !clearEn) return prev;
@@ -476,19 +491,19 @@ export default function AmemPage() {
     return playerSeedRef.current;
   }, [user?.uid]);
 
-  // Garde-fou court (2.5s max) : si un utilisateur connecté arrive sur un nouvel appareil,
-  // attendre brièvement son userProfile Firestore avant de charger une capsule pour ne jamais rejouer une capsule déjà finie.
+  // Garde-fou court (5s max) : si un utilisateur connecté arrive sur un nouvel appareil,
+  // attendre son userProfile Firestore avant de charger une capsule pour ne jamais rejouer une capsule déjà finie.
   useEffect(() => {
     if (!user?.uid || user.uid === 'guest' || userProfile) {
       setProfileWaitExpired(true);
       return;
     }
     setProfileWaitExpired(false);
-    const t = setTimeout(() => setProfileWaitExpired(true), 2500);
+    const t = setTimeout(() => setProfileWaitExpired(true), 5000);
     return () => clearTimeout(t);
   }, [user?.uid, userProfile]);
 
-  // Charger la capsule de la langue sélectionnée (jamais si déjà jouée aujourd'hui)
+  // Charger la capsule de la langue sélectionnée (jamais si déjà jouée aujourd'hui ou proche d'une ancienne capsule)
   useEffect(() => {
     if (authLoading) return;
     if (user?.uid && user.uid !== 'guest' && !userProfile && !profileWaitExpired) {
@@ -502,6 +517,11 @@ export default function AmemPage() {
     }
 
     if (capsulesByLang[selectedLang]) {
+      setLoadingLang(null);
+      return;
+    }
+
+    if (generationErrorByLang[selectedLang]) {
       setLoadingLang(null);
       return;
     }
@@ -524,6 +544,7 @@ export default function AmemPage() {
         if (isMounted) {
           setCompletedByLang((prev) => ({ ...prev, [lang]: alreadyCompletedToday }));
           setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
+          setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
           setLoadingLang(null);
         }
         return;
@@ -566,8 +587,8 @@ export default function AmemPage() {
       const reserveHints = computeReserveHintLetters(ensuredReserve);
       const reserveBridge = buildReserveBridgeForTarget(ensuredReserve.currentTarget, latestProfile);
 
-      const buildFallbackWithExtras = () => {
-        const fb = getFallbackCapsuleForDate(
+      const buildFallbackWithExtras = (): DailyCapsule | null => {
+        const fb = findUnplayedFallbackCapsule(
           todayDate,
           lang,
           excludedVocabulary,
@@ -575,6 +596,7 @@ export default function AmemPage() {
           difficultyLevel,
           playerSeed
         );
+        if (!fb) return null;
         return {
           ...fb,
           ...(expressionReviewContext
@@ -590,6 +612,11 @@ export default function AmemPage() {
             : {}),
         };
       };
+
+      const unavailableMessage =
+        lang === 'en'
+          ? 'Unable to generate a brand-new unseen capsule right now (we never replay an already-played topic). Please tap Retry.'
+          : 'Impossible de générer une capsule totalement inédite pour le moment (nous ne rejouons jamais un sujet déjà fait). Appuyez sur Réessayer.';
 
       try {
         const clientGroqKey =
@@ -611,18 +638,38 @@ export default function AmemPage() {
           difficultyLevel,
           playerSeed
         );
-        if (isMounted) {
-          const loaded = res.success && res.capsule
-            ? res.capsule
-            : buildFallbackWithExtras();
+        if (!isMounted) return;
+
+        let loaded: DailyCapsule | null = res.success && res.capsule ? res.capsule : null;
+        if (loaded && isCapsuleAlreadyPlayed(loaded, allCompleted).hasCollision) {
+          loaded = null;
+        }
+        if (!loaded) {
+          const safeFallback = buildFallbackWithExtras();
+          if (safeFallback && !isCapsuleAlreadyPlayed(safeFallback, allCompleted).hasCollision) {
+            loaded = safeFallback;
+          }
+        }
+
+        if (loaded) {
           setCapsulesByLang((prev) => ({ ...prev, [lang]: loaded }));
+          setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
+        } else {
+          setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
+          setGenerationErrorByLang((prev) => ({
+            ...prev,
+            [lang]: res.error || unavailableMessage,
+          }));
         }
       } catch {
-        if (isMounted) {
-          setCapsulesByLang((prev) => ({
-            ...prev,
-            [lang]: buildFallbackWithExtras(),
-          }));
+        if (!isMounted) return;
+        const safeFallback = buildFallbackWithExtras();
+        if (safeFallback && !isCapsuleAlreadyPlayed(safeFallback, allCompleted).hasCollision) {
+          setCapsulesByLang((prev) => ({ ...prev, [lang]: safeFallback }));
+          setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
+        } else {
+          setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
+          setGenerationErrorByLang((prev) => ({ ...prev, [lang]: unavailableMessage }));
         }
       } finally {
         if (isMounted) setLoadingLang(null);
@@ -634,7 +681,7 @@ export default function AmemPage() {
     return () => {
       isMounted = false;
     };
-  }, [authLoading, user?.uid, userProfile, profileWaitExpired, todayDate, selectedLang, capsulesByLang, completedByLang, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
+  }, [authLoading, user?.uid, userProfile, profileWaitExpired, todayDate, selectedLang, capsulesByLang, completedByLang, generationErrorByLang, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
 
   const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
     const allCompleted = mergeCompletedCapsules(
@@ -1015,8 +1062,8 @@ export default function AmemPage() {
     const reserveHints = computeReserveHintLetters(currentReserve);
     const reserveBridge = buildReserveBridgeForTarget(currentReserve.currentTarget, userProfile);
 
-    const buildBonusFallbackWithExtras = () => {
-      const fb = getFallbackCapsuleForDate(
+    const buildBonusFallbackWithExtras = (): DailyCapsule | null => {
+      const fb = findUnplayedFallbackCapsule(
         bonusKey,
         selectedLang,
         excludedVocabulary,
@@ -1024,6 +1071,7 @@ export default function AmemPage() {
         difficultyLevel,
         playerSeed
       );
+      if (!fb) return null;
       return {
         ...fb,
         ...(expressionReviewContext
@@ -1040,6 +1088,7 @@ export default function AmemPage() {
       };
     };
 
+    let pickedBonus: DailyCapsule | null = null;
     try {
       const clientGroqKey =
         typeof window !== 'undefined'
@@ -1060,18 +1109,41 @@ export default function AmemPage() {
         difficultyLevel,
         playerSeed
       );
-      if (res.success && res.capsule) {
-        setBonusCapsule(res.capsule);
+      if (
+        res.success &&
+        res.capsule &&
+        !isCapsuleAlreadyPlayed(res.capsule, allCompleted).hasCollision
+      ) {
+        pickedBonus = res.capsule;
       } else {
-        setBonusCapsule(buildBonusFallbackWithExtras());
+        const fb = buildBonusFallbackWithExtras();
+        if (fb && !isCapsuleAlreadyPlayed(fb, allCompleted).hasCollision) {
+          pickedBonus = fb;
+        }
       }
     } catch {
-      setBonusCapsule(buildBonusFallbackWithExtras());
+      const fb = buildBonusFallbackWithExtras();
+      if (fb && !isCapsuleAlreadyPlayed(fb, allCompleted).hasCollision) {
+        pickedBonus = fb;
+      }
     } finally {
       setIsLoadingBonus(false);
-      setIsBonusTunnelOpen(true);
     }
-  }, [todayDate, selectedLang, userProfile, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
+
+    if (pickedBonus) {
+      setBonusCapsule(pickedBonus);
+      setIsBonusTunnelOpen(true);
+    } else {
+      toast({
+        variant: 'destructive',
+        title: selectedLang === 'en' ? 'New capsule unavailable' : 'Capsule inédite indisponible',
+        description:
+          selectedLang === 'en'
+            ? 'Could not generate a brand-new unseen bonus capsule right now. Please try again shortly.'
+            : 'Impossible de générer une capsule bonus totalement inédite pour l’instant. Réessayez dans un instant.',
+      });
+    }
+  }, [todayDate, selectedLang, userProfile, sessionVariants.wordRecallMode, getOrCreatePlayerSeed, toast]);
 
   const currentCompleted = completedByLang[selectedLang];
   const otherLang: ExpressionLanguage = selectedLang === 'fr' ? 'en' : 'fr';
@@ -1498,6 +1570,18 @@ export default function AmemPage() {
                         setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
                         return;
                       }
+                      const replayCheck = isCapsuleAlreadyPlayed(currentCapsule, allCompleted);
+                      if (replayCheck.hasCollision) {
+                        toast({
+                          title: isEn ? 'Refreshing capsule' : 'Nouvelle capsule en cours',
+                          description: isEn
+                            ? 'This topic was too close to one you already played. Generating a brand-new capsule!'
+                            : 'Ce sujet était trop proche d’une capsule déjà jouée. Génération d’une capsule inédite !',
+                        });
+                        setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                        setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                        return;
+                      }
                       setIsTunnelOpen(true);
                     }}
                     className="w-full h-12 rounded-2xl font-bold text-sm gap-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:brightness-110 text-white shadow-lg shadow-blue-500/25 active:scale-[0.98] transition-all cursor-pointer"
@@ -1512,6 +1596,28 @@ export default function AmemPage() {
                 </div>
               </Card>
             </motion.div>
+          ) : generationErrorByLang[selectedLang] ? (
+            <Card className="p-8 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-amber-500/30 shadow-xl text-center flex flex-col items-center justify-center space-y-4 min-h-[260px]">
+              <Sparkles className="h-8 w-8 text-amber-500" />
+              <div className="space-y-1 max-w-sm">
+                <h3 className="text-base font-headline font-bold text-slate-900 dark:text-white">
+                  {isEn ? 'Waiting for a brand-new capsule' : 'Capsule inédite en attente'}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {generationErrorByLang[selectedLang]}
+                </p>
+              </div>
+              <Button
+                type="button"
+                onClick={() => {
+                  setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                  setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                }}
+                className="rounded-2xl font-bold text-xs px-5 h-10 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
+              >
+                {isEn ? 'Retry fresh capsule' : 'Réessayer une capsule inédite'}
+              </Button>
+            </Card>
           ) : null}
         </div>
       )}

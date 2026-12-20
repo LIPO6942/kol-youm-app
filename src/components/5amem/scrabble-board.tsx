@@ -16,12 +16,15 @@ import {
 import {
   computeScrabbleHintPenalty,
   getScrabbleHintPenaltyForNthHint,
+  computeScrabbleWrongAttemptPenalty,
+  getScrabbleWrongAttemptPenaltyForNthMistake,
   formatSchoolGradeScore,
 } from '@/lib/5amem/capsule-grading';
 
 export interface ScrabbleSolveMetrics {
   hintsUsed: number;
   revealedSolution: boolean;
+  wrongAttempts: number;
 }
 
 interface ScrabbleBoardProps {
@@ -188,32 +191,94 @@ export default function ScrabbleBoard({
       })) as TileItem[],
       expectedSequence: cleanTarget.split(''),
     };
-  }, [cleanTarget, extraLetters, isBlocksMode, isPrefilledMode]);
+  }, [cleanTarget, extraLetters, isBlocksMode, isPrefilledMode, isVowelsLockedMode]);
 
   const [availableTiles, setAvailableTiles] = useState<TileItem[]>(initialRackTiles);
   const [placedSlots, setPlacedSlots] = useState<(TileItem | null)[]>(initialSlots);
   const [isSolved, setIsSolved] = useState(false);
   const [shakeError, setShakeError] = useState(false);
   const [hintStep, setHintStep] = useState(0);
+  const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [lastWrongPenalty, setLastWrongPenalty] = useState<number | null>(null);
   const [showSecondaryClue, setShowSecondaryClue] = useState(false);
   const [highlightedTileIds, setHighlightedTileIds] = useState<Set<string>>(() => new Set());
   const hintStepRef = React.useRef(hintStep);
   hintStepRef.current = hintStep;
+  const wrongAttemptsRef = React.useRef(0);
+  const isSolvedRef = React.useRef(false);
+  isSolvedRef.current = isSolved;
+  const onSuccessRef = React.useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
+  const pendingTimersRef = React.useRef<number[]>([]);
 
   useEffect(() => {
+    return () => {
+      pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
+      pendingTimersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    pendingTimersRef.current.forEach((id) => window.clearTimeout(id));
+    pendingTimersRef.current = [];
     setAvailableTiles(initialRackTiles);
     setPlacedSlots(initialSlots);
     setIsSolved(false);
+    isSolvedRef.current = false;
     setShakeError(false);
     setHintStep(0);
     hintStepRef.current = 0;
+    wrongAttemptsRef.current = 0;
+    setWrongAttempts(0);
+    setLastWrongPenalty(null);
     setShowSecondaryClue(false);
     setHighlightedTileIds(new Set());
   }, [initialRackTiles, initialSlots]);
 
+  const evaluateFullBoard = useCallback(
+    (nextSlots: Array<TileItem | null>, isUserSubmission: boolean) => {
+      if (isSolvedRef.current) return;
+      if (!nextSlots.every((s) => s !== null)) return;
+
+      const currentWord = nextSlots.map((s) => s?.letter || '').join('');
+      if (currentWord === cleanTarget) {
+        isSolvedRef.current = true;
+        setIsSolved(true);
+        setLastWrongPenalty(null);
+        soundFX.playSuccess();
+        const usedHints = hintStepRef.current;
+        const attempts = wrongAttemptsRef.current;
+        const timerId = window.setTimeout(() => {
+          onSuccessRef.current({
+            hintsUsed: usedHints,
+            revealedSolution: false,
+            wrongAttempts: attempts,
+          });
+        }, 550);
+        pendingTimersRef.current.push(timerId);
+      } else if (isUserSubmission) {
+        const nextWrong = wrongAttemptsRef.current + 1;
+        const previousPenalty = computeScrabbleWrongAttemptPenalty(wrongAttemptsRef.current);
+        const nextPenalty = computeScrabbleWrongAttemptPenalty(nextWrong);
+        const marginalPenalty = Math.max(
+          0,
+          Math.round((nextPenalty - previousPenalty) * 2) / 2
+        );
+        wrongAttemptsRef.current = nextWrong;
+        setWrongAttempts(nextWrong);
+        setLastWrongPenalty(marginalPenalty > 0 ? marginalPenalty : getScrabbleWrongAttemptPenaltyForNthMistake(nextWrong));
+        soundFX.playError();
+        setShakeError(true);
+        const timerId = window.setTimeout(() => setShakeError(false), 500);
+        pendingTimersRef.current.push(timerId);
+      }
+    },
+    [cleanTarget]
+  );
+
   const handleSelectTile = useCallback(
     (tile: TileItem) => {
-      if (isSolved) return;
+      if (isSolvedRef.current) return;
       const firstEmptyIndex = placedSlots.findIndex((s) => s === null);
       if (firstEmptyIndex === -1) return;
 
@@ -223,13 +288,14 @@ export default function ScrabbleBoard({
       nextSlots[firstEmptyIndex] = tile;
       setPlacedSlots(nextSlots);
       setAvailableTiles((prev) => prev.filter((t) => t.id !== tile.id));
+      evaluateFullBoard(nextSlots, true);
     },
-    [placedSlots, isSolved]
+    [placedSlots, evaluateFullBoard]
   );
 
   const handleRemoveTile = useCallback(
     (index: number) => {
-      if (isSolved) return;
+      if (isSolvedRef.current) return;
       const tile = placedSlots[index];
       if (!tile || tile.locked) return;
 
@@ -240,32 +306,11 @@ export default function ScrabbleBoard({
       setPlacedSlots(nextSlots);
       setAvailableTiles((prev) => [...prev, tile]);
     },
-    [placedSlots, isSolved]
+    [placedSlots]
   );
 
-  useEffect(() => {
-    const isFull = placedSlots.every((s) => s !== null);
-    if (!isFull) return;
-
-    const currentWord = placedSlots.map((s) => s?.letter || '').join('');
-    if (currentWord === cleanTarget) {
-      if (!isSolved) {
-        setIsSolved(true);
-        soundFX.playSuccess();
-        const usedHints = hintStepRef.current;
-        setTimeout(() => {
-          onSuccess({ hintsUsed: usedHints, revealedSolution: false });
-        }, 550);
-      }
-    } else {
-      soundFX.playError();
-      setShakeError(true);
-      setTimeout(() => setShakeError(false), 500);
-    }
-  }, [placedSlots, cleanTarget, isSolved, onSuccess]);
-
   const handleReset = () => {
-    if (isSolved) return;
+    if (isSolvedRef.current) return;
     setPlacedSlots(initialSlots);
     setAvailableTiles(initialRackTiles);
   };
@@ -321,6 +366,7 @@ export default function ScrabbleBoard({
       }
       return withoutPlaced;
     });
+    evaluateFullBoard(nextSlots, false);
   };
 
   const handleGiveClue = () => {
@@ -362,12 +408,20 @@ export default function ScrabbleBoard({
     }));
     setPlacedSlots(solutionTiles);
     setAvailableTiles([]);
+    isSolvedRef.current = true;
     setIsSolved(true);
+    setLastWrongPenalty(null);
     soundFX.playSuccess();
     const usedHints = hintStepRef.current;
-    setTimeout(() => {
-      onSuccess({ hintsUsed: usedHints, revealedSolution: true });
+    const attempts = wrongAttemptsRef.current;
+    const timerId = window.setTimeout(() => {
+      onSuccessRef.current({
+        hintsUsed: usedHints,
+        revealedSolution: true,
+        wrongAttempts: attempts,
+      });
     }, 650);
+    pendingTimersRef.current.push(timerId);
   };
 
   return (
@@ -536,20 +590,45 @@ export default function ScrabbleBoard({
       {/* Actions */}
       {!isSolved && (
         <div className="space-y-2 pt-0.5">
-          {hintStep > 0 && (
-            <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 flex-wrap">
-              <span>
-                {isEn
-                  ? `${hintStep} hint${hintStep > 1 ? 's' : ''} used`
-                  : `${hintStep} indice${hintStep > 1 ? 's' : ''} utilisé${hintStep > 1 ? 's' : ''}`}
-              </span>
-              <span className="font-bold">
-                {isEn
-                  ? `Penalty: −${formatSchoolGradeScore(computeScrabbleHintPenalty(hintStep), 'en')} pt`
-                  : `Pénalité : −${formatSchoolGradeScore(computeScrabbleHintPenalty(hintStep), 'fr')} pt`}
-              </span>
-            </div>
-          )}
+          {(hintStep > 0 || wrongAttempts > 0) && (() => {
+            const hintPenalty = computeScrabbleHintPenalty(hintStep);
+            const wrongPenalty = computeScrabbleWrongAttemptPenalty(wrongAttempts);
+            const totalPenalty = Math.round((hintPenalty + wrongPenalty) * 2) / 2;
+            const summaryParts: string[] = [];
+            if (hintStep > 0) {
+              summaryParts.push(
+                isEn
+                  ? `${hintStep} hint${hintStep > 1 ? 's' : ''}`
+                  : `${hintStep} indice${hintStep > 1 ? 's' : ''}`
+              );
+            }
+            if (wrongAttempts > 0) {
+              summaryParts.push(
+                isEn
+                  ? `${wrongAttempts} wrong attempt${wrongAttempts > 1 ? 's' : ''}`
+                  : `${wrongAttempts} essai${wrongAttempts > 1 ? 's' : ''} faux`
+              );
+            }
+            return (
+              <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 flex-wrap">
+                <span>
+                  {summaryParts.join(' • ')}
+                  {shakeError && lastWrongPenalty !== null && (
+                    <span className="ml-1.5 font-bold">
+                      {isEn
+                        ? `(−${formatSchoolGradeScore(lastWrongPenalty, 'en')} pt)`
+                        : `(−${formatSchoolGradeScore(lastWrongPenalty, 'fr')} pt)`}
+                    </span>
+                  )}
+                </span>
+                <span className="font-bold">
+                  {isEn
+                    ? `Penalty: −${formatSchoolGradeScore(totalPenalty, 'en')} pt`
+                    : `Pénalité : −${formatSchoolGradeScore(totalPenalty, 'fr')} pt`}
+                </span>
+              </div>
+            );
+          })()}
 
           <div className="flex items-center justify-between gap-2">
             <Button
