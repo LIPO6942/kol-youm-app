@@ -13,6 +13,11 @@ import {
   selectVowelLockedIndices,
   buildLetterBlocks,
 } from '@/lib/5amem/session-variants';
+import {
+  computeScrabbleHintPenalty,
+  getScrabbleHintPenaltyForNthHint,
+  formatSchoolGradeScore,
+} from '@/lib/5amem/capsule-grading';
 
 export interface ScrabbleSolveMetrics {
   hintsUsed: number;
@@ -201,6 +206,7 @@ export default function ScrabbleBoard({
     setIsSolved(false);
     setShakeError(false);
     setHintStep(0);
+    hintStepRef.current = 0;
     setShowSecondaryClue(false);
     setHighlightedTileIds(new Set());
   }, [initialRackTiles, initialSlots]);
@@ -321,7 +327,7 @@ export default function ScrabbleBoard({
     if (isSolved) return;
 
     // 2e clic sur Indice : autre explication + coloration en VERT des tuiles utiles (en blocs ou lettres)
-    if (hintStep === 1) {
+    if (hintStepRef.current === 1) {
       soundFX.playTileClick();
       if (isBlocksMode) {
         const blockIds = [...placedSlots.filter((s): s is TileItem => Boolean(s)), ...availableTiles]
@@ -333,13 +339,16 @@ export default function ScrabbleBoard({
         setHighlightedTileIds(new Set(wordTileIds));
       }
       setShowSecondaryClue(true);
+      hintStepRef.current = 2;
       setHintStep(2);
       return;
     }
 
     // 1er clic et 3e+ clics : placer une lettre/bloc exact
     placeOneMissingLetter();
-    setHintStep((prev) => prev + 1);
+    const nextHintStep = hintStepRef.current + 1;
+    hintStepRef.current = nextHintStep;
+    setHintStep(nextHintStep);
   };
 
   const handleRevealSolution = () => {
@@ -526,53 +535,74 @@ export default function ScrabbleBoard({
 
       {/* Actions */}
       {!isSolved && (
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleReset}
-            className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white gap-1.5 h-8"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>{isEn ? 'Reset' : 'Réinitialiser'}</span>
-          </Button>
-
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleGiveClue}
-              className={cn(
-                'text-xs rounded-xl backdrop-blur-md gap-1.5 h-8',
-                hintStep === 1
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20'
-                  : 'bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10'
-              )}
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
+        <div className="space-y-2 pt-0.5">
+          {hintStep > 0 && (
+            <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 flex-wrap">
               <span>
-                {hintStep === 1
-                  ? isEn
-                    ? '2nd Hint'
-                    : '2e indice'
-                  : isEn
-                    ? 'Hint'
-                    : 'Indice'}
+                {isEn
+                  ? `${hintStep} hint${hintStep > 1 ? 's' : ''} used`
+                  : `${hintStep} indice${hintStep > 1 ? 's' : ''} utilisé${hintStep > 1 ? 's' : ''}`}
               </span>
-            </Button>
+              <span className="font-bold">
+                {isEn
+                  ? `Penalty: −${formatSchoolGradeScore(computeScrabbleHintPenalty(hintStep), 'en')} pt`
+                  : `Pénalité : −${formatSchoolGradeScore(computeScrabbleHintPenalty(hintStep), 'fr')} pt`}
+              </span>
+            </div>
+          )}
 
+          <div className="flex items-center justify-between gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={handleRevealSolution}
+              onClick={handleReset}
               className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white gap-1.5 h-8"
             >
-              <Eye className="h-3.5 w-3.5" />
-              <span>Solution</span>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{isEn ? 'Reset' : 'Réinitialiser'}</span>
             </Button>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleGiveClue}
+                className={cn(
+                  'text-xs rounded-xl backdrop-blur-md gap-1.5 h-8',
+                  hintStep === 1
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20'
+                    : 'bg-white/60 dark:bg-white/5 border-slate-200 dark:border-white/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10'
+                )}
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                <span>
+                  {(() => {
+                    const nextPen = computeScrabbleHintPenalty(hintStep) < 3
+                      ? getScrabbleHintPenaltyForNthHint(hintStep + 1)
+                      : 0;
+                    const penLabel = nextPen > 0
+                      ? ` (−${formatSchoolGradeScore(nextPen, language)})`
+                      : '';
+                    return hintStep === 1
+                      ? `${isEn ? '2nd Hint' : '2e indice'}${penLabel}`
+                      : `${isEn ? 'Hint' : 'Indice'}${penLabel}`;
+                  })()}
+                </span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleRevealSolution}
+                className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white gap-1.5 h-8"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Solution</span>
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -3,7 +3,16 @@ import { getStoredMovieRanking, type UserProfile, type VisitLog, type SeenMovie,
 import { analyzeMonthlyMovieTastes, MonthlyMovieTasteAnalysis } from '@/lib/movie-genre-analyzer';
 import type { DuelMovieItem } from '@/lib/movie-duel-engine';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
-import { getLearnedWordsForMonth, type MonthLearnedWordsSummary } from '@/lib/5amem/capsule-storage';
+import {
+  getLearnedWordsForMonth,
+  getCompletedCapsules,
+  mergeCompletedCapsules,
+  type MonthLearnedWordsSummary,
+} from '@/lib/5amem/capsule-storage';
+import {
+  computeMonthlyGradeCertificate,
+  type MonthlyGradeCertificate,
+} from '@/lib/5amem/capsule-grading';
 
 export type CinemaSession = {
   title: string;
@@ -82,6 +91,7 @@ export type WrapUpStats = {
   totalMovies: number; // Sum of both for Persona
   userPersona: string;
   learnedWordsSummary?: MonthLearnedWordsSummary;
+  monthlyGrades?: MonthlyGradeCertificate;
   evolution?: {
     prevTotalOutings: number;
     prevTotalMovies: number;
@@ -876,8 +886,15 @@ export function useMonthlyWrapUp(
       streak,
     };
 
-    // If there's absolutely NO activity, return a ghost persona instead of null
-    if (totalOutings === 0 && totalMovies === 0) {
+    const mergedCapsules = mergeCompletedCapsules(
+      getCompletedCapsules(),
+      user.completedCapsules
+    );
+    const learnedWordsSummary = getLearnedWordsForMonth(targetYear, targetMonth, mergedCapsules);
+    const monthlyGrades = computeMonthlyGradeCertificate(mergedCapsules, targetYear, targetMonth);
+
+    // If there's absolutely NO activity (nor 5amem capsules), return a ghost persona instead of null
+    if (totalOutings === 0 && totalMovies === 0 && monthlyGrades.totalGraded === 0 && learnedWordsSummary.totalWordsLearned === 0) {
       return {
         monthIndex: targetMonth,
         monthName: `${MONTH_NAMES[targetMonth]} ${targetYear}`,
@@ -895,8 +912,6 @@ export function useMonthlyWrapUp(
         userPersona: "Le Fantôme Discret 👻"
       };
     }
-
-    const learnedWordsSummary = getLearnedWordsForMonth(targetYear, targetMonth);
 
     return {
       monthIndex: targetMonth,
@@ -929,6 +944,7 @@ export function useMonthlyWrapUp(
       totalMovies,
       userPersona,
       learnedWordsSummary: learnedWordsSummary.totalWordsLearned > 0 ? learnedWordsSummary : undefined,
+      monthlyGrades: monthlyGrades.totalGraded > 0 ? monthlyGrades : undefined,
       evolution
     };
 

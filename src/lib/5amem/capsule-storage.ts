@@ -173,8 +173,12 @@ export interface MonthLearnedWordsSummary {
   totalDaysActive: number;
 }
 
-export function getLearnedWordsForMonth(year: number, monthIndex: number): MonthLearnedWordsSummary {
-  const all = getCompletedCapsules();
+export function getLearnedWordsForMonth(
+  year: number,
+  monthIndex: number,
+  extraCapsules: CompletedCapsuleRecord[] = []
+): MonthLearnedWordsSummary {
+  const all = mergeCompletedCapsules(getCompletedCapsules(), extraCapsules);
 
   const monthRecords = all.filter(c => {
     if (!c.date) return false;

@@ -137,9 +137,14 @@ export default function CarnetSavoirsModal({
                               </Badge>
                             )}
                           </div>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                            {r.date}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {r.schoolGrade && (
+                              <SchoolGradeStamp grade={r.schoolGrade} language={lang} compact mini />
+                            )}
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                              {r.date}
+                            </span>
+                          </div>
                         </div>
                         <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
                           {r.rareWord?.definition}
@@ -169,9 +174,14 @@ export default function CarnetSavoirsModal({
                           <span className="font-bold text-slate-900 dark:text-white text-xs">
                             « {r.expression?.phrase} »
                           </span>
-                          <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0 shrink-0">
-                            {lang === 'en' ? 'English' : 'Français'}
-                          </Badge>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {r.schoolGrade && (
+                              <SchoolGradeStamp grade={r.schoolGrade} language={lang} compact mini />
+                            )}
+                            <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0 shrink-0">
+                              {lang === 'en' ? 'English' : 'Français'}
+                            </Badge>
+                          </div>
                         </div>
                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                           {r.expression?.meaning}
@@ -210,7 +220,7 @@ export default function CarnetSavoirsModal({
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono text-slate-500 dark:text-slate-400">
                             {r.schoolGrade && (
-                              <SchoolGradeStamp grade={r.schoolGrade} language={lang} compact />
+                              <SchoolGradeStamp grade={r.schoolGrade} language={lang} compact mini />
                             )}
                             <span>{r.date}</span>
                             <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-300 transition-colors" />

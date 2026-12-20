@@ -25,6 +25,7 @@ import { MovieDuelModal } from '@/components/tfarrej/MovieDuelModal';
 import { calculateRankMovements, type DuelMovieItem } from '@/lib/movie-duel-engine';
 import { CategoryTabs, CategoryBadge } from '@/components/tfarrej/movie-category-picker';
 import { guessMovieCategory } from '@/lib/movie-category-utils';
+import { formatSchoolGradeScore } from '@/lib/5amem/capsule-grading';
 
 type Props = {
   user: UserProfile | null;
@@ -500,6 +501,7 @@ export function MonthlyWrapUpModal({ user, isOpen, onClose, targetDate: passedTa
     stats.movies && (effectiveRanking?.hasUpdatesSincePublish || stats.movies.hasUpdatesSincePublish) ? 'movies_updated' : null,
     stats.series && stats.series.total > 0 ? 'series' : null,
     (stats.momentyMoments && stats.momentyMoments.length > 0) || stats.featuredMomentyImage || (carCareStats && carCareStats.mileage > 0) ? 'momenty' : null,
+    stats.monthlyGrades && stats.monthlyGrades.totalGraded > 0 ? 'attestation' : null,
     'verdict',
   ].filter(Boolean) as string[] : [];
 
@@ -1741,6 +1743,140 @@ export function MonthlyWrapUpModal({ user, isOpen, onClose, targetDate: passedTa
                   </SlideContainer>
                 )}
 
+                {/* ══ ATTESTATION 5AMEM (MOYENNES PAR LANGUE) ═════════════════ */}
+                {slides[currentSlide] === 'attestation' && stats.monthlyGrades && (
+                  <SlideContainer key="attestation" className="bg-gradient-to-b from-[#1a1523] via-[#13172a] to-[#0a0c14]">
+                    <FloatingOrbs colors={['#b45309', '#991b1b', '#1d4ed8']} />
+                    <Particles count={16} />
+                    <motion.div
+                      variants={containerVariants}
+                      initial="hidden"
+                      animate="show"
+                      className="relative z-10 w-full max-w-[330px]"
+                    >
+                      {/* Feuille parchemin / relevé officiel style attestation */}
+                      <div className="relative rounded-[26px] bg-gradient-to-b from-[#fdf8ee] via-[#faf2e1] to-[#f4e7cd] text-slate-900 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.6)] border-2 border-amber-700/45 overflow-hidden">
+                        {/* Double filet décoratif d'attestation */}
+                        <div className="pointer-events-none absolute inset-2 rounded-[19px] border border-amber-800/30" />
+                        {/* Lignes subtiles façon copie de lycée */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 opacity-[0.14]"
+                          style={{
+                            backgroundImage:
+                              'repeating-linear-gradient(to bottom, transparent 0px, transparent 21px, rgba(37, 99, 235, 0.35) 22px)',
+                          }}
+                        />
+
+                        <div className="relative z-10 space-y-3.5 text-center">
+                          {/* En-tête officiel */}
+                          <motion.div variants={iconVariants} className="flex flex-col items-center gap-1">
+                            <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center shadow-md border-2 border-amber-200/80">
+                              <Award className="w-5 h-5 text-white" />
+                            </div>
+                            <p className="text-[8.5px] uppercase tracking-[0.28em] font-black text-amber-900/75 mt-1">
+                              Kol Youm • Académie 5amem
+                            </p>
+                            <h2 className="text-xl font-serif font-black text-slate-900 tracking-tight leading-none">
+                              Attestation Mensuelle
+                            </h2>
+                            <p className="text-[11px] font-semibold text-amber-900/80 capitalize">
+                              {stats.monthName}
+                            </p>
+                          </motion.div>
+
+                          <div className="w-16 h-px bg-amber-800/30 mx-auto" />
+
+                          {/* Relevé de notes par langue */}
+                          <div className="space-y-2.5 text-left">
+                            {([stats.monthlyGrades.fr, stats.monthlyGrades.en] as const)
+                              .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+                              .map((entry) => {
+                                const isEnEntry = entry.language === 'en';
+                                const avgStr = formatSchoolGradeScore(entry.average, entry.language);
+                                const bestStr = formatSchoolGradeScore(entry.best, entry.language);
+                                return (
+                                  <motion.div
+                                    key={entry.language}
+                                    variants={itemVariants}
+                                    className="rounded-2xl bg-white/75 border border-amber-900/20 px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2.5"
+                                  >
+                                    <div className="min-w-0 space-y-0.5">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-[9px] uppercase font-black tracking-wider px-1.5 py-0.5 rounded bg-slate-900 text-amber-200">
+                                          {isEnEntry ? 'English' : 'Français'}
+                                        </span>
+                                        <span className="text-[9.5px] font-semibold text-slate-600">
+                                          {entry.count} {isEnEntry ? (entry.count > 1 ? 'capsules' : 'capsule') : (entry.count > 1 ? 'capsules' : 'capsule')}
+                                        </span>
+                                      </div>
+                                      <p className="font-manuscript text-base font-bold text-red-700 leading-tight -rotate-1">
+                                        « {entry.appreciation} »
+                                      </p>
+                                      <p className="text-[9.5px] text-slate-600 font-medium">
+                                        {entry.mention} • {isEnEntry ? 'Best:' : 'Max :'} {bestStr}/20
+                                      </p>
+                                    </div>
+
+                                    {/* Moyenne manuscrite entourée au stylo rouge */}
+                                    <div className="relative shrink-0 px-2.5 py-1.5 -rotate-6 select-none flex items-center justify-center">
+                                      <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 120 68"
+                                        className="absolute inset-0 w-full h-full text-red-600/80 pointer-events-none"
+                                        fill="none"
+                                      >
+                                        <path
+                                          d="M14 35 C 12 14, 42 5, 74 7 C 103 9, 114 23, 110 40 C 106 56, 75 63, 44 60 C 18 57, 7 45, 16 28"
+                                          stroke="currentColor"
+                                          strokeWidth="2.8"
+                                          strokeLinecap="round"
+                                        />
+                                        <path
+                                          d="M26 57 C 52 55, 84 53, 102 49"
+                                          stroke="currentColor"
+                                          strokeWidth="2.2"
+                                          strokeLinecap="round"
+                                        />
+                                      </svg>
+                                      <div className="relative z-10 font-manuscript font-bold text-red-600 leading-none flex items-baseline">
+                                        <span className="text-3xl tracking-tight">{avgStr}</span>
+                                        <span className="text-sm opacity-85 ml-0.5">/20</span>
+                                      </div>
+                                    </div>
+                                  </motion.div>
+                                );
+                              })}
+                          </div>
+
+                          {/* Pied de certificat : signature manuscrite + tampon */}
+                          <motion.div
+                            variants={itemVariants}
+                            className="pt-2 border-t border-amber-900/20 flex items-end justify-between gap-2 text-left"
+                          >
+                            <div>
+                              <p className="text-[8.5px] uppercase tracking-widest text-slate-500 font-bold">
+                                Visa de la Direction
+                              </p>
+                              <p className="font-manuscript text-lg font-bold text-slate-800 leading-none -rotate-2">
+                                Kol Youm — 5amem
+                              </p>
+                            </div>
+                            <div className="w-12 h-12 rounded-full border-2 border-dashed border-red-600/65 text-red-700 flex flex-col items-center justify-center rotate-12 bg-red-500/[0.04] shrink-0">
+                              <span className="text-[7px] font-black uppercase tracking-wider leading-none">
+                                Certifié
+                              </span>
+                              <span className="font-manuscript text-xs font-bold leading-none mt-0.5">
+                                {stats.monthlyGrades.totalGraded}★
+                              </span>
+                            </div>
+                          </motion.div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </SlideContainer>
+                )}
+
                 {/* ══ VERDICT (BILAN OFFICIEL) ══════════════════════════════════ */}
                 {slides[currentSlide] === 'verdict' && (
                   <SlideContainer key="verdict" className="bg-gradient-to-b from-slate-900 via-indigo-950 to-black">
@@ -1822,41 +1958,79 @@ export function MonthlyWrapUpModal({ user, isOpen, onClose, targetDate: passedTa
                           </motion.div>
                         )}
 
-                        {/* ── SECTION 5AMEM : MOTS APPRIS CE MOIS ── */}
-                        {stats.learnedWordsSummary && stats.learnedWordsSummary.totalWordsLearned > 0 && (
+                        {/* ── SECTION 5AMEM : MOTS APPRIS & MOYENNES DU MOIS ── */}
+                        {((stats.learnedWordsSummary && stats.learnedWordsSummary.totalWordsLearned > 0) ||
+                          (stats.monthlyGrades && stats.monthlyGrades.totalGraded > 0)) && (() => {
+                          const hasLearnedWords = Boolean(
+                            stats.learnedWordsSummary && stats.learnedWordsSummary.totalWordsLearned > 0
+                          );
+                          return (
                           <motion.div
                             variants={itemVariants}
-                            onClick={() => setShowLearnedWordsModal(true)}
-                            className="col-span-2 bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-500/15 rounded-2xl p-3 border border-amber-400/30 backdrop-blur-sm cursor-pointer hover:border-amber-400/50 transition-all space-y-2 shadow-sm"
+                            onClick={hasLearnedWords ? () => setShowLearnedWordsModal(true) : undefined}
+                            className={`col-span-2 bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-500/15 rounded-2xl p-3 border border-amber-400/30 backdrop-blur-sm transition-all space-y-2 shadow-sm ${
+                              hasLearnedWords ? 'cursor-pointer hover:border-amber-400/50' : ''
+                            }`}
                           >
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                               <span className="text-[10px] uppercase font-bold text-amber-300 tracking-wider flex items-center gap-1.5">
                                 <span>🧠</span>
-                                <span>5amem • {stats.learnedWordsSummary.totalWordsLearned} mot{stats.learnedWordsSummary.totalWordsLearned > 1 ? 's' : ''} appris</span>
-                              </span>
-                              <span className="text-[9px] text-amber-300/80 font-semibold underline underline-offset-2">
-                                Voir la liste
-                              </span>
-                            </div>
-
-                            {/* Mini-tuiles élégantes */}
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              {stats.learnedWordsSummary.wordsList.slice(0, 4).map((w, idx) => (
-                                <span
-                                  key={idx}
-                                  className="px-2 py-0.5 rounded-lg bg-amber-100/90 text-amber-950 font-headline font-black text-[11px] shadow-xs border border-amber-300/80"
-                                >
-                                  {w.word}
+                                <span>
+                                  5amem
+                                  {hasLearnedWords && stats.learnedWordsSummary
+                                    ? ` • ${stats.learnedWordsSummary.totalWordsLearned} mot${stats.learnedWordsSummary.totalWordsLearned > 1 ? 's' : ''} appris`
+                                    : ''}
                                 </span>
-                              ))}
-                              {stats.learnedWordsSummary.wordsList.length > 4 && (
-                                <span className="px-2 py-0.5 rounded-lg bg-white/10 text-white/80 font-medium text-[10px] border border-white/15">
-                                  +{stats.learnedWordsSummary.wordsList.length - 4} autres
+                              </span>
+                              {hasLearnedWords && (
+                                <span className="text-[9px] text-amber-300/80 font-semibold underline underline-offset-2 shrink-0">
+                                  Voir la liste
                                 </span>
                               )}
                             </div>
+
+                            {stats.monthlyGrades && stats.monthlyGrades.totalGraded > 0 && (
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {stats.monthlyGrades.fr && (
+                                  <span className="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-lg bg-[#fdf8ee]/95 border border-red-500/40 text-red-600 text-[10px] font-bold shadow-2xs">
+                                    <span className="uppercase tracking-wider text-slate-700 text-[8.5px]">FR</span>
+                                    <span className="font-manuscript text-sm font-bold leading-none">
+                                      {formatSchoolGradeScore(stats.monthlyGrades.fr.average, 'fr')}/20
+                                    </span>
+                                  </span>
+                                )}
+                                {stats.monthlyGrades.en && (
+                                  <span className="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-lg bg-[#fdf8ee]/95 border border-red-500/40 text-red-600 text-[10px] font-bold shadow-2xs">
+                                    <span className="uppercase tracking-wider text-slate-700 text-[8.5px]">EN</span>
+                                    <span className="font-manuscript text-sm font-bold leading-none">
+                                      {formatSchoolGradeScore(stats.monthlyGrades.en.average, 'en')}/20
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Mini-tuiles élégantes */}
+                            {stats.learnedWordsSummary && stats.learnedWordsSummary.wordsList.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {stats.learnedWordsSummary.wordsList.slice(0, 4).map((w, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="px-2 py-0.5 rounded-lg bg-amber-100/90 text-amber-950 font-headline font-black text-[11px] shadow-xs border border-amber-300/80"
+                                  >
+                                    {w.word}
+                                  </span>
+                                ))}
+                                {stats.learnedWordsSummary.wordsList.length > 4 && (
+                                  <span className="px-2 py-0.5 rounded-lg bg-white/10 text-white/80 font-medium text-[10px] border border-white/15">
+                                    +{stats.learnedWordsSummary.wordsList.length - 4} autres
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </motion.div>
-                        )}
+                          );
+                        })()}
 
                         {/* Full-width: Côté Assiette + Boisson (Clean food only!) */}
                         <motion.div variants={itemVariants} className="col-span-2 bg-white/8 rounded-2xl p-3.5 backdrop-blur-sm border border-white/8 flex items-center justify-between">

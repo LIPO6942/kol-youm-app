@@ -26,12 +26,14 @@ import {
   Layers,
 } from 'lucide-react';
 import SpecialBadgePill from './special-badge-pill';
+import SchoolGradeStamp from './school-grade-stamp';
 import type {
   DailyCapsule,
   CompletedCapsuleRecord,
   ExpressionLanguage,
   CapsuleSessionVariants,
   SimilarUnseenSuggestion,
+  CapsuleSchoolGrade,
 } from '@/lib/5amem/capsule-types';
 import ScrabbleBoard, { type ScrabbleSolveMetrics } from './scrabble-board';
 import StepExpressionChat from './step-expression-chat';
@@ -57,6 +59,7 @@ interface CapsuleTunnelProps {
   capsule: DailyCapsule;
   isBonus?: boolean;
   sessionVariants?: CapsuleSessionVariants;
+  lastSchoolGrade?: CapsuleSchoolGrade | null;
   onComplete: (record: CompletedCapsuleRecord) => void;
   onClose: () => void;
 }
@@ -74,6 +77,7 @@ export default function CapsuleTunnel({
   capsule,
   isBonus = false,
   sessionVariants,
+  lastSchoolGrade = null,
   onComplete,
   onClose,
 }: CapsuleTunnelProps) {
@@ -379,6 +383,12 @@ export default function CapsuleTunnel({
           <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300 line-clamp-1">
             « {capsule.tagline} »
           </p>
+        )}
+        {lastSchoolGrade && (
+          <div className="inline-flex items-center gap-1.5 mt-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+            <span>{isEn ? 'Last grade:' : 'Dernière note :'}</span>
+            <SchoolGradeStamp grade={lastSchoolGrade} language={lang} compact mini />
+          </div>
         )}
       </div>
 

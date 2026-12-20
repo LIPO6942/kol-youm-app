@@ -73,6 +73,7 @@ import {
   getDifficultyLevelForLanguage,
   getCapsuleDifficultySpec,
 } from '@/lib/5amem/capsule-difficulty';
+import SchoolGradeStamp from '@/components/5amem/school-grade-stamp';
 import {
   selectSpecialCapsuleContext,
   extractVisitedCountries,
@@ -1080,6 +1081,34 @@ export default function AmemPage() {
   const completedTodayCount =
     (completedByLang.fr ? 1 : 0) + (completedByLang.en ? 1 : 0);
 
+  const lastGradedByLang = React.useMemo(() => {
+    const allCompleted = mergeCompletedCapsules(
+      getCompletedCapsules(),
+      userProfile?.completedCapsules
+    );
+    const findLatest = (targetLang: ExpressionLanguage): CompletedCapsuleRecord | null => {
+      const graded = allCompleted
+        .filter(
+          (c) =>
+            (c.language || c.expression?.lang || 'fr') === targetLang &&
+            c.schoolGrade &&
+            typeof c.schoolGrade.score === 'number'
+        )
+        .sort((a, b) => {
+          const timeDiff = (Number(b.completedAt) || 0) - (Number(a.completedAt) || 0);
+          if (timeDiff !== 0) return timeDiff;
+          return String(b.date || '').localeCompare(String(a.date || ''));
+        });
+      return graded[0] || null;
+    };
+    return {
+      fr: findLatest('fr'),
+      en: findLatest('en'),
+    };
+  }, [userProfile?.completedCapsules, completedByLang.fr, completedByLang.en]);
+
+  const lastGradedForSelected = lastGradedByLang[selectedLang];
+
   const bonusUnlocked = Boolean(
     (completedByLang.fr || completedByLang.en) && isBonusUnlockedForStreak(streak)
   );
@@ -1289,6 +1318,22 @@ export default function AmemPage() {
                     <p className="text-xs text-slate-500 dark:text-slate-300 italic font-serif">
                       « {currentCapsule.tagline} »
                     </p>
+                    {lastGradedForSelected?.schoolGrade && (
+                      <div className="flex items-center justify-center gap-1.5 pt-1">
+                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                          {isEn ? 'Last grade:' : 'Dernière note :'}
+                        </span>
+                        <SchoolGradeStamp
+                          grade={lastGradedForSelected.schoolGrade}
+                          language={selectedLang}
+                          compact
+                          mini
+                        />
+                        <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500">
+                          {lastGradedForSelected.date}
+                        </span>
+                      </div>
+                    )}
                     <p className="text-[10px] font-medium text-indigo-700 dark:text-indigo-300 pt-0.5">
                       {isEn ? 'Session mix: ' : 'Variante de cette session : '}
                       {describeSessionVariants(sessionVariants, selectedLang, {
@@ -1500,6 +1545,7 @@ export default function AmemPage() {
         <CapsuleTunnel
           capsule={currentCapsule}
           sessionVariants={sessionVariants}
+          lastSchoolGrade={lastGradedForSelected?.schoolGrade || null}
           onComplete={handleCapsuleCompleted}
           onClose={() => setIsTunnelOpen(false)}
         />
@@ -1511,6 +1557,7 @@ export default function AmemPage() {
           capsule={bonusCapsule}
           isBonus
           sessionVariants={sessionVariants}
+          lastSchoolGrade={lastGradedByLang[bonusCapsule.language || selectedLang]?.schoolGrade || null}
           onComplete={handleBonusCompleted}
           onClose={() => setIsBonusTunnelOpen(false)}
         />

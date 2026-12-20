@@ -1,4 +1,8 @@
-import type { CapsuleSchoolGrade, ExpressionLanguage } from '@/lib/5amem/capsule-types';
+import type {
+  CapsuleSchoolGrade,
+  CompletedCapsuleRecord,
+  ExpressionLanguage,
+} from '@/lib/5amem/capsule-types';
 
 export interface CapsuleGradingInput {
   language: ExpressionLanguage;
@@ -45,6 +49,86 @@ export function computeOrderSequencePenalty(mistakeCount: number): number {
 }
 
 /**
+ * Pénalité marginale appliquée lors du N-ième indice (hint) dans le puzzle final Scrabble :
+ * 1er indice : 0.5 pt, 2e indice : 1 pt (cumul 1.5), 3e+ : 0.5 pt chacun (plafond 3 pts).
+ */
+export function getScrabbleHintPenaltyForNthHint(nthHint: number): number {
+  if (!Number.isFinite(nthHint) || nthHint <= 0) return 0;
+  const n = Math.floor(nthHint);
+  if (n === 1) return 0.5;
+  if (n === 2) return 1;
+  return 0.5;
+}
+
+/**
+ * Pénalité cumulée pour `hintsUsed` indices utilisés au puzzle final Scrabble
+ * (0 -> 0, 1 -> 0.5, 2 -> 1.5, 3 -> 2.0, 4 -> 2.5, 5+ -> 3.0).
+ */
+export function computeScrabbleHintPenalty(hintsUsed: number): number {
+  if (!Number.isFinite(hintsUsed) || hintsUsed <= 0) return 0;
+  const count = Math.floor(hintsUsed);
+  let total = 0;
+  for (let i = 1; i <= count; i++) {
+    total += getScrabbleHintPenaltyForNthHint(i);
+    if (total >= 3) return 3;
+  }
+  return Math.min(3, Math.round(total * 2) / 2);
+}
+
+export function getGradeMentionAndAppreciation(
+  score: number,
+  language: ExpressionLanguage
+): { mention: string; appreciation: string } {
+  const isEn = language === 'en';
+  if (score === 20) {
+    return {
+      mention: isEn ? 'Flawless' : 'Félicitations',
+      appreciation: isEn
+        ? 'Outstanding work! Not a single slip.'
+        : 'Copie parfaite ! Zéro faute du début à la fin.',
+    };
+  }
+  if (score >= 18) {
+    return {
+      mention: isEn ? 'Excellent' : 'Félicitations',
+      appreciation: isEn
+        ? 'Excellent work! Sharp mind & fluency.'
+        : 'Excellent travail ! Belle rigueur et intuition.',
+    };
+  }
+  if (score >= 16) {
+    return {
+      mention: isEn ? 'Very Good' : 'Très Bien',
+      appreciation: isEn
+        ? 'Very good grasp, keep this pace!'
+        : 'Très bien ! Ensemble solide et maîtrisé.',
+    };
+  }
+  if (score >= 14) {
+    return {
+      mention: isEn ? 'Good' : 'Bien',
+      appreciation: isEn
+        ? 'Good effort — steady progress.'
+        : 'Bien ! Travail sérieux et régulier.',
+    };
+  }
+  if (score >= 12) {
+    return {
+      mention: isEn ? 'Fair' : 'Assez Bien',
+      appreciation: isEn
+        ? 'Solid attempt, watch the subtle traps.'
+        : 'Assez bien ! Attention aux petits pièges.',
+    };
+  }
+  return {
+    mention: isEn ? 'Keep Going' : 'Encouragements',
+    appreciation: isEn
+      ? 'Keep practicing, next one will shine!'
+      : 'Peut mieux faire, persévère au prochain essai !',
+  };
+}
+
+/**
  * Calcule une note scolaire authentique sur 20 (par demi-points, comme au lycée)
  * propre à la session jouée (Français ou English).
  */
@@ -77,76 +161,91 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
   const wrongCards = Math.max(0, (step4TotalCount || 0) - (step4CorrectCount || 0));
   deduction += Math.min(3, wrongCards * 1);
 
+  const hintPenalty = computeScrabbleHintPenalty(scrabbleHintsUsed);
   if (scrabbleRevealedSolution) {
-    deduction += 3.5;
-  } else if (scrabbleHintsUsed >= 2) {
-    deduction += 1.5;
-  } else if (scrabbleHintsUsed === 1) {
-    deduction += 0.5;
+    deduction += Math.max(3.5, hintPenalty);
+  } else {
+    deduction += hintPenalty;
   }
 
   const rawScore = Math.max(8, Math.min(20, 20 - deduction));
   const roundedScore = Math.round(rawScore * 2) / 2;
+  const { mention, appreciation } = getGradeMentionAndAppreciation(roundedScore, language);
 
-  const isEn = language === 'en';
-
-  if (roundedScore === 20) {
-    return {
-      score: roundedScore,
-      outOf: 20,
-      mention: isEn ? 'Flawless' : 'Félicitations',
-      appreciation: isEn
-        ? 'Outstanding work! Not a single slip.'
-        : 'Copie parfaite ! Zéro faute du début à la fin.',
-    };
-  }
-  if (roundedScore >= 18) {
-    return {
-      score: roundedScore,
-      outOf: 20,
-      mention: isEn ? 'Excellent' : 'Félicitations',
-      appreciation: isEn
-        ? 'Excellent work! Sharp mind & fluency.'
-        : 'Excellent travail ! Belle rigueur et intuition.',
-    };
-  }
-  if (roundedScore >= 16) {
-    return {
-      score: roundedScore,
-      outOf: 20,
-      mention: isEn ? 'Very Good' : 'Très Bien',
-      appreciation: isEn
-        ? 'Very good grasp, keep this pace!'
-        : 'Très bien ! Ensemble solide et maîtrisé.',
-    };
-  }
-  if (roundedScore >= 14) {
-    return {
-      score: roundedScore,
-      outOf: 20,
-      mention: isEn ? 'Good' : 'Bien',
-      appreciation: isEn
-        ? 'Good effort — steady progress.'
-        : 'Bien ! Travail sérieux et régulier.',
-    };
-  }
-  if (roundedScore >= 12) {
-    return {
-      score: roundedScore,
-      outOf: 20,
-      mention: isEn ? 'Fair' : 'Assez Bien',
-      appreciation: isEn
-        ? 'Solid attempt, watch the subtle traps.'
-        : 'Assez bien ! Attention aux petits pièges.',
-    };
-  }
   return {
     score: roundedScore,
     outOf: 20,
-    mention: isEn ? 'Keep Going' : 'Encouragements',
-    appreciation: isEn
-      ? 'Keep practicing, next one will shine!'
-      : 'Peut mieux faire, persévère au prochain essai !',
+    mention,
+    appreciation,
+  };
+}
+
+export interface LanguageGradeSummary {
+  language: ExpressionLanguage;
+  count: number;
+  average: number;
+  best: number;
+  mention: string;
+  appreciation: string;
+}
+
+export interface MonthlyGradeCertificate {
+  monthIndex: number; // 0 to 11
+  year: number;
+  fr: LanguageGradeSummary | null;
+  en: LanguageGradeSummary | null;
+  totalGraded: number;
+}
+
+/**
+ * Calcule le bulletin / attestation mensuelle des notes moyennes par langue (FR et EN séparément).
+ */
+export function computeMonthlyGradeCertificate(
+  capsules: CompletedCapsuleRecord[],
+  year: number,
+  monthIndex: number
+): MonthlyGradeCertificate {
+  const buckets: Record<ExpressionLanguage, number[]> = { fr: [], en: [] };
+
+  for (const c of Array.isArray(capsules) ? capsules : []) {
+    if (!c?.date || !c.schoolGrade || typeof c.schoolGrade.score !== 'number') continue;
+    if (!Number.isFinite(c.schoolGrade.score)) continue;
+    const parts = c.date.split('-');
+    if (parts.length !== 3) continue;
+    const rYear = parseInt(parts[0], 10);
+    const rMonth = parseInt(parts[1], 10) - 1;
+    if (rYear !== year || rMonth !== monthIndex) continue;
+
+    const lang: ExpressionLanguage = c.language || c.expression?.lang || 'fr';
+    buckets[lang === 'en' ? 'en' : 'fr'].push(c.schoolGrade.score);
+  }
+
+  const buildSummary = (lang: ExpressionLanguage): LanguageGradeSummary | null => {
+    const scores = buckets[lang];
+    if (scores.length === 0) return null;
+    const sum = scores.reduce((acc, s) => acc + s, 0);
+    const average = Math.round((sum / scores.length) * 10) / 10;
+    const best = Math.max(...scores);
+    const { mention, appreciation } = getGradeMentionAndAppreciation(average, lang);
+    return {
+      language: lang,
+      count: scores.length,
+      average,
+      best,
+      mention,
+      appreciation,
+    };
+  };
+
+  const fr = buildSummary('fr');
+  const en = buildSummary('en');
+
+  return {
+    monthIndex,
+    year,
+    fr,
+    en,
+    totalGraded: buckets.fr.length + buckets.en.length,
   };
 }
 

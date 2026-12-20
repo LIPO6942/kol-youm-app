@@ -26,8 +26,12 @@ import {
   computeCapsuleSchoolGrade,
   computeOrderSequencePenalty,
   getOrderPenaltyForNthMistake,
+  computeScrabbleHintPenalty,
+  getScrabbleHintPenaltyForNthHint,
+  computeMonthlyGradeCertificate,
   formatSchoolGradeScore,
 } from '../src/lib/5amem/capsule-grading';
+import type { CompletedCapsuleRecord } from '../src/lib/5amem/capsule-types';
 import { getFallbackCapsuleForDate } from '../src/lib/5amem/capsule-fallback-db';
 import { findCapsuleWordCollisions } from '../src/lib/5amem/word-guard';
 import {
@@ -523,6 +527,114 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   assert.equal(collision.source, 'history_storyTitle');
 
   console.log('✅ TEST 12 PASSED: Aléatoire par joueur et blocage anti-rejeu (titres proches inclus) validés.');
+}
+
+// TEST 13: Pénalités progressives des indices (hint) du puzzle final Scrabble
+{
+  assert.equal(getScrabbleHintPenaltyForNthHint(0), 0);
+  assert.equal(getScrabbleHintPenaltyForNthHint(1), 0.5);
+  assert.equal(getScrabbleHintPenaltyForNthHint(2), 1);
+  assert.equal(getScrabbleHintPenaltyForNthHint(3), 0.5);
+
+  assert.equal(computeScrabbleHintPenalty(0), 0);
+  assert.equal(computeScrabbleHintPenalty(1), 0.5);
+  assert.equal(computeScrabbleHintPenalty(2), 1.5);
+  assert.equal(computeScrabbleHintPenalty(3), 2);
+  assert.equal(computeScrabbleHintPenalty(10), 3, 'Plafond des pénalités d’indices à 3 pts');
+
+  const baseInput = {
+    language: 'fr' as const,
+    step1FirstTry: true,
+    step2FirstTry: true,
+    step3FirstTry: true,
+    step4CorrectCount: 3,
+    step4TotalCount: 3,
+    hasWordRecall: false,
+  };
+
+  assert.equal(
+    computeCapsuleSchoolGrade({ ...baseInput, scrabbleHintsUsed: 1 }).score,
+    19.5,
+    '1er indice Scrabble : -0,5 pt'
+  );
+  assert.equal(
+    computeCapsuleSchoolGrade({ ...baseInput, scrabbleHintsUsed: 2 }).score,
+    18.5,
+    '2e indice Scrabble : -0,5 puis -1 pt (cumul -1,5 pt)'
+  );
+  assert.equal(
+    computeCapsuleSchoolGrade({
+      ...baseInput,
+      scrabbleHintsUsed: 2,
+      scrabbleRevealedSolution: true,
+    }).score,
+    16.5,
+    'Solution révélée après 2 indices : pénalité max(3,5, 1,5) = -3,5 pts'
+  );
+
+  console.log('✅ TEST 13 PASSED: Pénalités d’indices Scrabble (1er: -0,5, 2e: -1, plafond 3) validées.');
+}
+
+// TEST 14: Attestation mensuelle des moyennes par langue (Wrap-Up)
+{
+  const makeRecord = (
+    date: string,
+    language: 'fr' | 'en',
+    score?: number
+  ): CompletedCapsuleRecord => ({
+    date,
+    language,
+    completedAt: Date.now(),
+    theme: 'Test',
+    rareWord: { word: 'Test', definition: 'Test' },
+    expression: { phrase: 'Test', meaning: 'Test', lang: language },
+    scrabbleWord: 'TEST',
+    quizSuccess: true,
+    streak: 1,
+    ...(typeof score === 'number'
+      ? {
+          schoolGrade: {
+            score,
+            outOf: 20,
+            mention: 'Bien',
+            appreciation: 'Ok',
+          },
+        }
+      : {}),
+  });
+
+  const cert = computeMonthlyGradeCertificate(
+    [
+      makeRecord('2026-12-01', 'fr', 18),
+      makeRecord('2026-12-02', 'fr', 19.5),
+      makeRecord('2026-12-03', 'en', 14),
+      makeRecord('2026-12-04', 'en', 16),
+      makeRecord('2026-12-05', 'en', 15),
+      makeRecord('2026-12-06', 'fr'), // non notée : ignorée
+      makeRecord('2026-11-30', 'fr', 10), // autre mois : ignorée
+    ],
+    2026,
+    11 // Décembre (0-indexed)
+  );
+
+  assert.equal(cert.totalGraded, 5);
+  assert.ok(cert.fr && cert.en);
+  assert.equal(cert.fr.count, 2);
+  assert.equal(cert.fr.average, 18.8);
+  assert.equal(cert.fr.best, 19.5);
+  assert.equal(cert.fr.mention, 'Félicitations');
+
+  assert.equal(cert.en.count, 3);
+  assert.equal(cert.en.average, 15);
+  assert.equal(cert.en.best, 16);
+  assert.equal(cert.en.mention, 'Good');
+
+  const emptyCert = computeMonthlyGradeCertificate([], 2026, 11);
+  assert.equal(emptyCert.totalGraded, 0);
+  assert.equal(emptyCert.fr, null);
+  assert.equal(emptyCert.en, null);
+
+  console.log('✅ TEST 14 PASSED: Attestation mensuelle FR/EN (moyennes, meilleures notes, filtrage mois) validée.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

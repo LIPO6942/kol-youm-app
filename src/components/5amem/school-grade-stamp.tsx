@@ -9,6 +9,7 @@ interface SchoolGradeStampProps {
   grade: CapsuleSchoolGrade;
   language: ExpressionLanguage;
   compact?: boolean;
+  mini?: boolean;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export default function SchoolGradeStamp({
   grade,
   language,
   compact = false,
+  mini = false,
   className,
 }: SchoolGradeStampProps) {
   const formattedScore = formatSchoolGradeScore(grade.score, language);
@@ -28,13 +30,16 @@ export default function SchoolGradeStamp({
     return (
       <span
         className={cn(
-          'inline-flex items-baseline gap-0.5 px-2 py-0.5 rounded-lg border border-red-500/35 bg-red-500/[0.06] dark:bg-red-500/10 text-red-600 dark:text-red-400 font-manuscript font-bold -rotate-2 shadow-2xs leading-none',
+          'inline-flex items-baseline gap-0.5 rounded-lg border border-red-500/35 bg-red-500/[0.06] dark:bg-red-500/10 text-red-600 dark:text-red-400 font-manuscript font-bold -rotate-2 shadow-2xs leading-none shrink-0',
+          mini ? 'px-1.5 py-0.5' : 'px-2 py-0.5',
           className
         )}
         title={grade.appreciation}
       >
-        <span className="text-base sm:text-lg tracking-tight">{formattedScore}</span>
-        <span className="text-xs opacity-80">/20</span>
+        <span className={cn('tracking-tight', mini ? 'text-sm' : 'text-base sm:text-lg')}>
+          {formattedScore}
+        </span>
+        <span className={cn('opacity-80', mini ? 'text-[10px]' : 'text-xs')}>/20</span>
       </span>
     );
   }
