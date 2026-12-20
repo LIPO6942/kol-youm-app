@@ -5,7 +5,13 @@ import type {
   WordRecallBlankSegment,
   WordRecallMode,
 } from './capsule-types';
-import { areWordsRelated, extractAlphaTokens, normalizeWordASCII } from './word-guard';
+import {
+  areWordsRelated,
+  extractAlphaTokens,
+  looksLikeWrongLanguage,
+  normalizeWordASCII,
+  resolveStrictRecordLanguage,
+} from './word-guard';
 
 export interface LearnedWordItem {
   word: string;
@@ -46,8 +52,8 @@ const FALLBACK_DEFS_EN = [
 const FALLBACK_DECOY_WORDS_FR = ['Laconique', 'Désinvolture', 'Fugacité', 'Éloquence', 'Alacrité'];
 const FALLBACK_DECOY_WORDS_EN = ['Resilience', 'Momentum', 'Clarity', 'Subtle', 'Venture'];
 
-function getRecordLang(c: CompletedCapsuleRecord): ExpressionLanguage {
-  return c.language || c.expression?.lang || 'fr';
+function getRecordLang(c: CompletedCapsuleRecord): ExpressionLanguage | null {
+  return resolveStrictRecordLanguage(c);
 }
 
 function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
@@ -87,6 +93,10 @@ export function extractLearnedWordItemsForLanguage(
     const word = rec.rareWord?.word?.trim();
     const def = rec.rareWord?.definition?.trim();
     if (!word || !def || def.length < 8) continue;
+    // Isolation stricte FR <-> EN : ignorer tout mot ou définition manifestement dans l'autre langue
+    if (looksLikeWrongLanguage(word, language) || looksLikeWrongLanguage(def, language)) {
+      continue;
+    }
     const key = normalizeWordASCII(word);
     if (key.length < 3 || seen.has(key)) continue;
     seen.add(key);
@@ -313,7 +323,10 @@ export function parseGeneratedWordRecall(params: {
       ? raw.wrongDefinitions.map((x: unknown) => String(x || '').trim()).filter((x: string) => x.length >= 10)
       : [];
     const safeWrongs = rawWrongs.filter(
-      (d) => d.toLowerCase() !== focus.definition.toLowerCase() && !doesTextLeakWord(d, focus.word)
+      (d) =>
+        d.toLowerCase() !== focus.definition.toLowerCase() &&
+        !doesTextLeakWord(d, focus.word) &&
+        !looksLikeWrongLanguage(d, language)
     );
     const poolWrongs =
       safeWrongs.length >= 2
@@ -366,7 +379,7 @@ export function parseGeneratedWordRecall(params: {
   const seenKey = new Set<string>([normalizeWordASCII(focus.word)]);
   for (const w of [
     ...context.distractorWords.map((d) => d.word),
-    ...rawWrongWords,
+    ...rawWrongWords.filter((item) => !looksLikeWrongLanguage(item, language)),
     ...(isEn ? FALLBACK_DECOY_WORDS_EN : FALLBACK_DECOY_WORDS_FR),
   ]) {
     const k = normalizeWordASCII(w);

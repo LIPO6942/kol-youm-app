@@ -503,6 +503,7 @@ export default function CapsuleTunnel({
                 transition={{ duration: 0.24 }}
               >
                 <StepWordRecall
+                  key={`${capsule.id}_wr_${lang}`}
                   wordRecall={capsule.wordRecall}
                   bannerImageUrl={capsule.stepImages?.step2}
                   onSolved={(firstTry) => registerStepSolved('step6FirstTry', firstTry, setStep6Done)}

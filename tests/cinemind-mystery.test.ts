@@ -35,6 +35,7 @@ import {
 } from '../src/lib/5amem/capsule-grading';
 import type { CompletedCapsuleRecord } from '../src/lib/5amem/capsule-types';
 import {
+  FALLBACK_EN_CAPSULES,
   FALLBACK_FR_CAPSULES,
   findUnplayedFallbackCapsule,
   getFallbackCapsuleForDate,
@@ -46,7 +47,12 @@ import {
   findCapsuleWordCollisions,
   isCapsuleAlreadyPlayed,
   isHardReplayCollision,
+  isLetterGiveawayClue,
+  looksLikeWrongLanguage,
+  resolveStrictRecordLanguage,
+  sanitizeClueNoLetterGiveaway,
 } from '../src/lib/5amem/word-guard';
+import { extractLearnedWordItemsForLanguage } from '../src/lib/5amem/word-recall';
 import {
   computeNextDifficultyLevel,
   deriveCapsuleDifficultyState,
@@ -794,6 +800,100 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   );
 
   console.log('✅ TEST 16 PASSED: Anti-rejeu strict inter-langues, détection sujets proches et blocage fallback épuisé validés.');
+}
+
+// TEST 17: Séparation stricte FR/EN dans le rappel de mots appris & indices Scrabble sans lettres données
+{
+  const mixedRecords: CompletedCapsuleRecord[] = [
+    {
+      date: '2026-12-01',
+      completedAt: 1,
+      language: 'fr',
+      theme: 'Lucidité',
+      rareWord: { word: 'Perspicacité', definition: 'Acuité permettant de discerner ce qui échappe au regard.' },
+      expression: { phrase: 'Ne pas être dupe', meaning: 'Garder un esprit critique.', lang: 'fr' },
+      scrabbleWord: 'SAGACITE',
+      quizSuccess: true,
+      streak: 1,
+    },
+    {
+      date: '2026-12-02',
+      completedAt: 2,
+      language: 'en',
+      theme: 'Mixed Bug Record',
+      rareWord: { word: 'Tergiverser', definition: 'User de détours pour retarder une décision claire.' },
+      expression: { phrase: 'Tourner autour du pot', meaning: 'Éviter le vrai sujet.', lang: 'en' },
+      scrabbleWord: 'TEMERITE',
+      quizSuccess: true,
+      streak: 2,
+    },
+    {
+      date: '2026-12-03',
+      completedAt: 3,
+      language: 'en',
+      theme: 'Contradictory Lang',
+      rareWord: { word: 'Sérénité', definition: 'Calme profond de l’esprit face au tumulte.' },
+      expression: { phrase: 'Stay calm', meaning: 'Keep your cool.', lang: 'fr' },
+      scrabbleWord: 'PEACE',
+      quizSuccess: true,
+      streak: 3,
+    },
+    {
+      date: '2026-12-04',
+      completedAt: 4,
+      language: 'en',
+      theme: 'Ocean Logic',
+      rareWord: { word: 'Orbit', definition: 'The curved path a moon or satellite follows around a planet.' },
+      expression: { phrase: 'Once in a blue moon', meaning: 'Happens very rarely.', lang: 'en' },
+      scrabbleWord: 'ECLIPSE',
+      quizSuccess: true,
+      streak: 4,
+    },
+  ];
+
+  assert.equal(resolveStrictRecordLanguage(mixedRecords[2]), null, 'Langue contradictoire doit être ignorée');
+  assert.equal(looksLikeWrongLanguage('User de détours pour retarder une décision claire.', 'en'), true);
+  assert.equal(looksLikeWrongLanguage('The curved path a moon follows around a planet.', 'fr'), true);
+
+  const enPool = extractLearnedWordItemsForLanguage(mixedRecords, 'en');
+  assert.deepEqual(enPool.map((w) => w.word), ['Orbit'], 'En anglais, aucun mot français ne doit apparaître');
+  const frPool = extractLearnedWordItemsForLanguage(mixedRecords, 'fr');
+  assert.deepEqual(frPool.map((w) => w.word), ['Perspicacité'], 'En français, aucun mot anglais ni contradictoire ne doit apparaître');
+
+  // Indices Scrabble : zéro fuite "commence par..." / "starts with..."
+  assert.equal(isLetterGiveawayClue('Commence par A et finit par E.'), true);
+  assert.equal(isLetterGiveawayClue('Starts with L and glows softly.'), true);
+  assert.equal(isLetterGiveawayClue('Un rideau de soie lumineuse dans le ciel polaire.'), false);
+
+  const sanitizedFr = sanitizeClueNoLetterGiveaway({
+    clue: 'Commence par E et finit par E.',
+    fallbackExpression: 'Une œuvre de pierre bâtie pour traverser les siècles.',
+    targetWord: 'EDIFICE',
+    language: 'fr',
+  });
+  assert.equal(sanitizedFr, 'Une œuvre de pierre bâtie pour traverser les siècles.');
+
+  const sanitizedEn = sanitizeClueNoLetterGiveaway({
+    clue: 'Starts with C and has 4 letters.',
+    targetWord: 'CODE',
+    language: 'en',
+  });
+  assert.equal(isLetterGiveawayClue(sanitizedEn), false);
+
+  for (const cap of [...FALLBACK_FR_CAPSULES, ...FALLBACK_EN_CAPSULES]) {
+    assert.equal(
+      isLetterGiveawayClue(cap.climax.mysteryClue),
+      false,
+      `mysteryClue fallback invalide pour ${cap.id}: ${cap.climax.mysteryClue}`
+    );
+    assert.equal(
+      isLetterGiveawayClue(cap.climax.secondaryClue),
+      false,
+      `secondaryClue fallback invalide pour ${cap.id}: ${cap.climax.secondaryClue}`
+    );
+  }
+
+  console.log('✅ TEST 17 PASSED: Isolation stricte FR/EN du rappel de mots et indices expressifs sans lettres révélées validés.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

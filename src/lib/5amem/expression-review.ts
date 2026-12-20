@@ -4,6 +4,7 @@ import type {
   ExpressionLanguage,
   ExpressionReviewBlankSegment,
 } from './capsule-types';
+import { looksLikeWrongLanguage, resolveStrictRecordLanguage } from './word-guard';
 
 /** Déclenche le jeu de placement des expressions apprises toutes les 10 capsules dans la langue choisie */
 export const EXPRESSION_REVIEW_CADENCE = 10;
@@ -23,8 +24,8 @@ export interface ExpressionReviewContext {
   distractorExpressions: LearnedExpressionItem[];
 }
 
-function getRecordLang(c: CompletedCapsuleRecord): ExpressionLanguage {
-  return c.language || c.expression?.lang || 'fr';
+function getRecordLang(c: CompletedCapsuleRecord): ExpressionLanguage | null {
+  return resolveStrictRecordLanguage(c);
 }
 
 function normalizePhraseKey(raw: string): string {
@@ -74,6 +75,7 @@ export function extractLearnedExpressionsForLanguage(
   for (const record of sorted) {
     const phrase = record.expression?.phrase?.trim();
     if (!phrase || phrase.length < 3) continue;
+    if (looksLikeWrongLanguage(phrase, language)) continue;
     const key = normalizePhraseKey(phrase);
     if (!key || seen.has(key)) continue;
     seen.add(key);

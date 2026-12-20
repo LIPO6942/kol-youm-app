@@ -1449,18 +1449,9 @@ export default function AmemPage() {
                   {capsuleMetaByLang[selectedLang] && (
                     <div className="absolute bottom-2 right-3">
                       {capsuleMetaByLang[selectedLang]?.isAiGenerated ? (
-                        <span
-                          title={capsuleMetaByLang[selectedLang]?.aiModelUsed || 'Groq AI'}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 backdrop-blur-md text-[9px] font-bold text-emerald-100 uppercase tracking-wider"
-                        >
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 backdrop-blur-md text-[9px] font-bold text-emerald-100 uppercase tracking-wider">
                           <Sparkles className="h-2.5 w-2.5" />
-                          <span>
-                            {capsuleMetaByLang[selectedLang]?.aiModelUsed?.includes('qwen')
-                              ? 'IA • Qwen 3.8'
-                              : capsuleMetaByLang[selectedLang]?.aiModelUsed?.includes('llama')
-                                ? 'IA • Llama 3.3'
-                                : 'IA'}
-                          </span>
+                          <span>{isEn ? 'AI' : 'IA'}</span>
                         </span>
                       ) : (
                         <button
@@ -1473,17 +1464,12 @@ export default function AmemPage() {
                           }}
                           title={
                             isEn
-                              ? `Fallback used (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'unknown'}). Tap to retry AI.`
-                              : `Secours utilisé (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'inconnu'}). Touchez pour relancer l’IA.`
+                              ? 'Standard edition. Tap to try generating a fresh AI capsule.'
+                              : 'Édition standard. Touchez pour tenter une nouvelle capsule IA.'
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/25 hover:bg-amber-500/35 border border-amber-300/50 backdrop-blur-md text-[9px] font-bold text-amber-100 uppercase tracking-wider cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider cursor-pointer transition-colors"
                         >
-                          <span>
-                            {isEn ? 'Backup' : 'Secours'}
-                            {capsuleMetaByLang[selectedLang]?.fallbackReason
-                              ? ` • ${capsuleMetaByLang[selectedLang]?.fallbackReason}`
-                              : ''}
-                          </span>
+                          <span>Standard</span>
                         </button>
                       )}
                     </div>
@@ -1731,10 +1717,12 @@ export default function AmemPage() {
               <Sparkles className="h-8 w-8 text-amber-500" />
               <div className="space-y-1 max-w-sm">
                 <h3 className="text-base font-headline font-bold text-slate-900 dark:text-white">
-                  {isEn ? 'Waiting for a brand-new capsule' : 'Capsule inédite en attente'}
+                  {isEn ? 'Preparing a new capsule' : 'Nouvelle capsule en préparation'}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {generationErrorByLang[selectedLang]}
+                  {isEn
+                    ? 'A fresh unseen capsule is almost ready. Tap below to launch it.'
+                    : 'Une capsule totalement inédite est prête à être lancée. Touchez ci-dessous pour réessayer.'}
                 </p>
               </div>
               <Button

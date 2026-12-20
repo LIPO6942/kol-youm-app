@@ -961,3 +961,107 @@ export function isCapsuleAlreadyPlayed(
 
   return { hasCollision: false };
 }
+
+const LETTER_GIVEAWAY_PATTERNS = [
+  /\b(?:commence|d[eé]bute|finit|se termine)\s+par\s+(?:la\s+lettre\s+)?[«"']?[a-z]/i,
+  /\b(?:premi[eè]re|derni[eè]re)\s+lettre\b/i,
+  /\b(?:starts|begins|ends)\s+with\s+(?:the\s+letter\s+)?["'«]?[a-z]/i,
+  /\b(?:first|last)\s+letter\b/i,
+  /\bwith\s+(?:two|three|four|\d+)\s+[a-z]['’]?s\b/i,
+];
+
+/**
+ * Détecte un indice trop facile qui révèle la première/dernière lettre du mot cible.
+ */
+export function isLetterGiveawayClue(text?: string | null): boolean {
+  if (!text || typeof text !== 'string') return false;
+  return LETTER_GIVEAWAY_PATTERNS.some((rx) => rx.test(text));
+}
+
+/**
+ * Nettoie ou remplace tout indice révélant les lettres de début/fin du mot
+ * par une reformulation expressive/contextuelle (sans fuite du mot cible).
+ */
+export function sanitizeClueNoLetterGiveaway(params: {
+  clue?: string | null;
+  fallbackExpression?: string | null;
+  targetWord?: string | null;
+  language?: 'fr' | 'en';
+}): string | undefined {
+  const { clue, fallbackExpression, targetWord, language = 'fr' } = params;
+  const trimmed = typeof clue === 'string' ? clue.trim() : '';
+  const targetClean = normalizeWordASCII(targetWord || '');
+
+  const leaksTarget = (candidate: string): boolean => {
+    if (!targetClean || targetClean.length < 4) return false;
+    return extractAlphaTokens(candidate, 4).some((tok) => areWordsRelated(tok, targetClean));
+  };
+
+  if (trimmed && !isLetterGiveawayClue(trimmed)) {
+    return trimmed;
+  }
+
+  const fallbackTrimmed = typeof fallbackExpression === 'string' ? fallbackExpression.trim() : '';
+  if (
+    fallbackTrimmed &&
+    !isLetterGiveawayClue(fallbackTrimmed) &&
+    !leaksTarget(fallbackTrimmed)
+  ) {
+    return fallbackTrimmed;
+  }
+
+  return language === 'en'
+    ? 'Think of the vivid expression that captures this exact idea in the story above.'
+    : 'Relisez le récit ci-dessus : ce mot résume exactement cette idée ou attitude en une expression.';
+}
+
+const FR_MARKERS_RX = /\b(?:le|la|les|un|une|des|du|au|aux|est|sont|qui|que|pour|dans|avec|sans|sur|par|être|avoir|ce|cette|ces|dont|mais|ou|très|plus|moins|quand|comme|leur|leurs|vers|chez|toujours|jamais)\b/gi;
+const EN_MARKERS_RX = /\b(?:the|and|of|with|from|that|this|these|those|when|which|what|who|where|while|your|you|they|them|their|there|here|into|onto|upon|about|around|used|something|someone|without|within|between|through|under|over|before|after|is|are|was|were|been|being|have|has|had|does|did|will|would|could|should|can|not|its|it|make|makes|means|keep|keeps|very|only|more|most|because|than|then|always|never|often|every|each|other|another)\b/gi;
+const FR_DIACRITICS_RX = /[àâäéèêëîïôöùûüÿçœæ]/i;
+
+/**
+ * Retourne la langue stricte d'un enregistrement de capsule complétée,
+ * ou `null` si `language` et `expression.lang` se contredisent.
+ */
+export function resolveStrictRecordLanguage(
+  record: CompletedCapsuleRecord
+): 'fr' | 'en' | null {
+  const declared = record?.language;
+  const exprLang = record?.expression?.lang;
+  if (declared && exprLang && declared !== exprLang) {
+    return null;
+  }
+  const resolved = declared || exprLang;
+  if (resolved === 'fr' || resolved === 'en') return resolved;
+  return 'fr';
+}
+
+/**
+ * Détecte de façon prudente si un mot ou une définition appartient manifestement à l'autre langue.
+ */
+export function looksLikeWrongLanguage(
+  text: string | undefined | null,
+  expectedLanguage: 'fr' | 'en'
+): boolean {
+  if (!text || typeof text !== 'string') return false;
+  const sample = text.trim();
+  if (sample.length < 3) return false;
+
+  const hasFrDiacritics = FR_DIACRITICS_RX.test(sample);
+  const frHits = (sample.match(FR_MARKERS_RX) || []).length;
+  const enHits = (sample.match(EN_MARKERS_RX) || []).length;
+  const hasFrApostrophe = /\b(?:l|d|qu|n|m|t|s|c|j)['’][a-zàâäéèêëîïôöùûüÿçœæ]/i.test(sample);
+
+  if (expectedLanguage === 'en') {
+    if (hasFrDiacritics) return true;
+    if (hasFrApostrophe && enHits === 0) return true;
+    if (frHits >= 2 && frHits > enHits) return true;
+    return false;
+  }
+
+  // expectedLanguage === 'fr'
+  if (enHits >= 2 && !hasFrDiacritics && !hasFrApostrophe && enHits > frHits) {
+    return true;
+  }
+  return false;
+}

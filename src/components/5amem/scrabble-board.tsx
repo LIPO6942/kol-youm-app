@@ -20,6 +20,7 @@ import {
   getScrabbleWrongAttemptPenaltyForNthMistake,
   formatSchoolGradeScore,
 } from '@/lib/5amem/capsule-grading';
+import { sanitizeClueNoLetterGiveaway } from '@/lib/5amem/word-guard';
 
 export interface ScrabbleSolveMetrics {
   hintsUsed: number;
@@ -447,10 +448,14 @@ export default function ScrabbleBoard({
           <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
           <div className="space-y-0.5 text-[11px] leading-snug">
             <p className="font-semibold text-emerald-950 dark:text-emerald-100">
-              {secondaryClue ||
-                (isEn
-                  ? `${cleanTarget.length}-letter word starting with "${cleanTarget[0]}" and ending with "${cleanTarget[cleanTarget.length - 1]}".`
-                  : `Mot de ${cleanTarget.length} lettres commençant par « ${cleanTarget[0]} » et finissant par « ${cleanTarget[cleanTarget.length - 1]} ».`)}
+              {sanitizeClueNoLetterGiveaway({
+                clue: secondaryClue,
+                fallbackExpression: isEn
+                  ? `Think of the exact idea or expression that completes the story: "${mysteryClue}"`
+                  : `Pensez à l’expression ou à l’idée qui complète le récit : « ${mysteryClue} »`,
+                targetWord: cleanTarget,
+                language,
+              })}
             </p>
             <p className="text-[10px] text-emerald-800/90 dark:text-emerald-200/85">
               {isEn

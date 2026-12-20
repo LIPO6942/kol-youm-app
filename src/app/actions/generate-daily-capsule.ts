@@ -38,6 +38,7 @@ import {
 import {
   findCapsuleWordCollisions,
   isHardReplayCollision,
+  sanitizeClueNoLetterGiveaway,
 } from '@/lib/5amem/word-guard';
 
 const MOVIE_DISH_FALLBACKS = [
@@ -1047,6 +1048,19 @@ export async function generateDailyCapsuleAction(
       },
       climax: {
         ...capsule.climax,
+        mysteryClue:
+          sanitizeClueNoLetterGiveaway({
+            clue: capsule.climax.mysteryClue,
+            fallbackExpression: capsule.climax.wordExplanation,
+            targetWord: capsule.climax.targetWord,
+            language,
+          }) || capsule.climax.mysteryClue,
+        secondaryClue: sanitizeClueNoLetterGiveaway({
+          clue: capsule.climax.secondaryClue,
+          fallbackExpression: capsule.climax.wordExplanation || capsule.climax.mysteryClue,
+          targetWord: capsule.climax.targetWord,
+          language,
+        }),
         imageUrl: resolvedClimaxImg,
         imageCaption: capsule.climax.imageCaption || wikiMeta?.caption,
         storyUrl:
@@ -1085,8 +1099,8 @@ export async function generateDailyCapsuleAction(
         allFallbacksExhausted: true,
         error:
           language === 'en'
-            ? `Could not generate a brand-new unseen capsule right now (${fallbackReason}). Please retry.`
-            : `Impossible de générer une capsule inédite pour le moment (${fallbackReason}). Réessayez.`,
+            ? 'A fresh unseen capsule is almost ready. Please tap Retry.'
+            : 'Une capsule totalement inédite est presque prête. Appuyez sur Réessayer.',
       };
     }
 
@@ -1195,7 +1209,7 @@ Rules:
 - rareWord: concise def, meaningFR, 2 same-POS distractors, nuanceQuestion (correctChoice + 2 wrongChoices).
 - brainGym: ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps ALREADY in true logical order' : 'mechanic="grid", correctOption + 3 wrongOptions'}, optionBadges from [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], NO numeric index like (0)/(1) in explanation.
 - flashQuiz: 3 swipeCards {statement,isTrue,feedback} where feedback explains WHY in 12-25 words (never just "True!"/"Trap!").
-- climax: storyContext (1 sentence) + storyText (2-3 sentences ending before missing word) + targetWord (UPPERCASE A-Z, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, NOT in clues/title/storyText/rareWord/forbidden) + secondaryClue + wordExplanation + extraLetters (${diffSpec.extraLetterCount} common A-Z).
+- climax: storyContext (1 sentence) + storyText (2-3 sentences ending before missing word) + targetWord (UPPERCASE A-Z, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, NOT in clues/title/storyText/rareWord/forbidden) + mysteryClue & secondaryClue (explain the word through a vivid expression/image/nuance — NEVER say "starts with", "ends with", "first/last letter", or letter counts!) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} common A-Z).
 JSON schema:
 {"theme":"${chosenTheme}","tagline":"short evocative quote (max 10w)","heroSearchTerm":"visual EN Wikipedia title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wikipedia title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
       : `Game designer Kol Youm. Réponds UNIQUEMENT en JSON valide pour une Capsule 5amem 100 % FRANÇAISE, unique et vérifiable.
@@ -1208,7 +1222,7 @@ Règles :
 - rareWord : définition 1 phrase, 2 distractorWords de même nature, nuanceQuestion (correctChoice + 2 wrongChoices).
 - brainGym : ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes DÉJÀ dans le vrai ordre logique 1->4' : 'mechanic="grid", correctOption + 3 wrongOptions'}, optionBadges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], JAMAIS d'index technique (0)/(1) dans explanation.
 - flashQuiz : 3 swipeCards {statement,isTrue,feedback} où feedback explique POURQUOI en 15-30 mots (jamais seulement "Exact !"/"Piège !").
-- climax : storyContext (1 phrase cadre) + storyText (2-3 phrases s'arrêtant avant le mot manquant) + targetWord (MAJUSCULES A-Z sans accents, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, non cliché, absent de storyTitle/storyContext/storyText/mysteryClue/secondaryClue/rareWord/interdits) + secondaryClue + wordExplanation + extraLetters (${diffSpec.extraLetterCount} lettres fréquentes E,R,S,N,T,A,I,L,O,M).
+- climax : storyContext (1 phrase cadre) + storyText (2-3 phrases s'arrêtant avant le mot manquant) + targetWord (MAJUSCULES A-Z sans accents, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, non cliché, absent de storyTitle/storyContext/storyText/mysteryClue/secondaryClue/rareWord/interdits) + mysteryClue et secondaryClue (décrire le mot via une image, expression ou nuance — INTERDICTION de dire « commence par », « finit par », « première/dernière lettre » ou le nombre de lettres !) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} lettres fréquentes E,R,S,N,T,A,I,L,O,M).
 Schéma JSON :
 {"theme":"${chosenTheme}","tagline":"citation évocatrice liée au récit (max 10 mots)","heroSearchTerm":"titre Wikipédia FR visuel","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wikipédia FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
 
@@ -1238,7 +1252,8 @@ Schéma JSON :
     model: string,
     withJsonFormat: boolean,
     retryCorrection: string,
-    attemptIndex: number
+    attemptIndex: number,
+    options?: { disableReasoningParam?: boolean }
   ) => {
     const rotatedAngle =
       attemptIndex === 0
@@ -1271,7 +1286,7 @@ Schéma JSON :
           ],
           temperature: retryCorrection ? 0.95 : 0.9,
           max_tokens: 2048,
-          ...(isQwenModel ? { reasoning_effort: 'none' } : {}),
+          ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
         }),
         signal: controller.signal,
@@ -1290,9 +1305,15 @@ Schéma JSON :
     if (!res.ok) return { capsule: null };
     const data = await res.json().catch(() => null);
     const rawText = data?.choices?.[0]?.message?.content;
-    if (!rawText) return { capsule: null };
+    if (!rawText) return { capsule: null, rejectionReason: 'EMPTY RESPONSE: return JSON object.' };
 
-    const parsed = cleanAndParseJson(rawText);
+    let parsed: any;
+    try {
+      parsed = cleanAndParseJson(rawText);
+    } catch {
+      console.warn('[generateDailyCapsuleAction] JSON parse failed, snippet:', String(rawText).slice(0, 180));
+      return { capsule: null, rejectionReason: 'INVALID JSON: return strictly valid JSON only.' };
+    }
     const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
 
     const parsedReview = activeReviewContext
@@ -1327,7 +1348,17 @@ Schéma JSON :
       !normalizedBrainGym ||
       !parsed?.climax?.targetWord
     ) {
-      return { capsule: null };
+      console.warn('[generateDailyCapsuleAction] Missing required capsule fields:', {
+        hasExpr: Boolean(effectiveExpression),
+        hasRareWord: Boolean(parsed?.rareWord?.word),
+        hasBrainGym: Boolean(normalizedBrainGym),
+        hasTarget: Boolean(parsed?.climax?.targetWord),
+      });
+      return {
+        capsule: null,
+        rejectionReason:
+          'MISSING FIELDS: include expression, rareWord.word, brainGym, and climax.targetWord.',
+      };
     }
 
     const cleanTarget = String(parsed.climax.targetWord)
@@ -1362,16 +1393,8 @@ Schéma JSON :
         })
       : undefined;
 
-    if (activeWordRecallContext && !parsedWordRecall && !allowLocalReviewFallback) {
-      return {
-        capsule: null,
-        rejectionReason:
-          activeWordRecallContext.mode === 'place_in_context'
-            ? `CORRECTION REQUIRED: Your "wordRecall" object failed validation. Write one cohesive 2-3 sentence text containing [[1]]..[[${activeWordRecallContext.targetWords.length}]] once each using the exact learned words without leaking them around blanks.`
-            : 'CORRECTION REQUIRED: Your "wordRecall" object was incomplete for the requested memory mode.',
-      };
-    }
-
+    // Ne pas jeter une capsule IA inédite si seul le formatage du rappel de mots a dévié :
+    // le fallback déterministe wordRecall garantit 100 % des mots dans la bonne langue.
     const resolvedWordRecall = activeWordRecallContext
       ? parsedWordRecall || buildLocalFallbackWordRecall(activeWordRecallContext)
       : undefined;
@@ -1474,7 +1497,8 @@ Schéma JSON :
       withJson: boolean,
       retryFeedback: string,
       attemptIdx: number,
-      allowSoftPrior: boolean
+      allowSoftPrior: boolean,
+      disableReasoningParam = false
     ): Promise<{
       capsule?: DailyCapsule;
       status?: number;
@@ -1483,7 +1507,9 @@ Schéma JSON :
       errorTag?: string;
     }> => {
       try {
-        const res = await callGroq(model, withJson, retryFeedback, attemptIdx);
+        const res = await callGroq(model, withJson, retryFeedback, attemptIdx, {
+          disableReasoningParam,
+        });
         if (!res.ok) {
           const errSnippet = await res.text().catch(() => '');
           const tag =
@@ -1536,9 +1562,9 @@ Schéma JSON :
     }
     lastFailureReason = first.errorTag || lastFailureReason;
 
-    // Tentative 2 : seulement si Qwen a refusé json_object (HTTP 400), réessayer Qwen sans format strict
+    // Tentative 2 : seulement si Qwen a refusé json_object ou reasoning_effort (HTTP 400), réessayer Qwen sans ces options
     if (first.status === 400) {
-      const qwenRaw = await runSingleAttempt(primaryModel, false, '', 1, true);
+      const qwenRaw = await runSingleAttempt(primaryModel, false, '', 1, true, true);
       if (qwenRaw.capsule) {
         return {
           success: true,

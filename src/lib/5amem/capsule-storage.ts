@@ -6,7 +6,12 @@ import type {
   RevealedCapsuleRewardSummary,
   SimilarUnseenSuggestion,
 } from './capsule-types';
-import { extractWikiEntityFromUrl, isCapsuleAlreadyPlayed, normalizeWordASCII } from './word-guard';
+import {
+  extractWikiEntityFromUrl,
+  isCapsuleAlreadyPlayed,
+  looksLikeWrongLanguage,
+  normalizeWordASCII,
+} from './word-guard';
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
@@ -101,6 +106,20 @@ export function getDraftCapsuleFromLocal(params: {
   if (entry.ownerSeed !== (params.ownerSeed || 'anon')) return null;
   if (entry.difficultyLevel !== params.difficultyLevel) return null;
   if (Boolean(entry.hasExpressionReview) !== Boolean(params.hasExpressionReview)) return null;
+  if (entry.capsule.wordRecall) {
+    const wr = entry.capsule.wordRecall;
+    const wrongLangItem =
+      wr.language !== params.language ||
+      looksLikeWrongLanguage(wr.focusWord, params.language) ||
+      looksLikeWrongLanguage(wr.focusDefinition, params.language) ||
+      (wr.targetWords || []).some((w) => looksLikeWrongLanguage(w, params.language)) ||
+      (wr.distractorWords || []).some((w) => looksLikeWrongLanguage(w, params.language)) ||
+      (wr.choices || []).some((c) => looksLikeWrongLanguage(c, params.language));
+    if (wrongLangItem) {
+      clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
+      return null;
+    }
+  }
   if (isCapsuleAlreadyPlayed(entry.capsule, params.completedCapsules).hasCollision) {
     clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
     return null;
