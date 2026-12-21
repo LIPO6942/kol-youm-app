@@ -5,23 +5,21 @@ import {
   SEASONAL_EVENT_NAME,
   SEASONAL_STORAGE_KEY,
   type Season,
-  type SeasonalAtmosphereMode,
   getCurrentSeason,
-  readSeasonalMode,
-  resolveEffectiveSeason,
-  writeSeasonalMode,
+  readSeasonalEnabled,
+  writeSeasonalEnabled,
 } from '@/lib/season-utils';
 
 export function useSeasonalAtmosphere() {
   const [mounted, setMounted] = useState(false);
-  const [mode, setModeState] = useState<SeasonalAtmosphereMode>('auto');
-  const [autoSeason, setAutoSeason] = useState<Season>('winter');
+  const [enabled, setEnabledState] = useState(false);
+  const [currentSeason, setCurrentSeason] = useState<Season>('winter');
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    setModeState(readSeasonalMode());
-    setAutoSeason(getCurrentSeason());
+    setEnabledState(readSeasonalEnabled());
+    setCurrentSeason(getCurrentSeason());
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     setPrefersReducedMotion(motionQuery.matches);
@@ -30,65 +28,71 @@ export function useSeasonalAtmosphere() {
       setPrefersReducedMotion(event.matches);
     };
 
-    const handleModeEvent = (event: Event) => {
-      const custom = event as CustomEvent<SeasonalAtmosphereMode>;
-      if (custom.detail) {
-        setModeState(custom.detail);
+    const handleEnabledEvent = (event: Event) => {
+      const custom = event as CustomEvent<boolean>;
+      if (typeof custom.detail === 'boolean') {
+        setEnabledState(custom.detail);
       } else {
-        setModeState(readSeasonalMode());
+        setEnabledState(readSeasonalEnabled());
       }
-      setAutoSeason(getCurrentSeason());
+      setCurrentSeason(getCurrentSeason());
     };
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key === SEASONAL_STORAGE_KEY || event.key === null) {
-        setModeState(readSeasonalMode());
+        setEnabledState(readSeasonalEnabled());
       }
     };
 
     const handleVisibility = () => {
       if (!document.hidden) {
-        setAutoSeason(getCurrentSeason());
+        setCurrentSeason(getCurrentSeason());
       }
     };
 
     motionQuery.addEventListener('change', handleMotionChange);
-    window.addEventListener(SEASONAL_EVENT_NAME, handleModeEvent);
+    window.addEventListener(SEASONAL_EVENT_NAME, handleEnabledEvent);
     window.addEventListener('storage', handleStorage);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // Re-check periodically so the season flips dynamically if the tab stays open across months.
+    // Re-check periodically so the active atmosphere updates automatically when the calendar season changes.
     const interval = window.setInterval(() => {
-      setAutoSeason(getCurrentSeason());
+      setCurrentSeason(getCurrentSeason());
     }, 15 * 60 * 1000);
 
     return () => {
       motionQuery.removeEventListener('change', handleMotionChange);
-      window.removeEventListener(SEASONAL_EVENT_NAME, handleModeEvent);
+      window.removeEventListener(SEASONAL_EVENT_NAME, handleEnabledEvent);
       window.removeEventListener('storage', handleStorage);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.clearInterval(interval);
     };
   }, []);
 
-  const setMode = useCallback((nextMode: SeasonalAtmosphereMode) => {
-    setModeState(nextMode);
-    setAutoSeason(getCurrentSeason());
-    writeSeasonalMode(nextMode);
+  const setEnabled = useCallback((nextEnabled: boolean) => {
+    setEnabledState(nextEnabled);
+    setCurrentSeason(getCurrentSeason());
+    writeSeasonalEnabled(nextEnabled);
   }, []);
 
-  const effectiveSeason: Season | null = mounted
-    ? mode === 'auto'
-      ? autoSeason
-      : resolveEffectiveSeason(mode)
-    : null;
+  const toggle = useCallback(() => {
+    setEnabledState((prev) => {
+      const next = !prev;
+      writeSeasonalEnabled(next);
+      return next;
+    });
+    setCurrentSeason(getCurrentSeason());
+  }, []);
+
+  const activeSeason: Season | null = mounted && enabled ? currentSeason : null;
 
   return {
     mounted,
-    mode,
-    setMode,
-    autoSeason,
-    effectiveSeason,
+    enabled,
+    setEnabled,
+    toggle,
+    currentSeason,
+    activeSeason,
     prefersReducedMotion,
   };
 }

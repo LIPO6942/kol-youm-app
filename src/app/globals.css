@@ -342,40 +342,109 @@ body {
   }
 }
 
-@keyframes seasonal-nav-shimmer {
-  0%,
-  72% {
-    transform: translateX(-140%) skewX(-22deg);
+@keyframes seasonal-snow-accumulate-back {
+  0% {
+    transform: translate3d(0, 6px, 0) scaleY(0.08);
     opacity: 0;
   }
-  82% {
-    opacity: 0.75;
-  }
-  96%,
-  100% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
-  }
-}
-
-@keyframes seasonal-nav-twinkle {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.88) rotate(0deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.12) rotate(18deg);
-  }
-}
-
-@keyframes seasonal-frost-breathe {
-  0%,
-  100% {
+  25% {
     opacity: 0.72;
   }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 0.92;
+  }
+}
+
+@keyframes seasonal-snow-accumulate-front {
+  0% {
+    transform: translate3d(0, 8px, 0) scaleY(0.05);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes seasonal-snow-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
   50% {
+    transform: translate3d(0, -0.5px, 0) scaleY(1.055);
+  }
+}
+
+@keyframes seasonal-lip-settle {
+  0% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes seasonal-settle-item {
+  0% {
+    transform: translate3d(0, -18px, 0) rotate(calc(var(--item-rot, 0deg) - 24deg)) scale(0.7);
+    opacity: 0;
+  }
+  55% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--item-rot, 0deg)) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes seasonal-crest-shimmer {
+  0%,
+  56% {
+    transform: translate3d(-120%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  94%,
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-sparkle-glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.35) rotate(0deg);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.1) rotate(22deg);
+  }
+  65% {
+    opacity: 0.4;
+    transform: scale(0.75) rotate(36deg);
+  }
+}
+
+@keyframes seasonal-bar-glow-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
     opacity: 1;
   }
 }
@@ -397,23 +466,54 @@ body {
   animation-timing-function: ease-in-out;
 }
 
-.seasonal-nav-shimmer {
-  animation: seasonal-nav-shimmer 6.5s ease-in-out infinite;
+.seasonal-snow-back {
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+  animation: seasonal-snow-accumulate-back 1.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.seasonal-nav-twinkle {
-  animation: seasonal-nav-twinkle 3.8s ease-in-out infinite;
+.seasonal-snow-front {
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+  animation:
+    seasonal-snow-accumulate-front 2.4s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both,
+    seasonal-snow-breathe 5.8s ease-in-out 2.6s infinite;
 }
 
-.seasonal-frost-breathe {
-  animation: seasonal-frost-breathe 4.4s ease-in-out infinite;
+.seasonal-snow-lip {
+  transform-origin: top center;
+  will-change: transform, opacity;
+  animation: seasonal-lip-settle 2.1s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+.seasonal-settle-item {
+  will-change: transform, opacity;
+  animation: seasonal-settle-item 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.seasonal-crest-shimmer {
+  will-change: transform, opacity;
+  animation: seasonal-crest-shimmer 7.2s ease-in-out 1.4s infinite;
+}
+
+.seasonal-sparkle-glint {
+  will-change: transform, opacity;
+  animation: seasonal-sparkle-glint 4.2s ease-in-out infinite;
+}
+
+.seasonal-bar-glow-in {
+  animation: seasonal-bar-glow-in 1.4s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .seasonal-particle,
-  .seasonal-nav-shimmer,
-  .seasonal-nav-twinkle,
-  .seasonal-frost-breathe {
+  .seasonal-snow-back,
+  .seasonal-snow-front,
+  .seasonal-snow-lip,
+  .seasonal-settle-item,
+  .seasonal-crest-shimmer,
+  .seasonal-sparkle-glint,
+  .seasonal-bar-glow-in {
     animation: none !important;
   }
 }

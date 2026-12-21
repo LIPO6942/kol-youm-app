@@ -129,10 +129,10 @@ export default function AmemPage() {
   const { user, userProfile, loading: authLoading, updateUserProfile } = useAuth();
   const { toast } = useToast();
   const {
-    mode: seasonalMode,
-    setMode: setSeasonalMode,
-    autoSeason,
-    effectiveSeason,
+    enabled: seasonalEnabled,
+    toggle: toggleSeasonal,
+    currentSeason,
+    activeSeason,
     prefersReducedMotion,
   } = useSeasonalAtmosphere();
   const [todayDate, setTodayDate] = useState(() => getTodayDateString());
@@ -1286,22 +1286,22 @@ export default function AmemPage() {
 
   return (
     <div className="space-y-4 pb-8 relative">
-      {/* Orbes glassmorphiques diffuses (teinte dynamique selon la saison) */}
+      {/* Orbes glassmorphiques diffuses (teinte dynamique selon la saison active) */}
       <div
         className={cn(
           'pointer-events-none fixed top-20 left-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
-          effectiveSeason ? SEASON_META[effectiveSeason].orbPrimaryClass : 'bg-blue-500/10'
+          activeSeason ? SEASON_META[activeSeason].orbPrimaryClass : 'bg-blue-500/10'
         )}
       />
       <div
         className={cn(
           'pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
-          effectiveSeason ? SEASON_META[effectiveSeason].orbSecondaryClass : 'bg-violet-500/10'
+          activeSeason ? SEASON_META[activeSeason].orbSecondaryClass : 'bg-violet-500/10'
         )}
       />
       {/* Particules saisonnières au-dessus de la page et de la nav (z-[45]), sous les modales (z-50) */}
       <SeasonalAtmosphere
-        season={effectiveSeason}
+        season={activeSeason}
         prefersReducedMotion={prefersReducedMotion}
       />
 
@@ -1330,10 +1330,9 @@ export default function AmemPage() {
           </div>
 
           <SeasonalControl
-            mode={seasonalMode}
-            autoSeason={autoSeason}
-            effectiveSeason={effectiveSeason}
-            onChange={setSeasonalMode}
+            enabled={seasonalEnabled}
+            currentSeason={currentSeason}
+            onToggle={toggleSeasonal}
           />
 
           <Button
