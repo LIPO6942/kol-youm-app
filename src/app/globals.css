@@ -293,3 +293,128 @@ body {
     transition: background-color 0.3s ease-in-out, color 0.3s ease-in-out;
   }
 }
+
+/* == 5amem Seasonal Atmosphere & Nav Frost == */
+@keyframes seasonal-fall {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(var(--rot-start, 0deg));
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--peak-opacity, 0.85);
+  }
+  30% {
+    transform: translate3d(var(--sway-a, 18px), 24vh, 0)
+      rotate(calc(var(--rot-start, 0deg) + var(--rot-delta, 90deg) * 0.35));
+  }
+  58% {
+    transform: translate3d(var(--sway-b, -20px), 58vh, 0)
+      rotate(calc(var(--rot-start, 0deg) + var(--rot-delta, 90deg) * 0.68));
+  }
+  88% {
+    opacity: var(--peak-opacity, 0.85);
+  }
+  100% {
+    transform: translate3d(var(--sway-end, 14px), 112vh, 0)
+      rotate(calc(var(--rot-start, 0deg) + var(--rot-delta, 90deg)));
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-mote-drift {
+  0% {
+    transform: translate3d(0, 12vh, 0) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--peak-opacity, 0.72);
+  }
+  50% {
+    transform: translate3d(var(--sway-a, 24px), -40vh, 0) scale(1.08);
+    opacity: calc(var(--peak-opacity, 0.72) * 0.85);
+  }
+  82% {
+    opacity: var(--peak-opacity, 0.72);
+  }
+  100% {
+    transform: translate3d(var(--sway-b, -18px), -96vh, 0) scale(0.8);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-nav-shimmer {
+  0%,
+  72% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  82% {
+    opacity: 0.75;
+  }
+  96%,
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-nav-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.88) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12) rotate(18deg);
+  }
+}
+
+@keyframes seasonal-frost-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.seasonal-particle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+  animation-name: seasonal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.seasonal-particle--mote {
+  top: auto;
+  bottom: 0;
+  animation-name: seasonal-mote-drift;
+  animation-timing-function: ease-in-out;
+}
+
+.seasonal-nav-shimmer {
+  animation: seasonal-nav-shimmer 6.5s ease-in-out infinite;
+}
+
+.seasonal-nav-twinkle {
+  animation: seasonal-nav-twinkle 3.8s ease-in-out infinite;
+}
+
+.seasonal-frost-breathe {
+  animation: seasonal-frost-breathe 4.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-particle,
+  .seasonal-nav-shimmer,
+  .seasonal-nav-twinkle,
+  .seasonal-frost-breathe {
+    animation: none !important;
+  }
+}
+

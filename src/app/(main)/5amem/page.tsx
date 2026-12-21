@@ -120,10 +120,21 @@ import LetterReserveCard from '@/components/5amem/letter-reserve-card';
 import CineMindMysteryCard from '@/components/5amem/cinemind-mystery-card';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
+import SeasonalAtmosphere from '@/components/5amem/seasonal-atmosphere';
+import SeasonalControl from '@/components/5amem/seasonal-control';
+import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
+import { SEASON_META } from '@/lib/season-utils';
 
 export default function AmemPage() {
   const { user, userProfile, loading: authLoading, updateUserProfile } = useAuth();
   const { toast } = useToast();
+  const {
+    mode: seasonalMode,
+    setMode: setSeasonalMode,
+    autoSeason,
+    effectiveSeason,
+    prefersReducedMotion,
+  } = useSeasonalAtmosphere();
   const [todayDate, setTodayDate] = useState(() => getTodayDateString());
   const [selectedLang, setSelectedLang] = useState<ExpressionLanguage>('fr');
   const [cloudSynced, setCloudSynced] = useState(false);
@@ -1275,9 +1286,24 @@ export default function AmemPage() {
 
   return (
     <div className="space-y-4 pb-8 relative">
-      {/* Orbes glassmorphiques diffuses */}
-      <div className="pointer-events-none fixed top-20 left-1/4 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl -z-10" />
-      <div className="pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 bg-violet-500/10 rounded-full blur-3xl -z-10" />
+      {/* Orbes glassmorphiques diffuses (teinte dynamique selon la saison) */}
+      <div
+        className={cn(
+          'pointer-events-none fixed top-20 left-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
+          effectiveSeason ? SEASON_META[effectiveSeason].orbPrimaryClass : 'bg-blue-500/10'
+        )}
+      />
+      <div
+        className={cn(
+          'pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
+          effectiveSeason ? SEASON_META[effectiveSeason].orbSecondaryClass : 'bg-violet-500/10'
+        )}
+      />
+      {/* Particules saisonnières au-dessus de la page et de la nav (z-[45]), sous les modales (z-50) */}
+      <SeasonalAtmosphere
+        season={effectiveSeason}
+        prefersReducedMotion={prefersReducedMotion}
+      />
 
       {/* ── EN-TÊTE DE LA SECTION ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -1294,7 +1320,7 @@ export default function AmemPage() {
           </p>
         </div>
 
-        {/* Pilules Streak + Carnet en verre dépoli */}
+        {/* Pilules Streak + Ambiance + Carnet en verre dépoli */}
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/70 dark:bg-white/10 backdrop-blur-xl border border-blue-500/25 text-blue-700 dark:text-blue-300 font-bold text-xs shadow-sm">
             <Flame className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
@@ -1302,6 +1328,13 @@ export default function AmemPage() {
               {streak} j
             </span>
           </div>
+
+          <SeasonalControl
+            mode={seasonalMode}
+            autoSeason={autoSeason}
+            effectiveSeason={effectiveSeason}
+            onChange={setSeasonalMode}
+          />
 
           <Button
             type="button"
