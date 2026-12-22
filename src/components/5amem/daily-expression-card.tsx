@@ -30,6 +30,7 @@ import {
   BookOpenCheck,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import ModalFrostFrame from './modal-frost-frame';
 import { cn } from '@/lib/utils';
 
 const HISTORY_STORAGE_KEY = 'kolyoum_seen_expressions_history';
@@ -376,7 +377,9 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
 
       {/* MODALE AÉRÉE ET MODERNE */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="w-[94vw] sm:max-w-xl max-h-[90vh] overflow-y-auto p-0 rounded-3xl border border-border/60 shadow-2xl bg-background/95 backdrop-blur-2xl gap-0">
+        <DialogContent className="w-[94vw] sm:max-w-xl max-h-[90vh] overflow-hidden p-0 rounded-3xl border border-border/60 shadow-2xl bg-background/95 backdrop-blur-2xl gap-0">
+          <ModalFrostFrame variant="dialog" />
+          <div className="overflow-y-auto max-h-[90vh]">
           {currentExpression && (
             <>
               {/* En-tête de la modale avec gradient doux et espace généreux */}
@@ -650,6 +653,7 @@ Exemple : "${currentExpression.howToUse.dialogue.speakerB.textFR}"`;
               </div>
             </>
           )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

@@ -2,6 +2,8 @@ export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
 export const SEASONAL_STORAGE_KEY = '5amem_seasonal_enabled';
 export const SEASONAL_EVENT_NAME = '5amem-seasonal-enabled-change';
+export const SNOW_SHAKE_EVENT = '5amem-snow-shake';
+export const SNOW_MOTION_PERMISSION_EVENT = '5amem-snow-motion-permission';
 
 export function getCurrentSeason(date: Date = new Date()): Season {
   const month = date.getMonth();
@@ -9,6 +11,29 @@ export function getCurrentSeason(date: Date = new Date()): Season {
   if (month >= 2 && month <= 4) return 'spring';
   if (month >= 5 && month <= 7) return 'summer';
   return 'autumn';
+}
+
+/**
+ * Retourne true pendant la période des fêtes de fin d'année (1er déc. -> 6 janv.).
+ * Aucun bouton séparé : s'active automatiquement avec l'ambiance Hiver.
+ */
+export function isFestiveSeason(date: Date = new Date()): boolean {
+  const month = date.getMonth();
+  const day = date.getDate();
+  return month === 11 || (month === 0 && day <= 6);
+}
+
+/**
+ * Déclenche une secousse "boule à neige" synchronisée sur tous les canvas actifs.
+ */
+export function dispatchSnowShake(intensity: number = 1): void {
+  if (typeof window === 'undefined') return;
+  const clamped = Math.max(0.3, Math.min(2, intensity));
+  window.dispatchEvent(
+    new CustomEvent<{ intensity: number }>(SNOW_SHAKE_EVENT, {
+      detail: { intensity: clamped },
+    })
+  );
 }
 
 export function readSeasonalEnabled(): boolean {

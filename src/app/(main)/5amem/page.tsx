@@ -19,6 +19,7 @@ import {
   Globe,
   Cloud,
   Layers,
+  Wind,
 } from 'lucide-react';
 import SpecialBadgePill from '@/components/5amem/special-badge-pill';
 import type {
@@ -123,7 +124,7 @@ import { cn } from '@/lib/utils';
 import SeasonalAtmosphere from '@/components/5amem/seasonal-atmosphere';
 import SeasonalControl from '@/components/5amem/seasonal-control';
 import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
-import { SEASON_META } from '@/lib/season-utils';
+import { SEASON_META, dispatchSnowShake } from '@/lib/season-utils';
 
 export default function AmemPage() {
   const { user, userProfile, loading: authLoading, updateUserProfile } = useAuth();
@@ -1334,6 +1335,18 @@ export default function AmemPage() {
             currentSeason={currentSeason}
             onToggle={toggleSeasonal}
           />
+
+          {seasonalEnabled && currentSeason === 'winter' && !prefersReducedMotion && (
+            <button
+              type="button"
+              onClick={() => dispatchSnowShake(1.15)}
+              aria-label="Secouer la neige"
+              title="Secouer la neige (effet boule à neige)"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-200/80 bg-white/75 text-sky-600 hover:bg-sky-50/90 shadow-sm backdrop-blur-xl transition-all duration-300 cursor-pointer active:scale-90 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+            >
+              <Wind className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           <Button
             type="button"

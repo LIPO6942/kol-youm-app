@@ -17,6 +17,7 @@ import { getCompletedCapsules, getRecordLanguage, mergeCompletedCapsules } from 
 import { useAuth } from '@/hooks/use-auth';
 import CapsuleDetailModal from './capsule-detail-modal';
 import SchoolGradeStamp from './school-grade-stamp';
+import ModalFrostFrame from './modal-frost-frame';
 
 interface CarnetSavoirsModalProps {
   isOpen: boolean;
@@ -59,7 +60,8 @@ export default function CarnetSavoirsModal({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-4 sm:p-6 rounded-3xl bg-white/90 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-white/80 dark:border-white/15 shadow-2xl">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-hidden flex flex-col p-4 sm:p-6 rounded-3xl bg-white/90 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-white/80 dark:border-white/15 shadow-2xl">
+        <ModalFrostFrame variant="dialog" />
         <DialogHeader className="text-left space-y-1">
           <DialogTitle className="text-xl font-headline font-black flex items-center gap-2 text-slate-900 dark:text-white">
             <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />

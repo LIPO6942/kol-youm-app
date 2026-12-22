@@ -1,7 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import type { Season } from '@/lib/season-utils';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { isFestiveSeason, type Season } from '@/lib/season-utils';
+import {
+  createSnowflakeSprite,
+  type SnowflakeSpriteVariant,
+} from '@/lib/5amem/snow-physics';
+import { useSnowMotion } from '@/hooks/use-snow-motion';
+import { cn } from '@/lib/utils';
 
 interface ParticleSpec {
   id: string;
@@ -16,11 +22,10 @@ interface ParticleSpec {
   rotDelta: number;
   peakOpacity: number;
   blurPx: number;
-  variant: 'crystal' | 'dot' | 'petal' | 'leaf' | 'mote';
+  variant: 'petal' | 'leaf' | 'mote';
   toneIndex: number;
 }
 
-const WINTER_CRYSTAL_COLORS = ['#60a5fa', '#38bdf8', '#7dd3fc', '#818cf8'];
 const SPRING_PETAL_COLORS = [
   ['#fbcfe8', '#f472b6'],
   ['#fce7f3', '#fb7185'],
@@ -39,36 +44,9 @@ const SUMMER_MOTE_COLORS = [
   'radial-gradient(circle, rgba(224,242,254,0.92) 0%, rgba(56,189,248,0.45) 55%, rgba(56,189,248,0.04) 100%)',
 ];
 
-function createParticles(season: Season): ParticleSpec[] {
+function createParticles(season: Exclude<Season, 'winter'>): ParticleSpec[] {
   const rand = (min: number, max: number) => min + Math.random() * (max - min);
   const particles: ParticleSpec[] = [];
-
-  if (season === 'winter') {
-    const total = 28;
-    for (let i = 0; i < total; i++) {
-      const isCrystal = i < 10;
-      const durationSec = isCrystal ? rand(11, 20) : rand(9, 18);
-      const swayMag = isCrystal ? rand(18, 42) : rand(14, 34);
-      const dir = Math.random() > 0.5 ? 1 : -1;
-      particles.push({
-        id: `winter-${i}`,
-        leftPct: rand(2, 97),
-        size: isCrystal ? rand(11, 18) : rand(4, 9),
-        durationSec,
-        delaySec: -rand(0, durationSec),
-        swayA: dir * swayMag,
-        swayB: -dir * swayMag * rand(0.6, 1.05),
-        swayEnd: dir * swayMag * rand(0.25, 0.75),
-        rotStart: rand(0, 360),
-        rotDelta: (Math.random() > 0.5 ? 1 : -1) * rand(90, 240),
-        peakOpacity: isCrystal ? rand(0.55, 0.85) : rand(0.5, 0.82),
-        blurPx: !isCrystal && i > 21 ? rand(0.8, 1.6) : 0,
-        variant: isCrystal ? 'crystal' : 'dot',
-        toneIndex: i % WINTER_CRYSTAL_COLORS.length,
-      });
-    }
-    return particles;
-  }
 
   if (season === 'spring') {
     const total = 19;
@@ -148,32 +126,6 @@ function createParticles(season: Season): ParticleSpec[] {
   return particles;
 }
 
-function SnowflakeCrystalSvg({ color, size }: { color: string; size: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="drop-shadow-[0_1px_3px_rgba(56,189,248,0.4)]"
-    >
-      <g stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="12" y1="2.5" x2="12" y2="21.5" />
-        <line x1="3.77" y1="7.25" x2="20.23" y2="16.75" />
-        <line x1="20.23" y1="7.25" x2="3.77" y2="16.75" />
-        <path d="M9.6 5.2L12 7.4L14.4 5.2" />
-        <path d="M9.6 18.8L12 16.6L14.4 18.8" />
-        <path d="M5.2 10.6L8.1 9.8L7.3 6.9" />
-        <path d="M18.8 13.4L15.9 14.2L16.7 17.1" />
-        <path d="M16.7 6.9L15.9 9.8L18.8 10.6" />
-        <path d="M7.3 17.1L8.1 14.2L5.2 13.4" />
-      </g>
-      <circle cx="12" cy="12" r="2" fill="#ffffff" fillOpacity="0.95" />
-    </svg>
-  );
-}
-
 function PetalSvg({ colors, size }: { colors: string[]; size: number }) {
   return (
     <svg
@@ -225,33 +177,378 @@ function AutumnLeafSvg({ colors, size }: { colors: string[]; size: number }) {
   );
 }
 
+interface SnowFlake {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  layer: 0 | 1 | 2;
+  variant: SnowflakeSpriteVariant;
+  alpha: number;
+  rot: number;
+  rotSpeed: number;
+  swayAmp: number;
+  swayFreq: number;
+  swayPhase: number;
+  twinklePhase: number;
+}
+
+interface BurstFlake {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  alpha: number;
+  life: number;
+  maxLife: number;
+  rot: number;
+  rotSpeed: number;
+  variant: SnowflakeSpriteVariant;
+}
+
+function makeAmbientFlake(
+  width: number,
+  height: number,
+  festive: boolean,
+  randomY: boolean
+): SnowFlake {
+  const r = Math.random();
+  const layer: 0 | 1 | 2 = r < 0.44 ? 0 : r < 0.78 ? 1 : 2;
+  let variant: SnowflakeSpriteVariant;
+  let size: number;
+  let vy: number;
+  let alpha: number;
+
+  if (layer === 0) {
+    variant = 'powder';
+    size = 4 + Math.random() * 5;
+    vy = 14 + Math.random() * 14;
+    alpha = 0.28 + Math.random() * 0.28;
+  } else if (layer === 1) {
+    variant = 'soft';
+    size = 7 + Math.random() * 7;
+    vy = 24 + Math.random() * 20;
+    alpha = 0.48 + Math.random() * 0.34;
+  } else {
+    variant = festive && Math.random() < 0.16 ? 'festiveStar' : 'crystal';
+    size = variant === 'festiveStar' ? 14 + Math.random() * 8 : 13 + Math.random() * 11;
+    vy = 32 + Math.random() * 24;
+    alpha = variant === 'festiveStar' ? 0.55 + Math.random() * 0.35 : 0.58 + Math.random() * 0.36;
+  }
+
+  return {
+    x: Math.random() * width,
+    y: randomY ? Math.random() * height : -size - Math.random() * 40,
+    vx: 0,
+    vy,
+    size,
+    layer,
+    variant,
+    alpha,
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.25 + Math.random() * 0.85),
+    swayAmp: layer === 0 ? 8 + Math.random() * 10 : layer === 1 ? 14 + Math.random() * 16 : 18 + Math.random() * 24,
+    swayFreq: 0.45 + Math.random() * 0.75,
+    swayPhase: Math.random() * Math.PI * 2,
+    twinklePhase: Math.random() * Math.PI * 2,
+  };
+}
+
+function WinterSnowCanvas({
+  zIndexClass,
+  density,
+}: {
+  zIndexClass: string;
+  density: 'normal' | 'subtle';
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const swirlRef = useRef<{ energy: number; dir: number; queue: number }>({
+    energy: 0,
+    dir: 1,
+    queue: 0,
+  });
+
+  const handleShake = useCallback((intensity: number) => {
+    swirlRef.current.energy = Math.min(2, swirlRef.current.energy + intensity);
+    swirlRef.current.dir = Math.random() > 0.5 ? 1 : -1;
+    swirlRef.current.queue = Math.min(
+      density === 'subtle' ? 40 : 85,
+      swirlRef.current.queue + Math.round((density === 'subtle' ? 24 : 52) * intensity)
+    );
+  }, [density]);
+
+  const { tiltRef } = useSnowMotion(true, handleShake);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const festive = isFestiveSeason();
+    const sprites: Partial<Record<SnowflakeSpriteVariant, HTMLCanvasElement | null>> = {
+      powder: createSnowflakeSprite(24, 'powder'),
+      soft: createSnowflakeSprite(32, 'soft'),
+      crystal: createSnowflakeSprite(56, 'crystal'),
+      festiveStar: festive ? createSnowflakeSprite(48, 'festiveStar') : null,
+    };
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    const baseCount =
+      density === 'subtle'
+        ? Math.min(38, Math.max(22, Math.round(width / 28)))
+        : Math.min(78, Math.max(46, Math.round(width / 16)));
+
+    const flakes: SnowFlake[] = Array.from({ length: baseCount }, () =>
+      makeAmbientFlake(width, height, festive, true)
+    );
+    const burst: BurstFlake[] = [];
+
+    let rafId: number | null = null;
+    let lastTs = performance.now();
+    let elapsed = 0;
+
+    const spawnBurst = (count: number) => {
+      const cap = density === 'subtle' ? 48 : 110;
+      for (let i = 0; i < count && burst.length < cap; i++) {
+        const fromBottom = Math.random() < 0.78;
+        const x = fromBottom
+          ? Math.random() * width
+          : Math.random() < 0.5
+            ? Math.random() * width * 0.25
+            : width - Math.random() * width * 0.25;
+        const y = fromBottom ? height - Math.random() * 56 : Math.random() * height * 0.75;
+        const speedUp = fromBottom ? 130 + Math.random() * 240 : 40 + Math.random() * 140;
+        const variant: SnowflakeSpriteVariant =
+          Math.random() < 0.25
+            ? festive && Math.random() < 0.22
+              ? 'festiveStar'
+              : 'crystal'
+            : Math.random() < 0.55
+              ? 'soft'
+              : 'powder';
+        burst.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 240 + swirlRef.current.dir * (45 + Math.random() * 80),
+          vy: -speedUp,
+          size: variant === 'crystal' || variant === 'festiveStar' ? 10 + Math.random() * 12 : 4 + Math.random() * 7,
+          alpha: 0.7 + Math.random() * 0.3,
+          life: 0,
+          maxLife: 2.2 + Math.random() * 1.9,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 4.2,
+          variant,
+        });
+      }
+    };
+
+    const drawFrame = (ts: number) => {
+      if (document.visibilityState === 'hidden') {
+        lastTs = ts;
+        rafId = window.requestAnimationFrame(drawFrame);
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      elapsed += dt;
+
+      const tilt = tiltRef.current;
+      const swirl = swirlRef.current;
+
+      if (swirl.queue > 0) {
+        spawnBurst(swirl.queue);
+        swirl.queue = 0;
+      }
+      if (swirl.energy > 0.01) {
+        swirl.energy *= Math.exp(-dt * 1.35);
+      } else {
+        swirl.energy = 0;
+      }
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Flocons ambiants en parallaxe 3 couches
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        const depthMult = f.layer === 0 ? 0.5 : f.layer === 1 ? 0.85 : 1.25;
+        const swayX = Math.sin(elapsed * f.swayFreq + f.swayPhase) * f.swayAmp;
+        const windX = tilt * 125 * depthMult;
+        const swirlPushX =
+          swirl.energy * Math.cos(elapsed * 4.2 + f.swayPhase) * 85 * depthMult * swirl.dir;
+        const swirlLiftY =
+          swirl.energy * Math.sin(elapsed * 3.1 + f.twinklePhase) * 48 * depthMult;
+
+        f.vx += (windX + swayX * 0.45 + swirlPushX - f.vx) * Math.min(1, dt * 3.2);
+        f.x += f.vx * dt;
+        f.y += (f.vy - swirlLiftY) * dt;
+        f.rot += (f.rotSpeed + tilt * 0.9 + swirl.energy * 2.2 * swirl.dir) * dt;
+
+        // Bouclage horizontal fluide
+        if (f.x < -f.size * 2) f.x = width + f.size;
+        else if (f.x > width + f.size * 2) f.x = -f.size;
+
+        if (f.y > height + f.size * 2) {
+          f.y = -f.size - Math.random() * 24;
+          f.x = Math.random() * width;
+          f.vx = windX * 0.3;
+        } else if (f.y < -height * 0.15) {
+          f.y = -f.size;
+        }
+
+        const sprite = sprites[f.variant] || sprites.soft;
+        if (!sprite) continue;
+
+        const twinkle =
+          f.variant === 'festiveStar' || f.layer === 2
+            ? 0.72 + 0.28 * Math.sin(elapsed * 2.4 + f.twinklePhase)
+            : 0.9 + 0.1 * Math.sin(elapsed * 1.4 + f.twinklePhase);
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.08, Math.min(1, f.alpha * twinkle));
+        ctx.translate(f.x, f.y);
+        if (f.variant === 'crystal' || f.variant === 'festiveStar') {
+          ctx.rotate(f.rot);
+        }
+        ctx.drawImage(sprite, -f.size / 2, -f.size / 2, f.size, f.size);
+        ctx.restore();
+      }
+
+      // Tourbillon "boule à neige" lors d'une secousse
+      for (let i = burst.length - 1; i >= 0; i--) {
+        const b = burst[i];
+        b.life += dt;
+        if (b.life >= b.maxLife) {
+          burst.splice(i, 1);
+          continue;
+        }
+
+        // Gravité douce + frottement d'air + vent lié au tilt
+        const drag = Math.exp(-dt * 1.45);
+        b.vx = b.vx * drag + (tilt * 95 + Math.sin(elapsed * 5 + i) * 32) * dt;
+        b.vy = b.vy * Math.exp(-dt * 0.95) + 125 * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.rot += b.rotSpeed * dt;
+
+        // Rebond doux contre les bords de l'écran comme une vraie boule à neige
+        if (b.x < 4) {
+          b.x = 4;
+          b.vx = Math.abs(b.vx) * 0.45;
+        } else if (b.x > width - 4) {
+          b.x = width - 4;
+          b.vx = -Math.abs(b.vx) * 0.45;
+        }
+        if (b.y < 4) {
+          b.y = 4;
+          b.vy = Math.abs(b.vy) * 0.35;
+        }
+
+        const sprite = sprites[b.variant] || sprites.soft;
+        if (!sprite) continue;
+        const progress = b.life / b.maxLife;
+        const fade = progress < 0.15 ? progress / 0.15 : 1 - (progress - 0.15) / 0.85;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, b.alpha * fade);
+        ctx.translate(b.x, b.y);
+        if (b.variant === 'crystal' || b.variant === 'festiveStar') {
+          ctx.rotate(b.rot);
+        }
+        ctx.drawImage(sprite, -b.size / 2, -b.size / 2, b.size, b.size);
+        ctx.restore();
+      }
+
+      rafId = window.requestAnimationFrame(drawFrame);
+    };
+
+    const handleVisibility = () => {
+      lastTs = performance.now();
+    };
+
+    window.addEventListener('resize', resize, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
+    rafId = window.requestAnimationFrame(drawFrame);
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [density, tiltRef]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className={cn(
+        'fixed inset-0 pointer-events-none select-none overflow-hidden',
+        zIndexClass
+      )}
+    />
+  );
+}
+
 interface SeasonalAtmosphereProps {
   season: Season | null;
   prefersReducedMotion: boolean;
+  zIndexClass?: string;
+  density?: 'normal' | 'subtle';
 }
 
 export default function SeasonalAtmosphere({
   season,
   prefersReducedMotion,
+  zIndexClass = 'z-[45]',
+  density = 'normal',
 }: SeasonalAtmosphereProps) {
   const [particles, setParticles] = useState<ParticleSpec[]>([]);
 
   useEffect(() => {
-    if (!season || prefersReducedMotion) {
+    if (!season || season === 'winter' || prefersReducedMotion) {
       setParticles([]);
       return;
     }
     setParticles(createParticles(season));
   }, [season, prefersReducedMotion]);
 
-  if (!season || prefersReducedMotion || particles.length === 0) {
+  if (!season || prefersReducedMotion) {
+    return null;
+  }
+
+  if (season === 'winter') {
+    return <WinterSnowCanvas zIndexClass={zIndexClass} density={density} />;
+  }
+
+  if (particles.length === 0) {
     return null;
   }
 
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-[45] pointer-events-none overflow-hidden select-none"
+      className={cn(
+        'fixed inset-0 pointer-events-none overflow-hidden select-none',
+        zIndexClass
+      )}
     >
       {particles.map((p) => {
         const style = {
@@ -266,34 +563,6 @@ export default function SeasonalAtmosphere({
           '--rot-delta': `${p.rotDelta}deg`,
           '--peak-opacity': p.peakOpacity,
         } as React.CSSProperties;
-
-        if (p.variant === 'crystal') {
-          return (
-            <span key={p.id} className="seasonal-particle" style={style}>
-              <SnowflakeCrystalSvg
-                color={WINTER_CRYSTAL_COLORS[p.toneIndex]}
-                size={p.size}
-              />
-            </span>
-          );
-        }
-
-        if (p.variant === 'dot') {
-          return (
-            <span
-              key={p.id}
-              className="seasonal-particle rounded-full"
-              style={{
-                ...style,
-                width: `${p.size}px`,
-                height: `${p.size}px`,
-                background:
-                  'radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(186,230,253,0.82) 55%, rgba(96,165,250,0.28) 100%)',
-                boxShadow: '0 0 6px rgba(96,165,250,0.32)',
-              }}
-            />
-          );
-        }
 
         if (p.variant === 'petal') {
           return (

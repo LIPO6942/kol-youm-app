@@ -53,6 +53,9 @@ import {
 import { saveCompletedCapsule } from '@/lib/5amem/capsule-storage';
 import { saveCompletedCapsuleToFirestore } from '@/lib/firebase/firestore';
 import { useAuth } from '@/hooks/use-auth';
+import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
+import ModalFrostFrame from './modal-frost-frame';
+import SeasonalAtmosphere from './seasonal-atmosphere';
 import { cn } from '@/lib/utils';
 
 interface CapsuleTunnelProps {
@@ -82,6 +85,7 @@ export default function CapsuleTunnel({
   onClose,
 }: CapsuleTunnelProps) {
   const { user } = useAuth();
+  const { activeSeason, prefersReducedMotion } = useSeasonalAtmosphere();
   const lang: ExpressionLanguage = capsule.language || capsule.expression.language || 'fr';
   const isEn = lang === 'en';
   const variants: CapsuleSessionVariants = sessionVariants || {
@@ -307,6 +311,14 @@ export default function CapsuleTunnel({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/80 dark:bg-slate-950/85 backdrop-blur-2xl flex flex-col justify-between overflow-hidden">
+      {/* Habillage givré hivernal + neige subtile (désactivé par le bouton saisonnier unique) */}
+      <ModalFrostFrame variant="fullscreen" />
+      <SeasonalAtmosphere
+        season={activeSeason === 'winter' ? activeSeason : null}
+        prefersReducedMotion={prefersReducedMotion}
+        zIndexClass="z-[55]"
+        density="subtle"
+      />
       {/* Orbes lumineuses diffuses en arrière-plan */}
       <div
         className={cn(

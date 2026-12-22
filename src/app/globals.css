@@ -505,6 +505,71 @@ body {
   animation: seasonal-bar-glow-in 1.4s ease-out both;
 }
 
+@keyframes modal-frost-grow {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes modal-ice-sheen {
+  0%, 100% {
+    transform: translateX(-130%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.42;
+  }
+  48% {
+    transform: translateX(230%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes festive-bulb-twinkle {
+  0%, 100% {
+    opacity: 0.52;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes festive-sprig-sway {
+  0%, 100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.5deg);
+  }
+}
+
+.modal-frost-corner {
+  will-change: transform, opacity;
+  animation: modal-frost-grow 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-ice-sheen {
+  will-change: transform, opacity;
+  animation: modal-ice-sheen 9.5s ease-in-out 1.2s infinite;
+}
+
+.festive-bulb-twinkle {
+  will-change: transform, opacity;
+  animation: festive-bulb-twinkle 3.2s ease-in-out infinite;
+}
+
+.festive-sprig-sway {
+  transform-origin: top left;
+  animation: festive-sprig-sway 5.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seasonal-particle,
   .seasonal-snow-back,
@@ -513,7 +578,11 @@ body {
   .seasonal-settle-item,
   .seasonal-crest-shimmer,
   .seasonal-sparkle-glint,
-  .seasonal-bar-glow-in {
+  .seasonal-bar-glow-in,
+  .modal-frost-corner,
+  .modal-ice-sheen,
+  .festive-bulb-twinkle,
+  .festive-sprig-sway {
     animation: none !important;
   }
 }

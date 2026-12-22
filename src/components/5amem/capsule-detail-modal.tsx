@@ -34,6 +34,7 @@ import type {
 import { getRecordLanguage } from '@/lib/5amem/capsule-storage';
 import SchoolGradeStamp from './school-grade-stamp';
 import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
+import ModalFrostFrame from './modal-frost-frame';
 
 interface CapsuleDetailModalProps {
   record: CompletedCapsuleRecord | null;
@@ -70,8 +71,10 @@ export default function CapsuleDetailModal({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
         overlayClassName="z-[155] bg-slate-900/35 backdrop-blur-sm"
-        className="z-[160] max-w-md max-h-[85vh] overflow-y-auto p-5 rounded-3xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-2xl space-y-3"
+        className="z-[160] max-w-md max-h-[85vh] overflow-hidden p-0 gap-0 rounded-3xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-2xl"
       >
+        <ModalFrostFrame variant="dialog" />
+        <div className="overflow-y-auto max-h-[85vh] p-5 space-y-3">
         <DialogHeader className="text-left space-y-2">
           <div className="flex items-center gap-1.5 flex-wrap pr-6">
             <Badge variant="outline" className="text-[10px] uppercase font-bold gap-1">
@@ -240,6 +243,7 @@ export default function CapsuleDetailModal({
               </div>
             </div>
           )}
+        </div>
         </div>
       </DialogContent>
     </Dialog>

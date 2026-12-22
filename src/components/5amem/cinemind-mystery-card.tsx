@@ -42,6 +42,7 @@ import {
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
+import ModalFrostFrame from './modal-frost-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { findWatchedWorkMemory } from '@/lib/5amem/tfarrej-memory';
 
@@ -546,6 +547,7 @@ function CineMindHistoryModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-lg rounded-[2rem] p-0 gap-0 overflow-hidden max-h-[85dvh] flex flex-col">
+        <ModalFrostFrame variant="dialog" />
         <div className="p-5 bg-gradient-to-br from-violet-700 via-indigo-700 to-fuchsia-700 text-white shrink-0">
           <DialogHeader className="text-left space-y-1 pr-6">
             <DialogTitle className="text-lg sm:text-xl font-headline font-black uppercase tracking-tight text-white flex items-center gap-2">

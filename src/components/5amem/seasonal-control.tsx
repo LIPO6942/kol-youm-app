@@ -3,6 +3,7 @@
 import React from 'react';
 import { Flower2, Leaf, Snowflake, Sun } from 'lucide-react';
 import { SEASON_META, type Season } from '@/lib/season-utils';
+import { requestSnowMotionPermission } from '@/hooks/use-snow-motion';
 import { cn } from '@/lib/utils';
 
 const SEASON_ICONS: Record<Season, typeof Snowflake> = {
@@ -29,10 +30,18 @@ export default function SeasonalControl({
     ? `Désactiver l'ambiance ${meta.label}`
     : `Activer l'ambiance ${meta.label}`;
 
+  const handleClick = () => {
+    if (!enabled && currentSeason === 'winter') {
+      // Doit être déclenché dans le geste utilisateur pour iOS 13+ (aucun bouton supplémentaire)
+      void requestSnowMotionPermission();
+    }
+    onToggle();
+  };
+
   return (
     <button
       type="button"
-      onClick={onToggle}
+      onClick={handleClick}
       aria-pressed={enabled}
       aria-label={actionLabel}
       title={actionLabel}

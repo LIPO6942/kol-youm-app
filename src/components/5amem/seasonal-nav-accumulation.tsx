@@ -1,7 +1,15 @@
 'use client';
 
-import React from 'react';
-import type { Season } from '@/lib/season-utils';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { isFestiveSeason, type Season } from '@/lib/season-utils';
+import {
+  createSnowBank,
+  renderSnowBankToCanvas,
+  shatterSnowBankOnShake,
+  stepSnowBankPhysics,
+} from '@/lib/5amem/snow-physics';
+import { useSnowMotion } from '@/hooks/use-snow-motion';
+import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
 
 const WINTER_SPARKLES = [
   { left: '6%', top: '8px', size: 9, delay: '1.8s', dur: '4.1s' },
@@ -38,6 +46,19 @@ const AUTUMN_LEAVES = [
   { left: '90%', rot: 20, size: 14, delay: '0.42s', c0: '#f87171', c1: '#b91c1c' },
 ];
 
+const FESTIVE_BULBS = [
+  { left: '6%', color: '#fde68a', glow: 'rgba(253,230,138,0.85)', delay: '0s', dur: '2.9s', drop: 2 },
+  { left: '15%', color: '#fca5a5', glow: 'rgba(248,113,113,0.75)', delay: '0.6s', dur: '3.4s', drop: 5 },
+  { left: '24%', color: '#fffbeb', glow: 'rgba(254,243,199,0.85)', delay: '1.1s', dur: '3.1s', drop: 3 },
+  { left: '33%', color: '#6ee7b7', glow: 'rgba(52,211,153,0.75)', delay: '0.3s', dur: '3.6s', drop: 5 },
+  { left: '43%', color: '#fde68a', glow: 'rgba(253,230,138,0.85)', delay: '1.5s', dur: '2.8s', drop: 2 },
+  { left: '57%', color: '#fca5a5', glow: 'rgba(248,113,113,0.75)', delay: '0.9s', dur: '3.3s', drop: 2 },
+  { left: '67%', color: '#fffbeb', glow: 'rgba(254,243,199,0.85)', delay: '0.2s', dur: '3.5s', drop: 5 },
+  { left: '76%', color: '#6ee7b7', glow: 'rgba(52,211,153,0.75)', delay: '1.3s', dur: '3.0s', drop: 3 },
+  { left: '85%', color: '#fde68a', glow: 'rgba(253,230,138,0.85)', delay: '0.7s', dur: '3.7s', drop: 5 },
+  { left: '94%', color: '#fca5a5', glow: 'rgba(248,113,113,0.75)', delay: '1.8s', dur: '2.9s', drop: 2 },
+];
+
 function DiamondGlint({
   size,
   color = '#38bdf8',
@@ -59,109 +80,240 @@ function DiamondGlint({
   );
 }
 
+interface EjectedParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  alpha: number;
+  life: number;
+  maxLife: number;
+  isGlint: boolean;
+}
+
+function WinterNavSnowbank() {
+  const { prefersReducedMotion } = useSeasonalAtmosphere();
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bankRef = useRef(createSnowBank(56, 20, 0.56, 29));
+  const ejectedRef = useRef<EjectedParticle[]>([]);
+  const widthRef = useRef<number>(380);
+  const festive = isFestiveSeason();
+
+  const handleShake = useCallback((intensity: number) => {
+    const specs = shatterSnowBankOnShake(bankRef.current, intensity, 46);
+    const width = widthRef.current;
+    const baselineY = 58; // bord supérieur de la bottom nav à l'intérieur du canvas
+    for (const s of specs) {
+      ejectedRef.current.push({
+        x: s.normX * width,
+        y: baselineY - 4 - Math.random() * 6,
+        vx: s.vx,
+        vy: s.vy * 0.9,
+        radius: s.radius,
+        alpha: s.alpha,
+        life: 0,
+        maxLife: 0.95 + Math.random() * 0.85,
+        isGlint: s.isGlint,
+      });
+    }
+  }, []);
+
+  const { tiltRef } = useSnowMotion(!prefersReducedMotion, handleShake);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const canvas = canvasRef.current;
+    if (!wrapper || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const canvasH = 64;
+    const baselineY = 58;
+
+    const resize = () => {
+      const rect = wrapper.getBoundingClientRect();
+      const width = Math.max(120, Math.round(rect.width || window.innerWidth));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      widthRef.current = width;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(canvasH * dpr));
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${canvasH}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(wrapper);
+
+    const drawStatic = () => {
+      ctx.clearRect(0, 0, widthRef.current, canvasH);
+      renderSnowBankToCanvas(ctx, bankRef.current, widthRef.current, {
+        baselineY,
+        hanging: false,
+        withBackLayer: true,
+        withGlints: true,
+        timeSec: 0,
+      });
+    };
+
+    if (prefersReducedMotion) {
+      drawStatic();
+      return () => {
+        ro?.disconnect();
+      };
+    }
+
+    let rafId: number | null = null;
+    let lastTs = performance.now();
+    let elapsed = 0;
+
+    const tick = (ts: number) => {
+      if (document.visibilityState === 'hidden') {
+        lastTs = ts;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      elapsed += dt;
+
+      const width = widthRef.current;
+      stepSnowBankPhysics(bankRef.current, {
+        dt,
+        tilt: tiltRef.current,
+        accumulateRate: 1.45,
+        reposeSlope: 1.9,
+        driftStrength: 6.2,
+      });
+
+      ctx.clearRect(0, 0, width, canvasH);
+      renderSnowBankToCanvas(ctx, bankRef.current, width, {
+        baselineY,
+        hanging: false,
+        withBackLayer: true,
+        withGlints: true,
+        timeSec: elapsed,
+      });
+
+      // Particules projetées au-dessus de la barre lors d'une secousse
+      const parts = ejectedRef.current;
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.life += dt;
+        if (p.life >= p.maxLife) {
+          parts.splice(i, 1);
+          continue;
+        }
+        p.vx += (tiltRef.current * 80 - p.vx * 0.9) * dt;
+        p.vy += 175 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const progress = p.life / p.maxLife;
+        const fade = progress < 0.2 ? 1 : 1 - (progress - 0.2) / 0.8;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.alpha * fade);
+        ctx.fillStyle = p.isGlint ? '#e0f2fe' : '#ffffff';
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.55)';
+        ctx.shadowBlur = p.isGlint ? 5 : 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
+  }, [prefersReducedMotion, tiltRef]);
+
+  return (
+    <div
+      ref={wrapperRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-[58px] left-0 right-0 h-[64px] z-20 select-none overflow-visible"
+    >
+      {/* Halo bleuté givré doux posé sur la bordure de la bottom nav */}
+      <div className="seasonal-bar-glow-in absolute bottom-[4px] left-0 right-0 h-[12px] bg-gradient-to-t from-sky-200/45 via-sky-100/20 to-transparent dark:from-sky-300/20 dark:via-sky-200/10" />
+
+      {/* Banc de neige interactif (tilt + shake) */}
+      <canvas ref={canvasRef} className="absolute top-0 left-0 w-full h-[64px]" />
+
+      {/* Fines stalactites/givre transparents sous le rebord */}
+      <svg
+        viewBox="0 0 1200 10"
+        preserveAspectRatio="none"
+        className="seasonal-snow-lip absolute bottom-[0px] left-0 h-[6px] w-full"
+      >
+        <defs>
+          <linearGradient id="nav-snow-lip" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.82" />
+            <stop offset="55%" stopColor="#e0f2fe" stopOpacity="0.52" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M0 0 L1200 0 L1200 4 C1140 8, 1065 2, 995 7 C920 10, 845 3, 765 6 C695 9, 645 2, 600 2 C555 2, 505 8, 435 5 C355 2, 280 9, 200 5 C120 2, 55 8, 0 5 Z"
+          fill="url(#nav-snow-lip)"
+        />
+      </svg>
+
+      {/* Guirlande de Noël subtile automatique (déc. -> 6 janv., zéro bouton séparé) */}
+      {festive && (
+        <div className="absolute bottom-[-8px] left-0 right-0 h-[16px] overflow-hidden">
+          <svg
+            viewBox="0 0 1000 16"
+            preserveAspectRatio="none"
+            className="absolute inset-0 h-full w-full opacity-55"
+          >
+            <path
+              d="M0 2 Q 85 11, 170 3 T 340 3 T 500 2 T 670 3 T 840 3 T 1000 2"
+              fill="none"
+              stroke="rgba(148, 163, 184, 0.7)"
+              strokeWidth="1.2"
+            />
+          </svg>
+          {FESTIVE_BULBS.map((bulb, idx) => (
+            <span
+              key={idx}
+              className="festive-bulb-twinkle absolute rounded-full"
+              style={{
+                left: bulb.left,
+                top: `${bulb.drop}px`,
+                width: '5px',
+                height: '5px',
+                marginLeft: '-2.5px',
+                backgroundColor: bulb.color,
+                boxShadow: `0 0 8px 1.5px ${bulb.glow}`,
+                animationDelay: bulb.delay,
+                animationDuration: bulb.dur,
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface SeasonalNavAccumulationProps {
   season: Season;
 }
 
 export default function SeasonalNavAccumulation({ season }: SeasonalNavAccumulationProps) {
   if (season === 'winter') {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-[18px] left-0 right-0 h-[24px] z-20 select-none"
-      >
-        {/* Subtle luminous cool-blue frost aura along the full bar border */}
-        <div className="seasonal-bar-glow-in absolute bottom-0 left-0 right-0 h-[10px] bg-gradient-to-t from-sky-200/45 via-sky-100/20 to-transparent dark:from-sky-300/20 dark:via-sky-200/10" />
-
-        {/* Back layer: soft translucent distant snowbank drifting across 100% width */}
-        <svg
-          viewBox="0 0 1200 28"
-          preserveAspectRatio="none"
-          className="seasonal-snow-back absolute top-0 left-0 h-[19px] w-full"
-        >
-          <defs>
-            <linearGradient id="nav-snow-back" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.9" />
-              <stop offset="55%" stopColor="#bae6fd" stopOpacity="0.72" />
-              <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.38" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M0 19 C60 8, 120 4, 195 10 C270 16, 335 3, 425 7 C510 11, 565 15, 650 8 C735 2, 810 4, 890 11 C970 17, 1050 5, 1130 9 C1165 11, 1188 15, 1200 18 L1200 28 L0 28 Z"
-            fill="url(#nav-snow-back)"
-          />
-        </svg>
-
-        {/* Front layer: sculpted creamy-white snowbank with icy underside depth */}
-        <svg
-          viewBox="0 0 1200 28"
-          preserveAspectRatio="none"
-          className="seasonal-snow-front absolute top-[2px] left-0 h-[18px] w-full drop-shadow-[0_-1px_4px_rgba(56,189,248,0.32)]"
-        >
-          <defs>
-            <linearGradient id="nav-snow-front" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-              <stop offset="58%" stopColor="#f0f9ff" stopOpacity="0.97" />
-              <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.88" />
-            </linearGradient>
-            <linearGradient id="nav-snow-ridge" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-              <stop offset="100%" stopColor="#e0f2fe" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M0 21 C45 12, 105 7, 170 13 C235 18, 290 6, 365 9 C440 12, 485 17, 555 13 C625 9, 680 6, 755 11 C825 16, 895 7, 965 10 C1040 13, 1105 6, 1165 12 C1184 14, 1194 17, 1200 20 L1200 28 L0 28 Z"
-            fill="url(#nav-snow-front)"
-          />
-          <path
-            d="M0 21 C45 12, 105 7, 170 13 C235 18, 290 6, 365 9 C440 12, 485 17, 555 13 C625 9, 680 6, 755 11 C825 16, 895 7, 965 10 C1040 13, 1105 6, 1165 12 C1184 14, 1194 17, 1200 20"
-            fill="none"
-            stroke="url(#nav-snow-ridge)"
-            strokeWidth="2.2"
-          />
-        </svg>
-
-        {/* Subtle frost lip draping cleanly 3-4px onto the nav bar edge (thinner in center for + Pépite) */}
-        <svg
-          viewBox="0 0 1200 10"
-          preserveAspectRatio="none"
-          className="seasonal-snow-lip absolute top-[18px] left-0 h-[6px] w-full"
-        >
-          <defs>
-            <linearGradient id="nav-snow-lip" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.82" />
-              <stop offset="55%" stopColor="#e0f2fe" stopOpacity="0.58" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M0 0 L1200 0 L1200 4 C1140 8, 1065 2, 995 7 C920 10, 845 3, 765 6 C695 9, 645 2, 600 2 C555 2, 505 8, 435 5 C355 2, 280 9, 200 5 C120 2, 55 8, 0 5 Z"
-            fill="url(#nav-snow-lip)"
-          />
-        </svg>
-
-        {/* Sweeping crystalline glint across the accumulated snowbank */}
-        <div className="absolute top-[4px] left-0 right-0 h-[16px] overflow-hidden">
-          <div className="seasonal-crest-shimmer h-full w-1/4 bg-gradient-to-r from-transparent via-white/85 to-transparent" />
-        </div>
-
-        {/* Unstretched diamond frost crystals sparkling along the ridge */}
-        {WINTER_SPARKLES.map((s, idx) => (
-          <span
-            key={idx}
-            className="seasonal-sparkle-glint absolute drop-shadow-[0_0_4px_rgba(56,189,248,0.65)]"
-            style={{
-              left: s.left,
-              top: s.top,
-              animationDelay: s.delay,
-              animationDuration: s.dur,
-            }}
-          >
-            <DiamondGlint size={s.size} />
-          </span>
-        ))}
-      </div>
-    );
+    return <WinterNavSnowbank />;
   }
 
   if (season === 'spring') {
