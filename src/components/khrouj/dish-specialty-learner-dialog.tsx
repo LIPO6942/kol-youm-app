@@ -31,6 +31,7 @@ import { updateCustomDishRules } from '@/lib/firebase/firestore';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import ModalFrostFrame from '@/components/5amem/modal-frost-frame';
 
 interface DishSpecialtyLearnerDialogProps {
   open: boolean;
@@ -168,6 +169,7 @@ export function DishSpecialtyLearnerDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-md rounded-3xl p-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[90dvh] flex flex-col">
+        <ModalFrostFrame variant="dialog" />
         {/* Header élégant */}
         <div className="relative bg-gradient-to-br from-primary via-orange-500 to-amber-500 px-5 py-5 text-white shrink-0 overflow-hidden">
           <div className="absolute -right-5 -bottom-5 opacity-15 rotate-12 pointer-events-none">

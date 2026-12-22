@@ -69,6 +69,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import ModalFrostFrame from '@/components/5amem/modal-frost-frame';
 import { DishSpecialtyLearnerDialog } from './dish-specialty-learner-dialog';
 
 interface CulinaryPassportProps {
@@ -492,6 +493,7 @@ function LearnedRulesModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-md rounded-[2rem] p-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[86dvh] flex flex-col">
+        <ModalFrostFrame variant="dialog" />
         <div className="p-5 sm:p-6 bg-gradient-to-br from-slate-900 via-[#1f1927] to-[#2c1d13] text-white shrink-0 border-b border-amber-500/20">
           <DialogHeader className="text-left space-y-1.5 pr-6">
             <div className="flex items-center gap-2">
@@ -733,6 +735,7 @@ function CollectionCarousel({
       />
 
       <div className="relative w-full sm:max-w-md flex flex-col overflow-hidden rounded-t-[2rem] sm:rounded-[2rem] shadow-2xl bg-card border border-border/80 max-h-[90dvh] animate-in fade-in zoom-in-95 duration-200">
+        <ModalFrostFrame variant="dialog" />
         <div
           className={cn(
             'relative flex flex-col items-center justify-center pt-7 pb-5 px-5 text-white select-none overflow-hidden shrink-0 bg-gradient-to-br',
@@ -1568,6 +1571,7 @@ export function CulinaryPassport({
         onOpenChange={(open) => !open && setActiveCategoryName(null)}
       >
         <DialogContent className="w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1.25rem)] sm:max-w-lg rounded-[2rem] p-0 gap-0 overflow-hidden border border-border/80 shadow-2xl bg-card max-h-[88dvh] flex flex-col">
+          <ModalFrostFrame variant="dialog" />
           <div
             className={cn(
               'p-4 sm:p-6 text-white relative overflow-hidden shrink-0 bg-gradient-to-br',

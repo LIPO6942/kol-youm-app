@@ -41,6 +41,7 @@ import {
   type UnclassifiedPassportDish,
 } from '@/lib/khrouj-stats-utils';
 import { DishSpecialtyLearnerDialog } from './dish-specialty-learner-dialog';
+import ModalFrostFrame from '@/components/5amem/modal-frost-frame';
 import { cn } from '@/lib/utils';
 
 const FOLLOWUP_DELAY_MS = 2 * 60 * 60 * 1000; // 2 heures
@@ -349,7 +350,9 @@ export default function VisitFollowupPrompt() {
   return (
     <>
       <Dialog open={!learnerOpen} onOpenChange={(open) => !open && handleSnooze()}>
-      <DialogContent className="sm:max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-2xl">
+      <DialogContent className="sm:max-w-md rounded-3xl overflow-hidden p-0 bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-2xl">
+        <ModalFrostFrame variant="dialog" />
+        <div className="overflow-y-auto max-h-[88dvh] p-6 space-y-4">
         <DialogHeader className="text-left space-y-2">
           <div className="flex items-center gap-2 flex-wrap pr-6">
             <Badge variant="outline" className="text-[10px] font-bold uppercase gap-1">
@@ -478,6 +481,7 @@ export default function VisitFollowupPrompt() {
             </div>
           </DialogFooter>
         </form>
+        </div>
       </DialogContent>
     </Dialog>
       <DishSpecialtyLearnerDialog

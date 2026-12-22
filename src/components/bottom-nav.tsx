@@ -56,8 +56,9 @@ export default function BottomNav() {
   const isStylekActive = pathname.startsWith('/stylek');
   const isTfarrejActive = pathname.startsWith('/tfarrej');
   const is5amemActive = pathname.startsWith('/5amem');
-  const isKhroujActive = pathname.startsWith('/khrouj') && !pathname.includes('open=add-pepite');
-  const showSeasonalCrest = Boolean(is5amemActive && activeSeason);
+  const isOnKhrouj = pathname.startsWith('/khrouj');
+  const isKhroujActive = isOnKhrouj && !pathname.includes('open=add-pepite');
+  const showSeasonalCrest = Boolean((is5amemActive || isOnKhrouj) && activeSeason);
 
   return (
     <nav

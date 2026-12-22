@@ -10,8 +10,13 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { makeDecision } from '@/ai/flows/decision-maker-flow';
 import type { Suggestion } from '@/ai/flows/decision-maker-flow.types';
-import { Coffee, ShoppingBag, UtensilsCrossed, Mountain, MapPin, RotateCw, ArrowLeft, type LucideIcon, ChevronLeft, ChevronRight, Sandwich, Filter, X, Sun, Pizza, CupSoda, BarChart3, Plus, History, Calendar, Trash2, Building2, Crown, Compass, Award, Home, Zap, Star, Soup, Cake, IceCream, Fish, Drumstick, Cherry, Apple, Carrot, Cookie, Beer, Wine, GlassWater, Beef, Egg, Flame, ExternalLink, Search, Clapperboard, Film, ChevronDown, Sparkles, Clock, SlidersHorizontal, ArrowUpDown, FilterX, Layers, Swords } from 'lucide-react';
+import { Coffee, ShoppingBag, UtensilsCrossed, Mountain, MapPin, RotateCw, ArrowLeft, type LucideIcon, ChevronLeft, ChevronRight, Sandwich, Filter, X, Sun, Pizza, CupSoda, BarChart3, Plus, History, Calendar, Trash2, Building2, Crown, Compass, Award, Home, Zap, Star, Soup, Cake, IceCream, Fish, Drumstick, Cherry, Apple, Carrot, Cookie, Beer, Wine, GlassWater, Beef, Egg, Flame, ExternalLink, Search, Clapperboard, Film, ChevronDown, Sparkles, Clock, SlidersHorizontal, ArrowUpDown, FilterX, Layers, Swords, Wind } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
+import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
+import { SEASON_META, dispatchSnowShake } from '@/lib/season-utils';
+import SeasonalAtmosphere from '@/components/5amem/seasonal-atmosphere';
+import SeasonalControl from '@/components/5amem/seasonal-control';
+import ModalFrostFrame from '@/components/5amem/modal-frost-frame';
 import { updateUserProfile, addVisitLog, deleteVisitLog, updateVisitLog, updateSpecialtyCustomization, addSeenMovieWithDate, type VisitLog } from '@/lib/firebase/firestore';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel";
 import { Label } from '@/components/ui/label';
@@ -308,6 +313,13 @@ export default function DecisionMaker() {
   const [isAddingVisit, setIsAddingVisit] = useState(false);
   const { toast } = useToast();
   const { user, userProfile, restoreFromFirestore, loading } = useAuth();
+  const {
+    enabled: seasonalEnabled,
+    toggle: toggleSeasonal,
+    currentSeason,
+    activeSeason,
+    prefersReducedMotion,
+  } = useSeasonalAtmosphere();
   const [carouselApi, setCarouselApi] = useState<CarouselApi | null>(null);
   const [showAllFrequent, setShowAllFrequent] = useState(false);
   const [pendingVisit, setPendingVisit] = useState<VisitLog | null>(null);
@@ -1014,26 +1026,71 @@ export default function DecisionMaker() {
     };
   }, [userProfile?.visits, userProfile?.customDishRules, allPlaces, selectedYear]);
 
+  const seasonalBackdrop = (
+    <>
+      <div
+        className={cn(
+          'pointer-events-none fixed top-20 left-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
+          activeSeason ? SEASON_META[activeSeason].orbPrimaryClass : 'bg-transparent'
+        )}
+      />
+      <div
+        className={cn(
+          'pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
+          activeSeason ? SEASON_META[activeSeason].orbSecondaryClass : 'bg-transparent'
+        )}
+      />
+      <SeasonalAtmosphere
+        season={activeSeason}
+        prefersReducedMotion={prefersReducedMotion}
+      />
+    </>
+  );
+
+  const seasonalControls = (
+    <div className="flex items-center gap-1.5 shrink-0">
+      <SeasonalControl
+        enabled={seasonalEnabled}
+        currentSeason={currentSeason}
+        onToggle={toggleSeasonal}
+      />
+      {seasonalEnabled && currentSeason === 'winter' && !prefersReducedMotion && (
+        <button
+          type="button"
+          onClick={() => dispatchSnowShake(1.15)}
+          aria-label="Secouer la neige"
+          title="Secouer la neige (effet boule à neige)"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-200/80 bg-white/75 text-sky-600 hover:bg-sky-50/90 shadow-sm backdrop-blur-xl transition-all duration-300 cursor-pointer active:scale-90 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+        >
+          <Wind className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
+  let activeViewContent: React.ReactNode;
+
   if (isLoading) {
-    return (
+    activeViewContent = (
       <Card className="max-w-2xl mx-auto min-h-[400px] flex items-center justify-center">
         <LoadingAnimation category={selectedCategory} />
       </Card>
-    )
-  }
-
-  if (view === 'stats') {
-    return (
+    );
+  } else if (view === 'stats') {
+    activeViewContent = (
       <div className="space-y-4 animate-in fade-in-50">
-        <div className="flex items-center gap-4 max-w-2xl mx-auto">
-          <Button variant="outline" size="icon" onClick={() => setView('search')}>
-            <ArrowLeft className="h-4 w-4" />
-            <span className="sr-only">Retour</span>
-          </Button>
-          <div>
-            <h2 className="text-2xl font-bold font-headline tracking-tight">Mes Statistiques Sorties</h2>
-            <p className="text-muted-foreground text-sm">Visualise tes pépites préférées et tes habitudes de sortie.</p>
+        <div className="flex items-center justify-between gap-3 max-w-2xl mx-auto">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button variant="outline" size="icon" onClick={() => setView('search')} className="shrink-0">
+              <ArrowLeft className="h-4 w-4" />
+              <span className="sr-only">Retour</span>
+            </Button>
+            <div className="min-w-0">
+              <h2 className="text-2xl font-bold font-headline tracking-tight truncate">Mes Statistiques Sorties</h2>
+              <p className="text-muted-foreground text-sm">Visualise tes pépites préférées et tes habitudes de sortie.</p>
+            </div>
           </div>
+          {seasonalControls}
         </div>
         <Card className="max-w-2xl mx-auto">
           <CardContent className="p-3 sm:p-6">
@@ -1070,26 +1127,27 @@ export default function DecisionMaker() {
         />
       </div>
     );
-  }
-
-  if (suggestions.length > 0 && selectedCategory) {
-    return (
+  } else if (suggestions.length > 0 && selectedCategory) {
+    activeViewContent = (
       <div className="space-y-4 animate-in fade-in-50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="outline" size="icon" onClick={handleReset}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-4 min-w-0">
+            <Button variant="outline" size="icon" onClick={handleReset} className="shrink-0">
               <ArrowLeft className="h-4 w-4" />
               <span className="sr-only">Retour</span>
             </Button>
-            <div>
-              <h2 className="text-2xl font-bold font-headline tracking-tight">Suggestions de {selectedCategory.label}s</h2>
+            <div className="min-w-0">
+              <h2 className="text-2xl font-bold font-headline tracking-tight truncate">Suggestions de {selectedCategory.label}s</h2>
               <p className="text-muted-foreground">Voici quelques idées pour vous.</p>
             </div>
           </div>
-          <Button variant="ghost" size="sm" className="sm:gap-2" onClick={() => setView('stats')}>
-            <BarChart3 className="h-4 w-4 text-primary" />
-            <span className="hidden sm:inline">Stats</span>
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            {seasonalControls}
+            <Button variant="ghost" size="sm" className="sm:gap-2" onClick={() => setView('stats')}>
+              <BarChart3 className="h-4 w-4 text-primary" />
+              <span className="hidden sm:inline">Stats</span>
+            </Button>
+          </div>
         </div>
 
         <Carousel setApi={setCarouselApi} className="w-full max-w-xs mx-auto">
@@ -1151,43 +1209,45 @@ export default function DecisionMaker() {
         </Carousel>
       </div>
     );
-  }
+  } else {
+    const seasonalBg = getSeasonalBackground();
 
-  const seasonalBg = getSeasonalBackground();
+    const userName = user?.displayName || userProfile?.email?.split('@')[0] || '';
+    const firstName = userName ? userName.split(/[\s._-]/)[0] : '';
+    const capitalizedName = firstName ? firstName.charAt(0).toUpperCase() + firstName.slice(1) : '';
 
-  const userName = user?.displayName || userProfile?.email?.split('@')[0] || '';
-  const firstName = userName ? userName.split(/[\s._-]/)[0] : '';
-  const capitalizedName = firstName ? firstName.charAt(0).toUpperCase() + firstName.slice(1) : '';
+    const getSeasonalEmoji = () => {
+      const month = new Date().getMonth();
+      if (month === 11 || month === 0 || month === 1) return "❄️";
+      if (month >= 2 && month <= 4) return "🌸";
+      if (month >= 5 && month <= 7) return "☀️";
+      return "🍂";
+    };
 
-  const getSeasonalEmoji = () => {
-    const month = new Date().getMonth();
-    if (month === 11 || month === 0 || month === 1) return "❄️";
-    if (month >= 2 && month <= 4) return "🌸";
-    if (month >= 5 && month <= 7) return "☀️";
-    return "🍂";
-  };
+    const isFemale = userProfile?.gender === 'Femme';
+    const hesitatingWord = isFemale ? "Hésitante" : "Hésitant";
+    const seasonalEmoji = getSeasonalEmoji();
 
-  const isFemale = userProfile?.gender === 'Femme';
-  const hesitatingWord = isFemale ? "Hésitante" : "Hésitant";
-  const seasonalEmoji = getSeasonalEmoji();
+    const subtitleText = capitalizedName
+      ? `${hesitatingWord}, ${capitalizedName} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`
+      : `${hesitatingWord} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`;
 
-  const subtitleText = capitalizedName
-    ? `${hesitatingWord}, ${capitalizedName} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`
-    : `${hesitatingWord} ? Laisse-moi choisir ta sortie du jour ${seasonalEmoji}`;
-
-  return (
-    <div className="space-y-4">
-      <div className="animate-in fade-in-50 duration-500">
-        <h2 className={cn(
-          "text-3xl font-extrabold font-headline tracking-tight bg-clip-text text-transparent bg-gradient-to-r",
-          seasonalBg.titleGradient
-        )}>
-          Décide pour moi !
-        </h2>
-        <p className="text-muted-foreground text-sm sm:text-base mt-1 font-medium">
-          {subtitleText}
-        </p>
-      </div>
+    activeViewContent = (
+      <div className="space-y-4">
+        <div className="animate-in fade-in-50 duration-500 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className={cn(
+              "text-3xl font-extrabold font-headline tracking-tight bg-clip-text text-transparent bg-gradient-to-r",
+              seasonalBg.titleGradient
+            )}>
+              Décide pour moi !
+            </h2>
+            <p className="text-muted-foreground text-sm sm:text-base mt-1 font-medium">
+              {subtitleText}
+            </p>
+          </div>
+          {seasonalControls}
+        </div>
 
       <Card className={`relative overflow-hidden border ${seasonalBg.borderColor} shadow-lg max-w-2xl mx-auto animate-in fade-in-50`}>
         {/* Cinematic Tunisian Seasonal Outing Background with Dynamic Fade Overlay */}
@@ -1310,7 +1370,8 @@ export default function DecisionMaker() {
         </CardContent>
 
         <Dialog open={!!pendingVisit} onOpenChange={(open) => !open && setPendingVisit(null)}>
-          <DialogContent className="sm:max-w-md rounded-3xl">
+          <DialogContent className="sm:max-w-md rounded-3xl overflow-hidden">
+            <ModalFrostFrame variant="dialog" />
             <DialogHeader className="items-center text-center">
               <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4 animate-bounce">
                 <MapPin className="h-8 w-8 text-primary" />
@@ -1346,6 +1407,14 @@ export default function DecisionMaker() {
         </Dialog>
       </Card>
     </div>
+    );
+  }
+
+  return (
+    <>
+      {seasonalBackdrop}
+      {activeViewContent}
+    </>
   );
 }
 
@@ -1849,6 +1918,7 @@ function ManualVisitForm({
           </Button>
         </DialogTrigger>
         <DialogContent className="max-h-[90dvh] sm:max-h-[85vh] flex flex-col p-0 gap-0 overflow-hidden sm:max-w-lg w-[95vw] rounded-2xl">
+          <ModalFrostFrame variant="dialog" />
           <DialogHeader className="p-5 pb-3 border-b border-border/40 shrink-0 text-left">
             <DialogTitle>Où êtes-vous allé ?</DialogTitle>
             <DialogDescription>Notez une sortie faite sans l'aide de l'application.</DialogDescription>
@@ -3106,8 +3176,9 @@ function GlobalHistoryList({
         >
           <DialogContent
             overlayClassName="z-[165] bg-slate-900/35 backdrop-blur-sm"
-            className="z-[170] w-[calc(100vw-2rem)] max-w-sm rounded-3xl p-5 bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/15 shadow-2xl"
+            className="z-[170] w-[calc(100vw-2rem)] max-w-sm rounded-3xl overflow-hidden p-5 bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/15 shadow-2xl"
           >
+            <ModalFrostFrame variant="dialog" />
             <DialogHeader className="text-left space-y-1.5">
               <DialogTitle className="text-lg font-headline font-bold flex items-center gap-2 text-destructive">
                 <Trash2 className="h-4 w-4 shrink-0" />
@@ -3196,6 +3267,7 @@ function ZoneExplorationDialog({
           </Card>
         </DialogTrigger>
         <DialogContent className="max-w-md w-[95%] rounded-2xl max-h-[85vh] overflow-hidden grid grid-rows-[auto_1fr] p-4 sm:p-6">
+          <ModalFrostFrame variant="dialog" />
           <DialogHeader className="pb-2">
             <DialogTitle className="text-xl font-bold font-headline flex items-center gap-2">
               <MapPin className="h-5 w-5 text-primary" />
@@ -3551,6 +3623,7 @@ function SpecialtyMasteryDialog({
           </Button>
         </DialogTrigger>
         <DialogContent className="max-w-md w-[95%] rounded-[2.5rem] max-h-[85vh] overflow-hidden grid grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
+          <ModalFrostFrame variant="dialog" />
           <div className="bg-gradient-to-br from-orange-500 to-amber-600 p-8 pb-12 text-white relative overflow-hidden">
             <div className="absolute right-[-20px] top-[-20px] opacity-10 rotate-12">
               <UtensilsCrossed className="h-40 w-40" />
@@ -3687,6 +3760,7 @@ function SpecialtyMasteryDialog({
             }
           }}>
             <DialogContent className="sm:max-w-[450px] max-h-[90vh] overflow-hidden flex flex-col">
+              <ModalFrostFrame variant="dialog" />
               <DialogHeader>
                 <DialogTitle className="text-2xl font-black">Personnaliser {editingSpecialty?.name}</DialogTitle>
                 <DialogDescription className="font-medium">
@@ -4160,6 +4234,7 @@ function StatsDashboard({
               </Card>
             </DialogTrigger>
             <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:w-full sm:max-w-xl rounded-3xl max-h-[82vh] sm:max-h-[85vh] overflow-hidden grid grid-cols-1 grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
+              <ModalFrostFrame variant="dialog" />
               <div className="bg-gradient-to-br from-primary/15 via-primary/5 to-background p-4 sm:p-5 pb-3 relative overflow-hidden border-b">
                 <div className="absolute right-[-10px] top-[-10px] opacity-10 rotate-12 pointer-events-none">
                   <History className="h-28 w-28 text-primary" />
@@ -4235,6 +4310,7 @@ function StatsDashboard({
                   </Card>
                 </DialogTrigger>
                 <DialogContent className="max-w-md w-[95%] rounded-2xl max-h-[85vh] overflow-hidden grid grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
+                  <ModalFrostFrame variant="dialog" />
                   {/* Header gradient */}
                   <div className={cn("p-6 pb-10 relative overflow-hidden", opt.bgClass)}>
                     <div className="absolute right-[-16px] top-[-16px] opacity-10 rotate-12">
@@ -4392,6 +4468,7 @@ function StatsDashboard({
                 </Card>
               </DialogTrigger>
               <DialogContent className="max-w-md w-[95%] rounded-2xl max-h-[85vh] overflow-hidden grid grid-rows-[auto_1fr] p-0 border-none shadow-2xl">
+                <ModalFrostFrame variant="dialog" />
                 <div className="p-6 pb-10 relative overflow-hidden bg-emerald-50 dark:bg-emerald-950/40">
                   <div className="absolute right-[-16px] top-[-16px] opacity-10 rotate-12">
                     <Compass className="h-32 w-32 text-emerald-600" />
@@ -4475,7 +4552,9 @@ function StatsDashboard({
                     if (!open) setActiveFrequentPlaceName(null);
                   }}
                 >
-                  <DialogContent>
+                  <DialogContent className="rounded-3xl overflow-hidden max-h-[85vh] p-0">
+                    <ModalFrostFrame variant="dialog" />
+                    <div className="overflow-y-auto max-h-[85vh] p-6 space-y-4">
                     <DialogHeader>
                       <DialogTitle className="text-2xl font-bold font-headline">
                         {activeFrequentPlace?.name}
@@ -4491,6 +4570,7 @@ function StatsDashboard({
                         promptLearningIfUnknown={promptLearningIfUnknown}
                       />
                     )}
+                    </div>
                   </DialogContent>
                 </Dialog>
                 {stats.byPlace.length > 5 && (

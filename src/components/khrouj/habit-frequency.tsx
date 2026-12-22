@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { VisitLog } from '@/lib/firebase/firestore';
+import ModalFrostFrame from '@/components/5amem/modal-frost-frame';
 
 interface HabitFrequencyProps {
     frequencies: CategoryFrequency[];
@@ -322,7 +323,9 @@ function PeriodStatsDialog({ visits, period, children, initialYear }: { visits: 
             <DialogTrigger asChild>
                 {children}
             </DialogTrigger>
-            <DialogContent className="max-w-[350px] rounded-3xl p-6">
+            <DialogContent className="max-w-[350px] rounded-3xl overflow-hidden max-h-[88dvh] p-0">
+                <ModalFrostFrame variant="dialog" />
+                <div className="overflow-y-auto max-h-[88dvh] p-6">
                 <DialogHeader>
                     <div className="h-12 w-12 bg-primary/10 rounded-2xl flex items-center justify-center mb-4">
                         {period === 'month' ? <BarChart3 className="h-6 w-6 text-primary" /> : <TrendingUp className="h-6 w-6 text-primary" />}
@@ -441,6 +444,7 @@ function PeriodStatsDialog({ visits, period, children, initialYear }: { visits: 
                                 })}
                         </div>
                     </div>
+                </div>
                 </div>
             </DialogContent>
         </Dialog>

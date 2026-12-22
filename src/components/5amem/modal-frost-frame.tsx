@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
 import { isFestiveSeason } from '@/lib/season-utils';
 import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
 import { useSnowMotion } from '@/hooks/use-snow-motion';
@@ -22,6 +22,8 @@ interface FrostCornerProps {
  * Coin de givre dendritique réaliste (ramifications inspirées des cristaux de glace sur vitre).
  */
 function DendriticFrostCorner({ position, sizeClass, subtle = false }: FrostCornerProps) {
+  const gradUid = useId();
+  const safeGradId = `${gradUid.replace(/[^a-zA-Z0-9_-]/g, '')}-frost-glow-${position}`;
   const transformMap: Record<FrostCornerProps['position'], string> = {
     tl: '',
     tr: 'scaleX(-1)',
@@ -49,7 +51,7 @@ function DendriticFrostCorner({ position, sizeClass, subtle = false }: FrostCorn
       )}
     >
       <defs>
-        <radialGradient id={`frost-glow-${position}`} cx="0%" cy="0%" r="92%">
+        <radialGradient id={safeGradId} cx="0%" cy="0%" r="92%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.62" />
           <stop offset="32%" stopColor="#e0f2fe" stopOpacity="0.34" />
           <stop offset="68%" stopColor="#bae6fd" stopOpacity="0.12" />
@@ -58,7 +60,7 @@ function DendriticFrostCorner({ position, sizeClass, subtle = false }: FrostCorn
       </defs>
 
       {/* Halo de glace diffuse dans l'angle */}
-      <path d="M0 0 L118 0 Q60 18 18 60 Q6 86 0 118 Z" fill={`url(#frost-glow-${position})`} />
+      <path d="M0 0 L118 0 Q60 18 18 60 Q6 86 0 118 Z" fill={`url(#${safeGradId})`} />
 
       {/* Branches dendritiques principales */}
       <g
