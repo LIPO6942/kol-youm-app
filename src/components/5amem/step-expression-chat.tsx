@@ -26,7 +26,7 @@ interface StepExpressionChatProps {
   bannerImageUrl?: string;
   isSpeaking: boolean;
   onPronounce: () => void;
-  onSolved: (firstTry: boolean) => void;
+  onSolved: (firstTry: boolean, mistakesCount?: number) => void;
 }
 
 export default function StepExpressionChat({
@@ -60,7 +60,9 @@ export default function StepExpressionChat({
         : 'fill_blank';
 
   const [pickedWordIndices, setPickedWordIndices] = useState<number[]>([]);
-  const [wordOrderFailedOnce, setWordOrderFailedOnce] = useState(false);
+  const [wordOrderMistakes, setWordOrderMistakes] = useState(0);
+  const wordOrderMistakesRef = React.useRef(0);
+  const wrongAttemptsRef = React.useRef<string[]>([]);
 
   const shuffledTokens = useMemo(() => {
     const tagged = targetWordTokens.map((text, origIdx) => ({ text, origIdx }));
@@ -125,11 +127,13 @@ export default function StepExpressionChat({
     if (choice === correctAnswerValue) {
       setSelectedChoice(choice);
       soundFX.playSuccess();
-      onSolved(wrongAttempts.length === 0);
+      const mistakes = wrongAttemptsRef.current.length;
+      onSolved(mistakes === 0, mistakes);
     } else {
       soundFX.playError();
-      if (!wrongAttempts.includes(choice)) {
-        setWrongAttempts((prev) => [...prev, choice]);
+      if (!wrongAttemptsRef.current.includes(choice)) {
+        wrongAttemptsRef.current = [...wrongAttemptsRef.current, choice];
+        setWrongAttempts(wrongAttemptsRef.current);
       }
     }
   };
@@ -145,9 +149,11 @@ export default function StepExpressionChat({
       if (assembled.toLowerCase() === targetInDialogue.trim().toLowerCase()) {
         setSelectedChoice(correctAnswerValue);
         soundFX.playSuccess();
-        onSolved(!wordOrderFailedOnce);
+        const mistakes = wordOrderMistakesRef.current;
+        onSolved(mistakes === 0, mistakes);
       } else {
-        setWordOrderFailedOnce(true);
+        wordOrderMistakesRef.current += 1;
+        setWordOrderMistakes(wordOrderMistakesRef.current);
         soundFX.playError();
         setTimeout(() => setPickedWordIndices([]), 500);
       }
@@ -294,6 +300,14 @@ export default function StepExpressionChat({
               {isEn && showFrenchHint && expression.meaningFR && (
                 <p className="text-[11px] text-center text-blue-800 dark:text-blue-200 bg-blue-500/10 rounded-xl px-2.5 py-1.5">
                   FR : {expression.meaningFR}
+                </p>
+              )}
+
+              {(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 0 && (
+                <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
+                  {isEn
+                    ? `${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} wrong attempt${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} (−${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} pt)`
+                    : `${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} tentative${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} incorrecte${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} (−${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} pt)`}
                 </p>
               )}
 

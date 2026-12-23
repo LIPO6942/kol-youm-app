@@ -504,10 +504,23 @@ export function matchVisitedCountryName(
   if (!country || visitedCountries.length === 0) return null;
   const targetKey = normalizeComparable(country);
   if (!targetKey) return null;
+  // Ne jamais présenter la Tunisie comme une destination de voyage (pays de résidence).
+  if (
+    targetKey === 'tn' ||
+    targetKey.includes('tunisi') ||
+    targetKey === 'tounes' ||
+    targetKey === 'tunis' ||
+    country.includes('تونس')
+  ) {
+    return null;
+  }
 
   for (const visited of visitedCountries) {
     const vKey = normalizeComparable(visited);
     if (!vKey) continue;
+    if (vKey === 'tn' || vKey.includes('tunisi') || vKey === 'tounes' || vKey === 'tunis') {
+      continue;
+    }
     if (vKey === targetKey || vKey.includes(targetKey) || targetKey.includes(vKey)) {
       return visited;
     }

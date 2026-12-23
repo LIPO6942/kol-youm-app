@@ -16,6 +16,7 @@ import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
 import { SEASON_META, dispatchSnowShake } from '@/lib/season-utils';
 import SeasonalAtmosphere from '@/components/5amem/seasonal-atmosphere';
 import SeasonalControl from '@/components/5amem/seasonal-control';
+import SeasonalFestiveCorners from '@/components/5amem/seasonal-festive-corners';
 import ModalFrostFrame from '@/components/5amem/modal-frost-frame';
 import { updateUserProfile, addVisitLog, deleteVisitLog, updateVisitLog, updateSpecialtyCustomization, addSeenMovieWithDate, type VisitLog } from '@/lib/firebase/firestore';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel";
@@ -1044,6 +1045,7 @@ export default function DecisionMaker() {
         season={activeSeason}
         prefersReducedMotion={prefersReducedMotion}
       />
+      <SeasonalFestiveCorners zIndexClass="z-[46]" />
     </>
   );
 

@@ -10,6 +10,7 @@ import {
 } from '@/lib/5amem/snow-physics';
 import { useSnowMotion } from '@/hooks/use-snow-motion';
 import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
+import { useFestivePendulum } from './seasonal-festive-corners';
 
 const WINTER_SPARKLES = [
   { left: '6%', top: '8px', size: 9, delay: '1.8s', dur: '4.1s' },
@@ -98,8 +99,15 @@ function WinterNavSnowbank() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bankRef = useRef(createSnowBank(56, 20, 0.56, 29));
   const ejectedRef = useRef<EjectedParticle[]>([]);
+  const navBaubleRefs = useRef<Array<SVGGElement | HTMLElement | null>>([]);
   const widthRef = useRef<number>(380);
   const festive = isFestiveSeason();
+
+  useFestivePendulum(
+    festive && !prefersReducedMotion,
+    navBaubleRefs,
+    [1.1, -1.1]
+  );
 
   const handleShake = useCallback((intensity: number) => {
     const specs = shatterSnowBankOnShake(bankRef.current, intensity, 46);
@@ -269,39 +277,86 @@ function WinterNavSnowbank() {
         />
       </svg>
 
-      {/* Guirlande de Noël subtile automatique (déc. -> 6 janv., zéro bouton séparé) */}
+      {/* Guirlande de Noël dynamique épousant la bottom nav (déc. -> 6 janv., zéro bouton séparé) */}
       {festive && (
-        <div className="absolute bottom-[-8px] left-0 right-0 h-[16px] overflow-hidden">
+        <>
+          {/* Touffes de sapin givrées discrètes aux extrémités gauche/droite */}
           <svg
-            viewBox="0 0 1000 16"
-            preserveAspectRatio="none"
-            className="absolute inset-0 h-full w-full opacity-55"
+            viewBox="0 0 64 28"
+            fill="none"
+            className="absolute bottom-[-10px] left-0 w-16 h-7 pointer-events-none opacity-85"
           >
-            <path
-              d="M0 2 Q 85 11, 170 3 T 340 3 T 500 2 T 670 3 T 840 3 T 1000 2"
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.7)"
-              strokeWidth="1.2"
-            />
+            <path d="M0 4 Q20 12 46 8" stroke="#166534" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M4 6 L12 0 M12 8 L20 1 M22 9 L30 2 M32 9 L40 3 M8 9 L14 17 M18 11 L24 19 M28 11 L34 18" stroke="#15803d" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="15" cy="10" r="2.6" fill="#dc2626" />
+            <circle cx="20" cy="13" r="2.2" fill="#ef4444" />
+            <circle cx="18" cy="7" r="1.2" fill="#fde68a" />
           </svg>
-          {FESTIVE_BULBS.map((bulb, idx) => (
-            <span
-              key={idx}
-              className="festive-bulb-twinkle absolute rounded-full"
-              style={{
-                left: bulb.left,
-                top: `${bulb.drop}px`,
-                width: '5px',
-                height: '5px',
-                marginLeft: '-2.5px',
-                backgroundColor: bulb.color,
-                boxShadow: `0 0 8px 1.5px ${bulb.glow}`,
-                animationDelay: bulb.delay,
-                animationDuration: bulb.dur,
-              }}
-            />
-          ))}
-        </div>
+          <svg
+            viewBox="0 0 64 28"
+            fill="none"
+            className="absolute bottom-[-10px] right-0 w-16 h-7 -scale-x-100 pointer-events-none opacity-85"
+          >
+            <path d="M0 4 Q20 12 46 8" stroke="#166534" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M4 6 L12 0 M12 8 L20 1 M22 9 L30 2 M32 9 L40 3 M8 9 L14 17 M18 11 L24 19 M28 11 L34 18" stroke="#15803d" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="15" cy="10" r="2.6" fill="#dc2626" />
+            <circle cx="20" cy="13" r="2.2" fill="#ef4444" />
+            <circle cx="18" cy="7" r="1.2" fill="#fde68a" />
+          </svg>
+
+          {/* Deux mini-boules suspendues aux coins extérieurs oscillant selon l'inclinaison/secousse */}
+          <div
+            ref={(el) => {
+              navBaubleRefs.current[0] = el;
+            }}
+            style={{ transformOrigin: 'top center', willChange: 'transform' }}
+            className="absolute left-3 bottom-[-26px] flex flex-col items-center pointer-events-none"
+          >
+            <span className="w-[1px] h-3 bg-amber-300/90" />
+            <span className="w-3 h-3 rounded-full bg-gradient-to-br from-rose-300 via-red-500 to-red-800 shadow-[0_2px_6px_rgba(220,38,38,0.5)] border border-amber-200/70" />
+          </div>
+          <div
+            ref={(el) => {
+              navBaubleRefs.current[1] = el;
+            }}
+            style={{ transformOrigin: 'top center', willChange: 'transform' }}
+            className="absolute right-3 bottom-[-26px] flex flex-col items-center pointer-events-none"
+          >
+            <span className="w-[1px] h-3 bg-amber-300/90" />
+            <span className="w-3 h-3 rounded-full bg-gradient-to-br from-amber-100 via-amber-400 to-amber-700 shadow-[0_2px_6px_rgba(245,158,11,0.5)] border border-yellow-100/75" />
+          </div>
+
+          <div className="absolute bottom-[-8px] left-0 right-0 h-[16px] overflow-hidden">
+            <svg
+              viewBox="0 0 1000 16"
+              preserveAspectRatio="none"
+              className="absolute inset-0 h-full w-full opacity-65"
+            >
+              <path
+                d="M0 2 Q 85 12, 170 3 T 340 3 T 500 2 T 670 3 T 840 3 T 1000 2"
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.78)"
+                strokeWidth="1.3"
+              />
+            </svg>
+            {FESTIVE_BULBS.map((bulb, idx) => (
+              <span
+                key={idx}
+                className="festive-light-chase absolute rounded-full"
+                style={{
+                  left: bulb.left,
+                  top: `${bulb.drop}px`,
+                  width: '5.5px',
+                  height: '5.5px',
+                  marginLeft: '-2.75px',
+                  backgroundColor: bulb.color,
+                  boxShadow: `0 0 10px 2px ${bulb.glow}`,
+                  animationDelay: `${idx * 0.22}s`,
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

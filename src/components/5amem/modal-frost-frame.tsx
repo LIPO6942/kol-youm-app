@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useId, useRef } from 'react';
 import { isFestiveSeason } from '@/lib/season-utils';
 import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
 import { useSnowMotion } from '@/hooks/use-snow-motion';
+import { useFestivePendulum } from './seasonal-festive-corners';
 import {
   createSnowBank,
   renderSnowBankToCanvas,
@@ -331,12 +332,15 @@ export default function ModalFrostFrame({
   className,
 }: ModalFrostFrameProps) {
   const { activeSeason, prefersReducedMotion } = useSeasonalAtmosphere();
+  const baubleRefs = useRef<Array<SVGGElement | HTMLElement | null>>([]);
+  const festive = activeSeason === 'winter' && isFestiveSeason();
+
+  useFestivePendulum(festive && !prefersReducedMotion, baubleRefs, [1.15, -1.0]);
 
   if (activeSeason !== 'winter') {
     return null;
   }
 
-  const festive = isFestiveSeason();
   const isFullscreen = variant === 'fullscreen';
   const cornerSize = isFullscreen
     ? 'w-28 h-28 sm:w-44 sm:h-44'
@@ -376,37 +380,79 @@ export default function ModalFrostFrame({
       {/* Crête de neige fine interactive (tilt + shake) le long du bord supérieur */}
       <ModalSnowRidge prefersReducedMotion={prefersReducedMotion} variant={variant} />
 
-      {/* Touches animées de Noël automatiques (1er déc. -> 6 janv., zéro bouton dédié) */}
+      {/* Touches animées de Noël dynamiques épousant les modales (1er déc. -> 6 janv., zéro bouton dédié) */}
       {festive && (
         <>
-          <div className="absolute top-[2px] left-0 right-0 h-[14px] overflow-hidden">
+          <div className="absolute top-[1px] left-0 right-0 h-[20px] overflow-hidden">
+            <svg
+              viewBox="0 0 600 18"
+              preserveAspectRatio="none"
+              className="absolute inset-0 w-full h-full opacity-55"
+            >
+              <path
+                d="M0 3 Q 75 15, 150 4 T 300 4 T 450 4 T 600 3"
+                fill="none"
+                stroke="rgba(148,163,184,0.72)"
+                strokeWidth="1.2"
+              />
+            </svg>
             {bulbs.map((pct, idx) => {
               const tone = BULB_PALETTE[idx % BULB_PALETTE.length];
               return (
                 <span
                   key={pct}
-                  className="festive-bulb-twinkle absolute rounded-full"
+                  className="festive-light-chase absolute rounded-full"
                   style={{
                     left: `${pct}%`,
-                    top: `${idx % 2 === 0 ? 4 : 7}px`,
-                    width: isFullscreen ? '4.5px' : '4px',
-                    height: isFullscreen ? '4.5px' : '4px',
-                    marginLeft: '-2px',
+                    top: `${idx % 2 === 0 ? 5 : 9}px`,
+                    width: isFullscreen ? '5px' : '4.5px',
+                    height: isFullscreen ? '5px' : '4.5px',
+                    marginLeft: '-2.25px',
                     backgroundColor: tone.color,
-                    boxShadow: `0 0 7px 1.2px ${tone.glow}`,
-                    animationDelay: `${(idx * 0.37) % 2.4}s`,
-                    animationDuration: `${2.8 + (idx % 3) * 0.45}s`,
+                    boxShadow: `0 0 9px 1.8px ${tone.glow}`,
+                    animationDelay: `${idx * 0.24}s`,
                   }}
                 />
               );
             })}
           </div>
 
+          {/* Mini-boule rubis en haut à gauche oscillant au tilt/shake */}
+          <div
+            ref={(el) => {
+              baubleRefs.current[0] = el;
+            }}
+            style={{ transformOrigin: 'top center', willChange: 'transform' }}
+            className="absolute top-2.5 left-3.5 flex flex-col items-center pointer-events-none"
+          >
+            <span className="w-[1px] h-3.5 bg-amber-300/90" />
+            <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-rose-300 via-red-500 to-red-800 shadow-[0_1px_5px_rgba(220,38,38,0.5)] border border-amber-200/70" />
+          </div>
+
+          {/* Mini-boule dorée en haut à droite (décalée du bouton Fermer) */}
+          <div
+            ref={(el) => {
+              baubleRefs.current[1] = el;
+            }}
+            style={{ transformOrigin: 'top center', willChange: 'transform' }}
+            className="absolute top-2.5 right-11 flex flex-col items-center pointer-events-none"
+          >
+            <span className="w-[1px] h-2.5 bg-amber-300/90" />
+            <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-amber-100 via-amber-400 to-amber-700 shadow-[0_1px_5px_rgba(245,158,11,0.45)] border border-yellow-100/75" />
+          </div>
+
           <FestiveCornerSprig
             className={
               isFullscreen
-                ? 'absolute bottom-2 left-2 opacity-75'
-                : 'absolute top-1.5 left-1.5 scale-90'
+                ? 'absolute bottom-2 left-2 opacity-85'
+                : 'absolute top-1 left-1 scale-95 opacity-90'
+            }
+          />
+          <FestiveCornerSprig
+            className={
+              isFullscreen
+                ? 'absolute bottom-2 right-2 -scale-x-100 opacity-80'
+                : 'absolute bottom-1 right-1 scale-75 rotate-180 opacity-75'
             }
           />
         </>

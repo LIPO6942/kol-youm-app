@@ -9,6 +9,8 @@ import type {
 import {
   extractWikiEntityFromUrl,
   isCapsuleAlreadyPlayed,
+  isPlaceholderWord,
+  looksLikeForeignTargetWord,
   looksLikeWrongLanguage,
   normalizeWordASCII,
 } from './word-guard';
@@ -106,6 +108,20 @@ export function getDraftCapsuleFromLocal(params: {
   if (entry.ownerSeed !== (params.ownerSeed || 'anon')) return null;
   if (entry.difficultyLevel !== params.difficultyLevel) return null;
   if (Boolean(entry.hasExpressionReview) !== Boolean(params.hasExpressionReview)) return null;
+  if (
+    isPlaceholderWord(entry.capsule.rareWord?.word) ||
+    isPlaceholderWord(entry.capsule.climax?.targetWord) ||
+    looksLikeForeignTargetWord({
+      targetWord: entry.capsule.climax?.targetWord || '',
+      mysteryClue: entry.capsule.climax?.mysteryClue,
+      secondaryClue: entry.capsule.climax?.secondaryClue,
+      wordExplanation: entry.capsule.climax?.wordExplanation,
+      language: params.language,
+    })
+  ) {
+    clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
+    return null;
+  }
   if (entry.capsule.wordRecall) {
     const wr = entry.capsule.wordRecall;
     const wrongLangItem =

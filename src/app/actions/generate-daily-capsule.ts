@@ -38,6 +38,9 @@ import {
 import {
   findCapsuleWordCollisions,
   isHardReplayCollision,
+  isPlaceholderWord,
+  looksLikeForeignTargetWord,
+  looksLikeWrongLanguage,
   sanitizeClueNoLetterGiveaway,
 } from '@/lib/5amem/word-guard';
 
@@ -135,12 +138,14 @@ function buildSpecialCapsuleMeta(
     const promptInstruction = isEn
       ? `\nDISCREET PERSONAL TOUCH — VISITED COUNTRY (Capsule #${specialContext.capsuleNumber}):
 - Silently weave in a tribute to "${country}", a country the user has ALREADY visited.
+- NEVER treat Tunisia as a traveled destination (users already live in Tunisia).
 - DO NOT display any country list or app name; instead, slip in 1-2 warm, natural winks inside "tagline", "howToUse.tip", or "storyContext" (for example: "A little nod to your time in ${country}..." or "As you might already know from visiting ${country}...").
-- Anchor all 5 steps in "${country}": a cultural/travel-linked idiom, a vivid word tied to heritage, a clever history/geography logic puzzle about "${country}", true/false cultural facts vs myths, and a real surprising story + Scrabble word rooted in "${country}".`
+- Anchor all 5 steps in "${country}": a useful non-trivial idiom linked to local culture or travel, a vivid word tied to heritage, a clever history/geography logic puzzle about "${country}", true/false cultural facts vs myths, and a surprising real story + a standard English dictionary Scrabble word rooted in that story.`
       : `\nCLIN D'ŒIL DISCRET — PAYS VISITÉ (Capsule n°${specialContext.capsuleNumber}) :
 - Cette capsule s'inspire secrètement d'un pays déjà visité par l'utilisateur : « ${country} ».
+- NE CITE JAMAIS la Tunisie comme destination de voyage (les utilisateurs y habitent déjà).
 - N'affiche jamais de liste de pays ni le nom d'une autre application ; glisse plutôt 1 à 2 clins d'œil complices et naturels dans "tagline", "howToUse.tip" ou "storyContext" (par exemple : « Petit clin d’œil à ton passage en ${country}… » ou « Comme tu le sais peut-être déjà depuis ta visite… »).
-- Ancre les 5 étapes dans « ${country} » : une expression évocatrice liée à la culture locale ou au voyage, un mot rare évocateur, un défi logique d'histoire/géographie sur « ${country} », 3 cartes Vrai/Piège sur des clichés ou faits réels de ce pays, et une anecdote vraie + mot Scrabble enracinée dans « ${country} ».`;
+- Ancre les 5 étapes dans « ${country} » : une expression française utile (non élémentaire) liée à la culture locale ou au voyage, un mot rare français évocateur, un défi logique d'histoire/géographie sur « ${country} », 3 cartes Vrai/Piège sur des clichés ou faits réels de ce pays, et une anecdote vraie insolite + mot Scrabble strictement français.`;
 
     return { themeOverride, specialBadge, promptInstruction };
   }
@@ -251,9 +256,9 @@ const CAPSULE_UNIVERSE_POOL: UniverseConfig[] = [
       'Traveler Notes: Everyday Wonders from Abroad',
     ],
     directiveFr:
-      'UNIVERS PAYS & CULTURES : Choisis un vrai pays fascinant (Japon, Islande, Pérou, Maroc, Corée, Portugal, Géorgie, etc.) et ancre toute la capsule (expression, mot rare, énigme géographique/culturelle, vrai/faux sur les idées reçues du pays, et anecdote vraie + mot Scrabble) dans ce pays précis.',
+      'UNIVERS PAYS & CULTURES INSOLITES : Choisis un vrai phénomène culturel insolite ou une tradition méconnue d’un pays étranger (ton recherché : culte du cargo au Vanuatu, tango finlandais, plongeuses Haenyeo de Corée, catcheuses Cholitas en Bolivie, villages troglodytes d’Éthiopie, calendrier unique, etc. — varie sans copier ces exemples) et NE CITE JAMAIS la Tunisie comme pays où l’utilisateur aurait voyagé. Relie les 5 étapes à ce même fil rouge.',
     directiveEn:
-      'COUNTRY & CULTURE UNIVERSE: Pick one fascinating real country (Japan, Iceland, Peru, Morocco, Italy, Norway, etc.) and anchor all 5 steps in that country (simple everyday idiom, useful word, geography/culture puzzle, fun true/false facts about the country, and a true local story).',
+      'UNUSUAL COUNTRIES & CULTURES UNIVERSE: Pick one genuinely surprising real-world cultural phenomenon or offbeat local tradition (tone examples only — vary freely: Vanuatu cargo cults, Finnish tango culture, Bolivian Cholita wrestlers, Korea’s Haenyeo divers, Iceland’s geothermal baking, Ethiopia’s 13-month calendar, etc.). NEVER treat Tunisia as a country the user traveled to. Tie all 5 steps to that same golden thread.',
   },
   {
     universe: 'remarkable_figure',
@@ -285,9 +290,9 @@ const CAPSULE_UNIVERSE_POOL: UniverseConfig[] = [
       'Real-World Mysteries Solved',
     ],
     directiveFr:
-      'UNIVERS FAITS RÉELS & ÉNIGMES : Pars d’un fait divers historique hallucinant, d’un mystère naturel ou d’une coïncidence vraie peu connue, vérifiable historiquement, et relie les 5 étapes à la compréhension de ce fait étonnant.',
+      'UNIVERS FAITS RÉELS & INSOLITES : Pars d’une histoire vraie hallucinante, peu connue et vérifiable (ex. de ton : culte du cargo au Vanuatu, guerre des émeus en Australie, tango de Finlande, bibliothèques flottantes, ville souterraine — invente d’autres perles inédites) et relie les 5 étapes à la compréhension de ce fait étonnant.',
     directiveEn:
-      'TRUE FACTS & MYSTERIES UNIVERSE: Start from one astonishing verified true event, natural wonder, or surprising historical coincidence, and connect all 5 simple steps to unraveling that real story.',
+      'STRANGE-BUT-TRUE UNIVERSE: Start from one bizarre, verifiable, little-known true story or cultural paradox (tone examples only — pick fresh unheard-of stories: Vanuatu cargo cults, Finland’s tango obsession, Australia’s Emu War, drifting bottle post experiments, subterranean towns) and weave all 5 steps around that single story.',
   },
   {
     universe: 'science_invention',
@@ -871,41 +876,41 @@ ${wordLines}
 }
 
 const CREATIVE_ANGLES_FR = [
-  'Antiquité & bassin méditerranéen',
-  'Inventions insolites du XIXe siècle',
-  'Asie de l’Est : arts, savoir-faire et traditions',
-  'Explorations maritimes et grandes traversées',
-  'Astronomie, horlogerie et mesure du temps',
-  'Architecture audacieuse et monuments méconnus',
-  'Origine surprenante des mots et expressions',
-  'Océans, déserts et phénomènes naturels rares',
-  'Musique, acoustique et instruments oubliés',
-  'Gastronomie du monde et routes des épices',
-  'Ruses historiques, diplomatie et stratégie',
-  'Médecine, botanique et découvertes de hasard',
-  'Europe du Nord : climat, mythes et ingéniosité',
-  'Afrique : carrefours commerciaux et manuscrits anciens',
-  'Amériques : civilisations anciennes et grands défis',
-  'Physique du quotidien, optique et illusions d’optique',
+  'Rites et croyances insolites du Pacifique et des îles (ex. de ton : cultes du cargo, navigation sans boussole)',
+  'Passions culturelles inattendues (ex. de ton : tango en Finlande, fanfares des Balkans, opéra dans la jungle)',
+  'Guerres absurdes et quiproquos véridiques de l’Histoire',
+  'Micro-nations, frontières bizarres et enclaves géographiques',
+  'Inventions insolites du XIXe siècle nées d’un heureux hasard',
+  'Savoir-faire rares d’Asie, d’Afrique et d’Amérique du Sud',
+  'Explorations maritimes, épaves mystérieuses et cartes trompeuses',
+  'Calendriers étranges, horlogerie ancienne et mesure du temps',
+  'Villes souterraines, architectures extrêmes et lieux oubliés',
+  'Métamorphoses surprenantes de la langue et des expressions',
+  'Phénomènes naturels rarissimes (lacs roses, foudre éternelle, forêts chantantes)',
+  'Instruments de musique bizarres et secrets d’acoustique',
+  'Routes des épices et plats nés d’une erreur ou d’un siège',
+  'Ruses diplomatiques, bluffs de génie et espionnage insolite',
+  'Expériences scientifiques folles mais véridiques et découvertes accidentelles',
+  'Coutumes surprenantes d’Europe du Nord, d’Asie centrale ou des Andes',
 ];
 
 const CREATIVE_ANGLES_EN = [
-  'Ancient Mediterranean worlds and daily life',
-  'Clever 19th-century inventions and happy accidents',
-  'East Asian craft, design, and surprising habits',
-  'Ocean voyages, maps, and navigation mysteries',
-  'Stars, clocks, and how humans learned to measure time',
-  'Unusual buildings and clever engineering around the world',
-  'Fun word origins and everyday language surprises',
-  'Wild nature, volcanoes, oceans, and rare weather',
-  'Music, sound tricks, and forgotten instruments',
-  'World food traditions and spice route stories',
-  'Clever real-life bluffs, puzzles, and smart decisions',
-  'Nature, plants, and accidental science discoveries',
-  'Northern Europe life, climate tricks, and folklore',
-  'African crossroads, old libraries, and trade cities',
-  'Ancient Americas and bold explorers',
-  'Everyday physics, light, mirrors, and optical illusions',
+  'Surprising island rituals & anthropologic curiosities (tone: cargo cults, star-path voyaging)',
+  'Unexpected cultural obsessions (tone: Finnish tango, jungle opera houses, brass-band funerals)',
+  'Absurd true historical mix-ups and strange rivalries',
+  'Weird borders, enclaves, and forgotten micro-states',
+  'Clever 19th-century inventions born from happy accidents',
+  'Rare crafts and living traditions across Asia, Africa, and the Andes',
+  'Ocean mysteries, vanished maps, and bold navigation feats',
+  'Unusual calendars, ancient clocks, and how societies bent time',
+  'Underground cities, extreme engineering, and hidden landmarks',
+  'Surprising twists behind everyday idioms and word histories',
+  'Rare natural wonders (perpetual lightning, singing dunes, pink lakes)',
+  'Bizarre musical instruments and acoustic tricks',
+  'Food traditions born from sieges, long voyages, or kitchen mistakes',
+  'Real-life bluffs, wartime decoys, and diplomatic mind games',
+  'Eccentric true science experiments and lucky lab discoveries',
+  'Quirky everyday customs from the Arctic, Central Asia, or Oceania',
 ];
 
 function computeSeedHash(raw: string): number {
@@ -1181,48 +1186,52 @@ export async function generateDailyCapsuleAction(
 
   const levelShortEn =
     difficultyLevel === 1
-      ? 'L1 A1-A2 easy: short sentences, common idiom, obvious distractors.'
+      ? 'L1 B1 accessible yet genuinely useful: vivid real idiom (never childish basics like "break the ice" or "good luck"), crisp phrasing, clear distractors.'
       : difficultyLevel === 3
-        ? 'L3 B1+-B2 richer: nuanced idiom, subtler distractors, sharper puzzle.'
+        ? 'L3 B2-C1 rich: nuanced idiomatic phrase people actually use, elevated vocabulary, subtle distractors, sharper puzzle.'
         : difficultyLevel === 4
-          ? 'L4 B2-C1 advanced: elevated idiom, nuanced vocab, tricky distractors, indirect clue.'
-          : 'L2 A2-B1 clear everyday English, max 12 words/sentence.';
+          ? 'L4 C1-C2 advanced: refined idiom, sharp literary vocab, tricky distractors, indirect poetic clue.'
+          : 'L2 B1+-B2 practical & non-trivial: genuinely useful idiom worth memorizing, witty dialogue, balanced puzzles.';
 
   const levelShortFr =
     difficultyLevel === 1
-      ? 'N1 accessible : tournure courante, mot concret, indices explicites, distracteurs nets.'
+      ? 'N1 accessible mais enrichissant : expression française utile (jamais enfantine ni trop banale), mot précis, indices nets, distracteurs crédibles.'
       : difficultyLevel === 3
-        ? 'N3 soutenu : tournure fine, mot exigeant, leurres crédibles, énigme pointue.'
+        ? 'N3 soutenu : tournure nuancée et expressive, mot exigeant, leurres crédibles, énigme pointue.'
         : difficultyLevel === 4
-          ? 'N4 érudit : tournure rare, mot précis, leurres subtils, indice métaphorique.'
-          : 'N2 cultivé standard : français naturel, mot rare élégant, énigmes équilibrées.';
+          ? 'N4 érudit : tournure ciselée et peu galvaudée, mot précis, leurres subtils, indice métaphorique.'
+          : 'N2 cultivé standard : expression utile et non triviale, mot rare élégant, énigmes équilibrées.';
 
   const systemPrompt =
     language === 'en'
-      ? `Kol Youm game designer. Output ONLY valid JSON for a unique ${diffSpec.cefrEn} English Capsule.
+      ? `Kol Youm game designer. Output ONLY valid JSON for a unique ${diffSpec.cefrEn} English Capsule matching our editorial capsule blueprint.
 Theme:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 Level: ${levelShortEn}
 FORBIDDEN (never repeat/translate/paraphrase): ${banSummaryEn || 'none'}.
-Rules:
-- Strictly English (except French inside meaningFR/equivalentFR). Unique story per player.
-- expression: idiom + exact conjugated dialogueTarget matching speakerB blank + 2 distractors same tense/case + 2 meaningDistractors.
-- rareWord: concise def, meaningFR, 2 same-POS distractors, nuanceQuestion (correctChoice + 2 wrongChoices).
-- brainGym: ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps ALREADY in true logical order' : 'mechanic="grid", correctOption + 3 wrongOptions'}, optionBadges from [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], NO numeric index like (0)/(1) in explanation.
-- flashQuiz: 3 swipeCards {statement,isTrue,feedback} where feedback explains WHY in 12-25 words (never just "True!"/"Trap!").
-- climax: storyContext (1 sentence) + storyText (2-3 sentences ending before missing word) + targetWord (UPPERCASE A-Z, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, NOT in clues/title/storyText/rareWord/forbidden) + mysteryClue & secondaryClue (explain the word through a vivid expression/image/nuance — NEVER say "starts with", "ends with", "first/last letter", or letter counts!) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} common A-Z).
+Editorial vision (single golden thread across ALL 5 steps):
+- Choose ONE genuinely surprising, offbeat, verifiable true cultural or historical story (curiosity vibe like Vanuatu cargo cults or Finnish tango — never copy those exact subjects every time!). NEVER cite Tunisia as a destination the user traveled to (users already live in Tunisia).
+- STRICT LANGUAGE PURITY: Every word to guess — especially rareWord.word AND climax.targetWord — MUST be a real, standard English dictionary word (Oxford/Merriam-Webster). NEVER use foreign/untranslated words (NO Nahuatl/Aztec words like AHUACATL, NO French/Latin/Japanese/Spanish words, NO placeholders like "rare-word").
+- PERFECT GRAMMAR & CONJUGATION: Every word or phrase placed inside a blank (expression.dialogueTarget, rareWord.usageExample, expressionReview, wordRecall) MUST be conjugated and grammatically agreed EXACTLY with its surrounding sentence. Keep beforeBlank + dialogueTarget + afterBlank identical to speakerB.text. Write BOTH distractorExpressions in the EXACT SAME tense, person, number, and structure as dialogueTarget!
+- expression: useful, non-trivial English idiom worth learning (skip overly easy ones like "good luck" or "break the ice"), exact conjugated dialogueTarget + 2 matching-tense distractors + 2 meaningDistractors.
+- rareWord: genuine standard English word tying into the theme, concise def, meaningFR, 2 same-POS distractors, nuanceQuestion (correctChoice + 2 wrongChoices).
+- brainGym: ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps ALREADY in true logical order anchored in the story/theme' : 'mechanic="grid", correctOption + 3 wrongOptions anchored in the story/theme'}, optionBadges from [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], NO numeric index like (0)/(1) in explanation.
+- flashQuiz: 3 swipeCards {statement,isTrue,feedback} testing the idiom, the rare word, AND the real story fact/myth; feedback explains WHY in 12-25 words (never just "True!"/"Trap!").
+- climax: storyContext (1 vivid framing sentence) + storyText (2-3 suspenseful sentences ending with "..." right before the missing word) + targetWord (UPPERCASE A-Z standard English dictionary word ONLY, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, NEVER foreign/Aztec/Latin/placeholder, NOT in clues/title/storyText/rareWord/forbidden) + mysteryClue & secondaryClue (coherent, vivid English clues describing THIS exact targetWord — NEVER say "starts with", "ends with", "first/last letter", or letter counts!) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} common A-Z) + storyResolution.
 JSON schema:
 {"theme":"${chosenTheme}","tagline":"short evocative quote (max 10w)","heroSearchTerm":"visual EN Wikipedia title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wikipedia title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
-      : `Game designer Kol Youm. Réponds UNIQUEMENT en JSON valide pour une Capsule 5amem 100 % FRANÇAISE, unique et vérifiable.
+      : `Game designer Kol Youm. Réponds UNIQUEMENT en JSON valide pour une Capsule 5amem 100 % FRANÇAISE, fidèle à la vision éditoriale des capsules de référence.
 Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 Niveau : ${levelShortFr}
 INTERDIT (ne jamais répéter/traduire/paraphraser ni choisir un sujet proche) : ${banSummaryFr || 'aucun'}.
-Règles :
-- Tout en français. Sujet/personnage/lieu inédit et différent pour chaque joueur.
-- expression : forme dictionnaire + dialogueTarget conjugué exactement pour le trou de speakerB + 2 distractorExpressions déjà conjuguées à la même personne/temps/casse + 2 meaningDistractors.
-- rareWord : définition 1 phrase, 2 distractorWords de même nature, nuanceQuestion (correctChoice + 2 wrongChoices).
-- brainGym : ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes DÉJÀ dans le vrai ordre logique 1->4' : 'mechanic="grid", correctOption + 3 wrongOptions'}, optionBadges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], JAMAIS d'index technique (0)/(1) dans explanation.
-- flashQuiz : 3 swipeCards {statement,isTrue,feedback} où feedback explique POURQUOI en 15-30 mots (jamais seulement "Exact !"/"Piège !").
-- climax : storyContext (1 phrase cadre) + storyText (2-3 phrases s'arrêtant avant le mot manquant) + targetWord (MAJUSCULES A-Z sans accents, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, non cliché, absent de storyTitle/storyContext/storyText/mysteryClue/secondaryClue/rareWord/interdits) + mysteryClue et secondaryClue (décrire le mot via une image, expression ou nuance — INTERDICTION de dire « commence par », « finit par », « première/dernière lettre » ou le nombre de lettres !) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} lettres fréquentes E,R,S,N,T,A,I,L,O,M).
+Vision éditoriale (un SEUL fil rouge reliant les 5 étapes) :
+- Choisis UNE histoire vraie insolite, étonnante et vérifiable (esprit : cultes du cargo au Vanuatu, tango en Finlande, guerre des émeus — varie librement sans recopier ces exemples !). NE CITE JAMAIS la Tunisie comme destination où l’utilisateur aurait voyagé (les utilisateurs y habitent déjà).
+- PURETÉ LINGUISTIQUE STRICTE : chaque mot à deviner — surtout rareWord.word ET climax.targetWord — doit être un VRAI mot du dictionnaire français (Larousse / Robert). INTERDICTION absolue de mots étrangers ou intraduits (PAS de mot aztèque/nahuatl comme AHUACATL, PAS d'anglais, latin, japonais, espagnol, ni de libellé technique comme "rare-word").
+- CONJUGAISON & ACCORDS IMPECCABLES : chaque mot ou expression inséré dans un trou (expression.dialogueTarget, rareWord.usageExample, expressionReview, wordRecall) doit être parfaitement conjugué et accordé avec sa phrase (personne, temps, genre, nombre, élision j'/ne/n'). Vérifie que beforeBlank + dialogueTarget + afterBlank === speakerB.text et sonne parfaitement naturel. Les 2 distractorExpressions doivent être conjuguées à la MÊME personne, temps et construction !
+- expression : expression française utile et pas trop facile (évite les tournures trop basiques), forme dictionnaire + dialogueTarget conjugué + 2 distracteurs conjugués à l'identique + 2 meaningDistractors.
+- rareWord : vrai mot rare français lié au thème, définition 1 phrase, 2 distractorWords de même nature grammaticale, nuanceQuestion (correctChoice + 2 wrongChoices).
+- brainGym : ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes DÉJÀ dans le vrai ordre logique 1->4 ancrées dans le récit' : 'mechanic="grid", correctOption + 3 wrongOptions ancrées dans le récit'}, optionBadges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], JAMAIS d'index technique (0)/(1) dans explanation.
+- flashQuiz : 3 swipeCards {statement,isTrue,feedback} couvrant l'expression, le mot rare ET le fait réel du récit ; feedback explique POURQUOI en 15-30 mots (jamais seulement "Exact !"/"Piège !").
+- climax : storyContext (1 phrase cadre vivante) + storyText (2-3 phrases à suspense finissant par "..." juste avant le mot manquant) + targetWord (MAJUSCULES A-Z sans accents, VRAI mot français uniquement, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, JAMAIS mot étranger/aztèque/latin/placeholder, absent de storyTitle/storyContext/storyText/mysteryClue/secondaryClue/rareWord/interdits) + mysteryClue et secondaryClue (indices cohérents en français décrivant CE mot exact — INTERDICTION de dire « commence par », « finit par », « première/dernière lettre » ou le nombre de lettres !) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} lettres fréquentes E,R,S,N,T,A,I,L,O,M) + storyResolution.
 Schéma JSON :
 {"theme":"${chosenTheme}","tagline":"citation évocatrice liée au récit (max 10 mots)","heroSearchTerm":"titre Wikipédia FR visuel","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wikipédia FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
 
@@ -1376,6 +1385,66 @@ Schéma JSON :
         capsule: null,
         rejectionReason: 'CORRECTION REQUIRED: climax.targetWord must be 4 to 16 A-Z letters.',
       };
+    }
+
+    if (isPlaceholderWord(parsed.rareWord.word)) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: rareWord.word ("${parsed.rareWord.word}") is a placeholder. Provide a genuine ${language === 'en' ? 'English' : 'French'} dictionary word.`,
+      };
+    }
+
+    if (isPlaceholderWord(cleanTarget)) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: climax.targetWord ("${cleanTarget}") is a placeholder. Provide a genuine ${language === 'en' ? 'English' : 'French'} dictionary word.`,
+      };
+    }
+
+    if (
+      looksLikeWrongLanguage(parsed.rareWord.word, language) ||
+      looksLikeWrongLanguage(parsed.rareWord.definition, language)
+    ) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: rareWord must be strictly in ${language === 'en' ? 'English' : 'French'} (word + definition).`,
+      };
+    }
+
+    const clueRaw = typeof parsed.climax?.mysteryClue === 'string' ? parsed.climax.mysteryClue.trim() : '';
+    if (clueRaw.length < 12 || looksLikeWrongLanguage(clueRaw, language)) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: climax.mysteryClue must be a coherent clue (>= 12 chars) strictly in ${language === 'en' ? 'English' : 'French'} matching "${cleanTarget}".`,
+      };
+    }
+
+    if (
+      looksLikeForeignTargetWord({
+        targetWord: cleanTarget,
+        mysteryClue: clueRaw,
+        secondaryClue: parsed.climax?.secondaryClue,
+        wordExplanation: parsed.climax?.wordExplanation,
+        language,
+      })
+    ) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: climax.targetWord ("${cleanTarget}") must be a genuine standard ${language === 'en' ? 'English (Oxford/Merriam-Webster)' : 'French (Larousse/Robert)'} word — NEVER a foreign/Aztec/Nahuatl/Japanese/Latin word! Replace targetWord and write matching mysteryClue/secondaryClue/wordExplanation in ${language === 'en' ? 'English' : 'French'}.`,
+      };
+    }
+
+    // Harmoniser beforeBlank + dialogueTarget + afterBlank pour garantir une phrase correctement conjuguée
+    if (effectiveExpression.howToUse?.dialogue?.speakerB) {
+      const b = effectiveExpression.howToUse.dialogue.speakerB;
+      const targetForm = (effectiveExpression.dialogueTarget || effectiveExpression.expression || '').trim();
+      if (b.beforeBlank !== undefined && targetForm) {
+        const after = b.afterBlank || '';
+        const rebuilt = `${b.beforeBlank}${targetForm}${after}`.replace(/\s{2,}/g, ' ').trim();
+        if (rebuilt.length >= targetForm.length) {
+          b.text = rebuilt;
+        }
+      }
     }
 
     const resolvedReview = activeReviewContext

@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 interface StepWordRecallProps {
   wordRecall: DailyWordRecall;
   bannerImageUrl?: string;
-  onSolved: (firstTry: boolean) => void;
+  onSolved: (firstTry: boolean, mistakesCount?: number) => void;
 }
 
 function deterministicShuffleStrings(items: string[], seedStr: string): string[] {
@@ -53,6 +53,7 @@ export default function StepWordRecall({
   // État modes QCM ('find_definition' | 'find_word_from_definition')
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [wrongQuizIndices, setWrongQuizIndices] = useState<number[]>([]);
+  const wrongQuizRef = React.useRef<number[]>([]);
   const [quizSolved, setQuizSolved] = useState(false);
 
   // État mode placement en contexte ('place_in_context')
@@ -65,6 +66,7 @@ export default function StepWordRecall({
   const [wrongSlots, setWrongSlots] = useState<number[]>([]);
   const [activeSlot, setActiveSlot] = useState<number | null>(0);
   const [wrongChecks, setWrongChecks] = useState(0);
+  const wrongChecksRef = React.useRef(0);
   const [contextSolved, setContextSolved] = useState(false);
   const [showDefHints, setShowDefHints] = useState(false);
 
@@ -103,16 +105,18 @@ export default function StepWordRecall({
   const allFilled = slotCount > 0 && filledCount === slotCount;
 
   const handleQuizChoice = (idx: number) => {
-    if (quizSolved || wrongQuizIndices.includes(idx)) return;
+    if (quizSolved || wrongQuizRef.current.includes(idx)) return;
     const isCorrect = idx === (wordRecall.correctIndex ?? 0);
     setSelectedIdx(idx);
     if (isCorrect) {
       soundFX.playSuccess();
       setQuizSolved(true);
-      onSolved(wrongQuizIndices.length === 0);
+      const mistakes = wrongQuizRef.current.length;
+      onSolved(mistakes === 0, mistakes);
     } else {
       soundFX.playError();
-      setWrongQuizIndices((prev) => [...prev, idx]);
+      wrongQuizRef.current = [...wrongQuizRef.current, idx];
+      setWrongQuizIndices(wrongQuizRef.current);
     }
   };
 
@@ -194,11 +198,13 @@ export default function StepWordRecall({
       setActiveSlot(null);
       setContextSolved(true);
       soundFX.playSuccess();
-      onSolved(wrongChecks === 0);
+      const mistakes = wrongChecksRef.current;
+      onSolved(mistakes === 0, mistakes);
     } else {
       setLockedSlots(Array.from(nextLocked));
       setWrongSlots(nextWrong);
-      setWrongChecks((c) => c + 1);
+      wrongChecksRef.current += 1;
+      setWrongChecks(wrongChecksRef.current);
       setActiveSlot(nextWrong[0] ?? null);
       soundFX.playError();
     }
@@ -329,6 +335,14 @@ export default function StepWordRecall({
                 })}
                 <span>{wordRecall.endingText}</span>
               </div>
+
+              {!contextSolved && wrongSlots.length > 0 && (
+                <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
+                  {isEn
+                    ? `${lockedSlots.length}/${slotCount} right! Adjust the red slots. (${wrongChecks} failed check${wrongChecks > 1 ? 's' : ''}: −${wrongChecks} pt)`
+                    : `${lockedSlots.length}/${slotCount} bien placés ! Ajustez les emplacements rouges. (${wrongChecks} essai${wrongChecks > 1 ? 's' : ''} raté${wrongChecks > 1 ? 's' : ''} : −${wrongChecks} pt)`}
+                </p>
+              )}
 
               <AnimatePresence>
                 {showDefHints && !contextSolved && (

@@ -123,6 +123,7 @@ import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import SeasonalAtmosphere from '@/components/5amem/seasonal-atmosphere';
 import SeasonalControl from '@/components/5amem/seasonal-control';
+import SeasonalFestiveCorners from '@/components/5amem/seasonal-festive-corners';
 import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
 import { SEASON_META, dispatchSnowShake } from '@/lib/season-utils';
 
@@ -1305,6 +1306,7 @@ export default function AmemPage() {
         season={activeSeason}
         prefersReducedMotion={prefersReducedMotion}
       />
+      <SeasonalFestiveCorners zIndexClass="z-[46]" />
 
       {/* ── EN-TÊTE DE LA SECTION ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">

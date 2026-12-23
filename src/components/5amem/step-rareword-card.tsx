@@ -16,7 +16,7 @@ interface StepRareWordCardProps {
   variant?: Step2Variant;
   bannerImageUrl?: string;
   language?: ExpressionLanguage;
-  onSolved: (firstTry: boolean) => void;
+  onSolved: (firstTry: boolean, mistakesCount?: number) => void;
 }
 
 function normalizeLetterUpper(raw: string): string {
@@ -43,6 +43,7 @@ export default function StepRareWordCard({
   const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step2-rareword.jpg');
   const [guessedLetters, setGuessedLetters] = useState<string[]>([]);
   const [letterMistakes, setLetterMistakes] = useState(0);
+  const letterMistakesRef = React.useRef(0);
 
   const isEn = language === 'en';
   const initialLetter = rareWord.word.trim().charAt(0).toUpperCase();
@@ -126,7 +127,8 @@ export default function StepRareWordCard({
       soundFX.playTileClick();
     } else {
       soundFX.playError();
-      setLetterMistakes((m) => m + 1);
+      letterMistakesRef.current += 1;
+      setLetterMistakes(letterMistakesRef.current);
     }
 
     const allFound = cleanNormalizedWord.split('').every(
@@ -136,7 +138,8 @@ export default function StepRareWordCard({
       soundFX.playSuccess();
       if (!hasReported) {
         setHasReported(true);
-        onSolved(letterMistakes === 0 && isInWord);
+        const mistakes = letterMistakesRef.current;
+        onSolved(mistakes === 0, mistakes);
       }
       setTimeout(() => {
         soundFX.playTileClick();
@@ -153,7 +156,7 @@ export default function StepRareWordCard({
     else soundFX.playError();
     if (!hasReported) {
       setHasReported(true);
-      onSolved(isCorrect);
+      onSolved(isCorrect, isCorrect ? 0 : 1);
     }
     setTimeout(() => {
       soundFX.playTileClick();
@@ -176,7 +179,7 @@ export default function StepRareWordCard({
 
     if (!hasReported) {
       setHasReported(true);
-      onSolved(isCorrect);
+      onSolved(isCorrect, isCorrect ? 0 : 1);
     }
 
     setTimeout(() => {
@@ -190,7 +193,12 @@ export default function StepRareWordCard({
     setIsFlipped((prev) => !prev);
     if (!hasReported) {
       setHasReported(true);
-      onSolved(true);
+      const hasInteractiveChallenge =
+        activeMode === 'missing_letters' ||
+        activeMode === 'guess_word_from_clue' ||
+        Boolean(rareWord.nuanceQuestion);
+      // Retourner la carte sans tenter le jeu compte comme une erreur (pas de 20/20 gratuit)
+      onSolved(!hasInteractiveChallenge, hasInteractiveChallenge ? 1 : 0);
     }
   };
 
@@ -297,14 +305,14 @@ export default function StepRareWordCard({
                     </div>
                   ) : activeMode === 'guess_word_from_clue' ? (
                     <div className="space-y-1.5">
-                      <h2 className="text-2xl sm:text-3xl font-headline font-black tracking-widest text-blue-600/80 dark:text-blue-300/80">
-                        [ ??? ]
+                      <h2 className="text-2xl sm:text-3xl font-headline font-black tracking-tight text-blue-600/85 dark:text-blue-300/90">
+                        {selectedWordGuess !== null ? rareWord.word : '[ ??? ]'}
                       </h2>
                       <p className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
                         {rareWord.definition}
                       </p>
                       <p className="text-[11px] italic font-serif text-slate-600 dark:text-slate-300">
-                        « {maskedExample} »
+                        « {selectedWordGuess !== null ? rareWord.usageExample : maskedExample} »
                       </p>
                     </div>
                   ) : (
@@ -321,6 +329,13 @@ export default function StepRareWordCard({
                         ? 'Tap the missing letters to uncover today’s word:'
                         : 'Touchez les lettres manquantes pour révéler le mot du jour :'}
                     </p>
+                    {letterMistakes > 0 && (
+                      <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
+                        {isEn
+                          ? `${letterMistakes} wrong letter${letterMistakes > 1 ? 's' : ''} (−${letterMistakes} pt)`
+                          : `${letterMistakes} lettre${letterMistakes > 1 ? 's' : ''} incorrecte${letterMistakes > 1 ? 's' : ''} (−${letterMistakes} pt)`}
+                      </p>
+                    )}
                     <div className="flex flex-wrap justify-center gap-1.5">
                       {missingLetterPool.map((letter) => {
                         const alreadyPicked = guessedLetters.includes(letter);

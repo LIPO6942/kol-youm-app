@@ -195,9 +195,31 @@ export function extractSeenSeriesTitles(userProfile?: UserProfile | null): strin
   return Array.from(seenMap.values());
 }
 
+const HOME_COUNTRY_TUNISIA_KEYS = new Set([
+  'tunisie',
+  'tunisia',
+  'tn',
+  'tounes',
+  'tunis',
+  'tunisian',
+  'tunisien',
+  'tunisienne',
+  'republic of tunisia',
+  'republique tunisienne',
+]);
+
+function isHomeCountryTunisia(raw: string): boolean {
+  const norm = normalizeKey(raw);
+  if (!norm) return false;
+  if (HOME_COUNTRY_TUNISIA_KEYS.has(norm)) return true;
+  if (raw.includes('تونس')) return true;
+  return /\btunisi(?:e|a|an|en|enne)\b/.test(norm);
+}
+
 /**
  * Extrait les pays visités synchronisés depuis « Passeport Momenty »
  * (momentyPassportCountries, visitedCountries ou visit.country en lecture seule).
+ * Exclut systématiquement la Tunisie (pays de résidence des utilisateurs).
  */
 export function extractVisitedCountries(userProfile?: UserProfile | null): string[] {
   if (!userProfile) return [];
@@ -212,6 +234,7 @@ export function extractVisitedCountries(userProfile?: UserProfile | null): strin
           : '';
     if (val.length < 2 || val.length > 50) return;
     if (isIgnorableMovieTitle(val)) return;
+    if (isHomeCountryTunisia(val)) return;
     const key = normalizeKey(val);
     if (key && !countryMap.has(key)) countryMap.set(key, val);
   };

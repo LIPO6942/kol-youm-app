@@ -1065,3 +1065,147 @@ export function looksLikeWrongLanguage(
   }
   return false;
 }
+
+const PLACEHOLDER_WORD_KEYS = new Set([
+  'rareword',
+  'rarewords',
+  'motrare',
+  'motsrares',
+  'targetword',
+  'motcible',
+  'keyword',
+  'motcle',
+  'placeholder',
+  'exampleword',
+  'sampleword',
+  'unknown',
+  'inconnu',
+  'word',
+  'mot',
+  'none',
+  'aucun',
+  'null',
+  'undefined',
+  'test',
+]);
+
+/**
+ * Détecte tout libellé technique/placeholder (ex: "rare-word", "mot-rare", "targetWord")
+ * qui ne doit JAMAIS être affiché ou accepté comme vrai mot à deviner.
+ */
+export function isPlaceholderWord(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string') return true;
+  const trimmed = raw.trim();
+  if (trimmed.length < 2) return true;
+  if (/^\?+$/.test(trimmed) || /^\[.*\]$/.test(trimmed)) return true;
+  const key = trimmed
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (!key || key.length < 2) return true;
+  if (PLACEHOLDER_WORD_KEYS.has(key)) return true;
+  if (/^(?:rare[-_\s]*word|mot[-_\s]*rare|target[-_\s]*word|placeholder)/i.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+const FOREIGN_TARGET_CLUE_PATTERNS = [
+  /\b(?:en|in)\s+(?:langue\s+)?(?:nahuatl|azt[eè]que|aztec|maya|quechua|latin|grec(?:\s+ancien)?|ancient\s+greek|greek|japonais|japanese|chinois|chinese|cor[eé]en|korean|arabe|arabic|russe|russian|allemand|german|italien|italian|espagnol|spanish|portugais|portuguese|finnois|finnish|islandais|icelandic|swahili|sanskrit|hindi|turc|turkish)\b/i,
+  /\bmot\s+(?:azt[eè]que|nahuatl|maya|quechua|japonais|chinois|cor[eé]en|finnois|islandais|espagnol|italien|allemand|anglais|russe|arabe|grec|latin|étranger|etranger)\b/i,
+  /\b(?:aztec|nahuatl|mayan|quechua|japanese|chinese|korean|finnish|icelandic|spanish|italian|german|french|russian|arabic|greek|latin|foreign)\s+word\b/i,
+  /\b(?:appel[eé]|nomm[eé]|called|known\s+in\s+\w+\s+as)\s+(?:en\s+)?(?:nahuatl|azt[eè]que|aztec|japonais|japanese|chinois|chinese|latin|grec|greek)\b/i,
+];
+
+const KNOWN_NON_FR_EN_LOAN_TARGETS = new Set([
+  'AHUACATL',
+  'XOCOLATL',
+  'TOMATL',
+  'TSUNDERE',
+  'KOMOREBI',
+  'TSUNDOKU',
+  'SCHADENFREUDE',
+  'FERNWEH',
+  'WANDERLUST',
+  'SAUDADE',
+  'HYGGE',
+  'IKIGAI',
+  'KINTSUGI',
+  'WABISABI',
+  'SISU',
+  'LAGOM',
+  'MAMIHLA',
+  'PETRICHOR',
+  'MERAKI',
+  'HIRAETH',
+  'SOBREMESA',
+  'KALSARIKANNIT',
+  'SHIBUI',
+  'MONOAWARE',
+  'UKIYOE',
+  'CARPEDIEM',
+  'ZEITGEIST',
+  'WELTSCHMERZ',
+  'GEMUTLICHKEIT',
+  'LITOST',
+]);
+
+/**
+ * Détecte si le mot cible du puzzle Scrabble risque d'être un mot étranger
+ * (ex: mot aztèque/nahuatl comme AHUACATL ou mot intraduit) au lieu d'un vrai mot FR ou EN.
+ */
+export function looksLikeForeignTargetWord(params: {
+  targetWord: string;
+  mysteryClue?: string;
+  secondaryClue?: string;
+  wordExplanation?: string;
+  language: 'fr' | 'en';
+}): boolean {
+  const { targetWord, mysteryClue, secondaryClue, wordExplanation, language } = params;
+  const clean = normalizeWordASCII(targetWord);
+  if (!clean) return true;
+
+  if (KNOWN_NON_FR_EN_LOAN_TARGETS.has(clean)) {
+    return true;
+  }
+
+  // Vérifier si l'indice ou l'explication définit explicitement le mot cible comme étant dans une autre langue
+  const clueCombined = [mysteryClue || '', secondaryClue || ''].join(' ');
+  if (FOREIGN_TARGET_CLUE_PATTERNS.some((rx) => rx.test(clueCombined))) {
+    return true;
+  }
+
+  // Vérifier dans wordExplanation si la définition introduit directement le mot comme un mot étranger
+  if (wordExplanation && typeof wordExplanation === 'string') {
+    const expNorm = wordExplanation.toLowerCase();
+    const targetLower = clean.toLowerCase();
+    if (
+      (expNorm.includes(targetLower) &&
+        /\b(?:est\s+un\s+mot\s+(?:azt[eè]que|nahuatl|maya|japonais|chinois|cor[eé]en|allemand|finnois|islandais|portugais|espagnol|italien|grec|latin|arabe|russe|anglais|étranger|etranger)|is\s+a(?:n)?\s+(?:aztec|nahuatl|mayan|japanese|chinese|korean|german|finnish|icelandic|portuguese|spanish|italian|greek|latin|arabic|russian|french|foreign)\s+word)\b/i.test(
+          wordExplanation
+        ))
+    ) {
+      return true;
+    }
+  }
+
+  // Vérifier si l'indice est écrit dans l'autre langue (FR vs EN)
+  if (mysteryClue && looksLikeWrongLanguage(mysteryClue, language)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Vérifie de façon prudente qu'un texte cible est utilisable comme vrai mot (non-placeholder, non-vide).
+ */
+export function resolveSafeDisplayWord(
+  primary?: string | null,
+  fallback?: string | null
+): string {
+  if (primary && !isPlaceholderWord(primary)) return primary.trim();
+  if (fallback && !isPlaceholderWord(fallback)) return fallback.trim();
+  return '';
+}

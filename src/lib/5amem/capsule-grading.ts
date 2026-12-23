@@ -7,14 +7,24 @@ import type {
 export interface CapsuleGradingInput {
   language: ExpressionLanguage;
   step1FirstTry: boolean;
+  /** Nombre total de tentatives incorrectes à l'étape 1 (expression / révision 10e capsule) */
+  step1Mistakes?: number;
   step2FirstTry: boolean;
+  /** Nombre total de tentatives incorrectes / lettres erronées / retournement direct à l'étape 2 */
+  step2Mistakes?: number;
   step3FirstTry: boolean;
   /** Nombre d'erreurs sur une séquence logique complète (pénalité progressive : -0,5, -1, -2, -3...) */
   step3OrderMistakes?: number;
+  /** Nombre d'erreurs en mode Élimination ou grille BrainGym */
+  step3Mistakes?: number;
+  /** True si l'utilisateur a activé l'indice 50/50 à l'étape 3 (−0,5 pt) */
+  step3FiftyFiftyUsed?: boolean;
   step4CorrectCount: number;
   step4TotalCount: number;
   hasWordRecall: boolean;
   step6FirstTry?: boolean;
+  /** Nombre total de tentatives incorrectes dans le jeu Rappel de mots (étape 6) */
+  step6Mistakes?: number;
   scrabbleHintsUsed?: number;
   scrabbleWrongAttempts?: number;
   scrabbleRevealedSolution?: boolean;
@@ -163,13 +173,18 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
   const {
     language,
     step1FirstTry,
+    step1Mistakes,
     step2FirstTry,
+    step2Mistakes,
     step3FirstTry,
     step3OrderMistakes,
+    step3Mistakes,
+    step3FiftyFiftyUsed = false,
     step4CorrectCount,
     step4TotalCount,
     hasWordRecall,
     step6FirstTry = true,
+    step6Mistakes,
     scrabbleHintsUsed = 0,
     scrabbleWrongAttempts = 0,
     scrabbleRevealedSolution = false,
@@ -177,18 +192,58 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
 
   let deduction = 0;
 
-  if (!step1FirstTry) deduction += 1;
-  if (!step2FirstTry) deduction += 1;
+  // Étape 1 : chaque tentative erronée retire 1 pt (1re) puis 0,75/1 pt cumulé exact (1 pt par erreur)
+  const effectiveStep1Mistakes =
+    typeof step1Mistakes === 'number' && step1Mistakes > 0
+      ? Math.floor(step1Mistakes)
+      : !step1FirstTry
+        ? 1
+        : 0;
+  if (effectiveStep1Mistakes > 0) {
+    deduction += effectiveStep1Mistakes * 1;
+  }
+
+  // Étape 2 : chaque lettre/choix erroné ou retournement direct sans répondre retire 1 pt
+  const effectiveStep2Mistakes =
+    typeof step2Mistakes === 'number' && step2Mistakes > 0
+      ? Math.floor(step2Mistakes)
+      : !step2FirstTry
+        ? 1
+        : 0;
+  if (effectiveStep2Mistakes > 0) {
+    deduction += effectiveStep2Mistakes * 1;
+  }
+
+  // Étape 3 : séquence logique (pénalité progressive) OU élimination/grille (1 pt par erreur) + indice 50/50 (−0,5 pt)
   if (typeof step3OrderMistakes === 'number' && step3OrderMistakes > 0) {
     deduction += computeOrderSequencePenalty(step3OrderMistakes);
+  } else if (typeof step3Mistakes === 'number' && step3Mistakes > 0) {
+    deduction += Math.floor(step3Mistakes) * 1;
   } else if (!step3FirstTry) {
     deduction += 1;
   }
-  if (hasWordRecall && !step6FirstTry) deduction += 1;
+  if (step3FiftyFiftyUsed) {
+    deduction += 0.5;
+  }
 
+  // Étape 6 (Rappel de mots) : chaque tentative incorrecte retire 1 pt
+  if (hasWordRecall) {
+    const effectiveStep6Mistakes =
+      typeof step6Mistakes === 'number' && step6Mistakes > 0
+        ? Math.floor(step6Mistakes)
+        : !step6FirstTry
+          ? 1
+          : 0;
+    if (effectiveStep6Mistakes > 0) {
+      deduction += effectiveStep6Mistakes * 1;
+    }
+  }
+
+  // Étape 4 (Swipe / Mythes / Dossiers) : chaque carte erronée retire 1 pt
   const wrongCards = Math.max(0, (step4TotalCount || 0) - (step4CorrectCount || 0));
-  deduction += Math.min(3, wrongCards * 1);
+  deduction += wrongCards * 1;
 
+  // Étape 5 (Scrabble climax) : chaque indice et chaque tentative complète incorrecte sont pénalisés
   const hintPenalty = computeScrabbleHintPenalty(scrabbleHintsUsed);
   const wrongAttemptPenalty = computeScrabbleWrongAttemptPenalty(scrabbleWrongAttempts);
   if (scrabbleRevealedSolution) {
@@ -197,7 +252,7 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     deduction += hintPenalty + wrongAttemptPenalty;
   }
 
-  const rawScore = Math.max(8, Math.min(20, 20 - deduction));
+  const rawScore = Math.max(0, Math.min(20, 20 - deduction));
   const roundedScore = Math.round(rawScore * 2) / 2;
   const { mention, appreciation } = getGradeMentionAndAppreciation(roundedScore, language);
 

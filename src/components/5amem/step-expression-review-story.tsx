@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 interface StepExpressionReviewStoryProps {
   review: DailyExpressionReview;
   bannerImageUrl?: string;
-  onSolved: (firstTry: boolean) => void;
+  onSolved: (firstTry: boolean, mistakesCount?: number) => void;
 }
 
 function deterministicShuffleStrings(items: string[], seedStr: string): string[] {
@@ -59,6 +59,7 @@ export default function StepExpressionReviewStory({
   const [wrongSlots, setWrongSlots] = useState<number[]>([]);
   const [activeSlot, setActiveSlot] = useState<number | null>(0);
   const [wrongChecks, setWrongChecks] = useState(0);
+  const wrongChecksRef = React.useRef(0);
   const [hasSolved, setHasSolved] = useState(false);
   const [showHints, setShowHints] = useState(false);
 
@@ -195,11 +196,13 @@ export default function StepExpressionReviewStory({
       setActiveSlot(null);
       setHasSolved(true);
       soundFX.playSuccess();
-      onSolved(wrongChecks === 0);
+      const mistakes = wrongChecksRef.current;
+      onSolved(mistakes === 0, mistakes);
     } else {
       setLockedSlots(Array.from(nextLocked));
       setWrongSlots(nextWrong);
-      setWrongChecks((c) => c + 1);
+      wrongChecksRef.current += 1;
+      setWrongChecks(wrongChecksRef.current);
       setActiveSlot(nextWrong[0] ?? null);
       soundFX.playError();
     }
@@ -340,8 +343,8 @@ export default function StepExpressionReviewStory({
           {!hasSolved && wrongSlots.length > 0 && (
             <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300">
               {isEn
-                ? `${lockedSlots.length}/${slotCount} right! Tap the red slots to swap those expressions.`
-                : `${lockedSlots.length}/${slotCount} bien placées ! Touchez les emplacements rouges pour ajuster.`}
+                ? `${lockedSlots.length}/${slotCount} right! Tap the red slots to swap those expressions. (${wrongChecks} failed check${wrongChecks > 1 ? 's' : ''}: −${wrongChecks} pt)`
+                : `${lockedSlots.length}/${slotCount} bien placées ! Touchez les emplacements rouges pour ajuster. (${wrongChecks} vérification${wrongChecks > 1 ? 's' : ''} ratée${wrongChecks > 1 ? 's' : ''} : −${wrongChecks} pt)`}
             </p>
           )}
 

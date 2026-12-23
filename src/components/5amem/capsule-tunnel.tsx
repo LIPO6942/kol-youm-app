@@ -46,6 +46,7 @@ import WordRevealText from './word-reveal-text';
 import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { computeCapsuleSchoolGrade } from '@/lib/5amem/capsule-grading';
+import { resolveSafeDisplayWord } from '@/lib/5amem/word-guard';
 import {
   resolveStep5VariantForLanguage,
   normalizeStepOrder,
@@ -56,6 +57,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useSeasonalAtmosphere } from '@/hooks/use-seasonal-atmosphere';
 import ModalFrostFrame from './modal-frost-frame';
 import SeasonalAtmosphere from './seasonal-atmosphere';
+import SeasonalFestiveCorners from './seasonal-festive-corners';
 import { cn } from '@/lib/utils';
 
 interface CapsuleTunnelProps {
@@ -133,10 +135,15 @@ export default function CapsuleTunnel({
   const [similarSuggestion, setSimilarSuggestion] = useState<SimilarUnseenSuggestion | null>(null);
   const performanceRef = React.useRef({
     step1FirstTry: true,
+    step1Mistakes: 0,
     step2FirstTry: true,
+    step2Mistakes: 0,
     step3FirstTry: true,
     step3OrderMistakes: 0,
+    step3Mistakes: 0,
+    step3FiftyFiftyUsed: false,
     step6FirstTry: true,
+    step6Mistakes: 0,
     step4CorrectCount: 3,
     step4TotalCount: 3,
     scrabbleHintsUsed: 0,
@@ -177,10 +184,23 @@ export default function CapsuleTunnel({
   const registerStepSolved = (
     stepKey: 'step1FirstTry' | 'step2FirstTry' | 'step3FirstTry' | 'step6FirstTry' | 'step4',
     firstTry: boolean,
-    setter: (v: boolean) => void
+    setter: (v: boolean) => void,
+    mistakesCount?: number
   ) => {
     if (stepKey !== 'step4') {
       performanceRef.current[stepKey] = firstTry;
+      if (typeof mistakesCount === 'number') {
+        const count = Math.max(0, Math.floor(mistakesCount));
+        if (stepKey === 'step1FirstTry') performanceRef.current.step1Mistakes = count;
+        if (stepKey === 'step2FirstTry') performanceRef.current.step2Mistakes = count;
+        if (stepKey === 'step3FirstTry') performanceRef.current.step3Mistakes = count;
+        if (stepKey === 'step6FirstTry') performanceRef.current.step6Mistakes = count;
+      } else if (!firstTry) {
+        if (stepKey === 'step1FirstTry') performanceRef.current.step1Mistakes = Math.max(1, performanceRef.current.step1Mistakes);
+        if (stepKey === 'step2FirstTry') performanceRef.current.step2Mistakes = Math.max(1, performanceRef.current.step2Mistakes);
+        if (stepKey === 'step3FirstTry') performanceRef.current.step3Mistakes = Math.max(1, performanceRef.current.step3Mistakes);
+        if (stepKey === 'step6FirstTry') performanceRef.current.step6Mistakes = Math.max(1, performanceRef.current.step6Mistakes);
+      }
     }
     setter(true);
     if (firstTry) {
@@ -234,17 +254,25 @@ export default function CapsuleTunnel({
     const schoolGrade = computeCapsuleSchoolGrade({
       language: lang,
       step1FirstTry: perf.step1FirstTry,
+      step1Mistakes: perf.step1Mistakes,
       step2FirstTry: perf.step2FirstTry,
+      step2Mistakes: perf.step2Mistakes,
       step3FirstTry: perf.step3FirstTry,
       step3OrderMistakes: perf.step3OrderMistakes,
+      step3Mistakes: perf.step3Mistakes,
+      step3FiftyFiftyUsed: perf.step3FiftyFiftyUsed,
       step4CorrectCount: perf.step4CorrectCount,
       step4TotalCount: perf.step4TotalCount,
       hasWordRecall: Boolean(capsule.wordRecall),
       step6FirstTry: perf.step6FirstTry,
+      step6Mistakes: perf.step6Mistakes,
       scrabbleHintsUsed: perf.scrabbleHintsUsed,
       scrabbleWrongAttempts: perf.scrabbleWrongAttempts,
       scrabbleRevealedSolution: perf.scrabbleRevealedSolution,
     });
+
+    const safeRareWord = resolveSafeDisplayWord(capsule.rareWord.word, capsule.climax.targetWord);
+    const safeTargetWord = resolveSafeDisplayWord(capsule.climax.targetWord, capsule.rareWord.word);
 
     const record = saveCompletedCapsule({
       date: capsule.date,
@@ -253,7 +281,7 @@ export default function CapsuleTunnel({
       theme: capsule.theme,
       tagline: capsule.tagline?.trim() || capsule.climax.storyTitle,
       rareWord: {
-        word: capsule.rareWord.word,
+        word: safeRareWord || capsule.rareWord.word,
         definition: capsule.rareWord.definition,
       },
       expression: review
@@ -271,7 +299,7 @@ export default function CapsuleTunnel({
             : capsule.expression.meaningFR,
           lang,
         },
-      scrabbleWord: capsule.climax.targetWord,
+      scrabbleWord: safeTargetWord || capsule.climax.targetWord,
       quizSuccess,
       comboScore: combo,
       schoolGrade,
@@ -319,6 +347,7 @@ export default function CapsuleTunnel({
         zIndexClass="z-[55]"
         density="subtle"
       />
+      <SeasonalFestiveCorners zIndexClass="z-[56]" compact />
       {/* Orbes lumineuses diffuses en arrière-plan */}
       <div
         className={cn(
@@ -426,7 +455,9 @@ export default function CapsuleTunnel({
                   <StepExpressionReviewStory
                     review={capsule.expressionReview}
                     bannerImageUrl={capsule.stepImages?.step1}
-                    onSolved={(firstTry) => registerStepSolved('step1FirstTry', firstTry, setStep1Done)}
+                    onSolved={(firstTry, mistakesCount) =>
+                      registerStepSolved('step1FirstTry', firstTry, setStep1Done, mistakesCount)
+                    }
                   />
                 ) : (
                   <StepExpressionChat
@@ -435,7 +466,9 @@ export default function CapsuleTunnel({
                     bannerImageUrl={capsule.stepImages?.step1}
                     isSpeaking={isSpeaking}
                     onPronounce={handlePronounce}
-                    onSolved={(firstTry) => registerStepSolved('step1FirstTry', firstTry, setStep1Done)}
+                    onSolved={(firstTry, mistakesCount) =>
+                      registerStepSolved('step1FirstTry', firstTry, setStep1Done, mistakesCount)
+                    }
                   />
                 )}
               </motion.div>
@@ -454,7 +487,9 @@ export default function CapsuleTunnel({
                   variant={variants.step2}
                   bannerImageUrl={capsule.stepImages?.step2}
                   language={lang}
-                  onSolved={(firstTry) => registerStepSolved('step2FirstTry', firstTry, setStep2Done)}
+                  onSolved={(firstTry, mistakesCount) =>
+                    registerStepSolved('step2FirstTry', firstTry, setStep2Done, mistakesCount)
+                  }
                 />
               </motion.div>
             )}
@@ -472,11 +507,14 @@ export default function CapsuleTunnel({
                   variant={variants.step3}
                   bannerImageUrl={capsule.stepImages?.step3}
                   language={lang}
-                  onSolved={(firstTry, orderMistakesCount) => {
+                  onSolved={(firstTry, orderMistakesCount, gridMistakesCount, usedFiftyFifty) => {
                     if (typeof orderMistakesCount === 'number') {
                       performanceRef.current.step3OrderMistakes = orderMistakesCount;
                     }
-                    registerStepSolved('step3FirstTry', firstTry, setStep3Done);
+                    if (usedFiftyFifty) {
+                      performanceRef.current.step3FiftyFiftyUsed = true;
+                    }
+                    registerStepSolved('step3FirstTry', firstTry, setStep3Done, gridMistakesCount);
                   }}
                 />
               </motion.div>
@@ -518,7 +556,9 @@ export default function CapsuleTunnel({
                   key={`${capsule.id}_wr_${lang}`}
                   wordRecall={capsule.wordRecall}
                   bannerImageUrl={capsule.stepImages?.step2}
-                  onSolved={(firstTry) => registerStepSolved('step6FirstTry', firstTry, setStep6Done)}
+                  onSolved={(firstTry, mistakesCount) =>
+                    registerStepSolved('step6FirstTry', firstTry, setStep6Done, mistakesCount)
+                  }
                 />
               </motion.div>
             )}

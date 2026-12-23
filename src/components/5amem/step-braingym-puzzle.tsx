@@ -37,7 +37,12 @@ interface StepBrainGymPuzzleProps {
   variant?: Step3Variant;
   bannerImageUrl?: string;
   language?: ExpressionLanguage;
-  onSolved: (firstTry: boolean, orderMistakesCount?: number) => void;
+  onSolved: (
+    firstTry: boolean,
+    orderMistakesCount?: number,
+    gridMistakesCount?: number,
+    usedFiftyFifty?: boolean
+  ) => void;
 }
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -77,7 +82,8 @@ export default function StepBrainGymPuzzle({
   const isFiftyFiftyMode = !isOrderMode && variant === 'fifty_fifty_hint' && brainGym.options.length >= 3;
   const [selectedGridOption, setSelectedGridOption] = useState<number | null>(null);
   const [eliminatedIndices, setEliminatedIndices] = useState<number[]>([]);
-  const [elimMistakes, setElimMistakes] = useState(false);
+  const [elimMistakesCount, setElimMistakesCount] = useState(0);
+  const elimMistakesRef = React.useRef(0);
   const [usedFiftyFifty, setUsedFiftyFifty] = useState(false);
   const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step3-braingym.jpg');
 
@@ -107,7 +113,8 @@ export default function StepBrainGymPuzzle({
 
       if (idx === brainGym.correctIndex) {
         soundFX.playError();
-        setElimMistakes(true);
+        elimMistakesRef.current += 1;
+        setElimMistakesCount(elimMistakesRef.current);
         return;
       }
 
@@ -116,7 +123,8 @@ export default function StepBrainGymPuzzle({
       if (nextElim.length >= brainGym.options.length - 1) {
         setSelectedGridOption(brainGym.correctIndex);
         soundFX.playSuccess();
-        onSolved(!elimMistakes);
+        const mistakes = elimMistakesRef.current;
+        onSolved(mistakes === 0, undefined, mistakes, usedFiftyFifty);
       } else {
         soundFX.playTileClick();
       }
@@ -128,7 +136,7 @@ export default function StepBrainGymPuzzle({
     const isCorrect = idx === brainGym.correctIndex;
     if (isCorrect) soundFX.playSuccess();
     else soundFX.playError();
-    onSolved(isCorrect);
+    onSolved(isCorrect, undefined, isCorrect ? 0 : 1, usedFiftyFifty);
   };
 
   const handlePickOrderOption = (optionIdx: number) => {
@@ -227,17 +235,26 @@ export default function StepBrainGymPuzzle({
                 onClick={handleActivateFiftyFifty}
                 className="shrink-0 h-7 px-2.5 text-[10px] font-bold rounded-full border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
               >
-                50/50
+                50/50 (−0,5)
               </Button>
             )}
           </div>
 
           {isEliminationMode && !isSolved && (
-            <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-              {isEn
-                ? `Tap the wrong options one by one to isolate the truth (${eliminatedIndices.length}/${brainGym.options.length - 1})`
-                : `Éliminez les ${brainGym.options.length - 1} fausses pistes une par une pour isoler la vraie réponse (${eliminatedIndices.length}/${brainGym.options.length - 1})`}
-            </p>
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                {isEn
+                  ? `Tap the wrong options one by one to isolate the truth (${eliminatedIndices.length}/${brainGym.options.length - 1})`
+                  : `Éliminez les ${brainGym.options.length - 1} fausses pistes une par une pour isoler la vraie réponse (${eliminatedIndices.length}/${brainGym.options.length - 1})`}
+              </p>
+              {elimMistakesCount > 0 && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
+                  {isEn
+                    ? `${elimMistakesCount} wrong tap${elimMistakesCount > 1 ? 's' : ''} (−${elimMistakesCount} pt)`
+                    : `${elimMistakesCount} erreur${elimMistakesCount > 1 ? 's' : ''} (−${elimMistakesCount} pt)`}
+                </p>
+              )}
+            </div>
           )}
 
           {isOrderMode ? (
