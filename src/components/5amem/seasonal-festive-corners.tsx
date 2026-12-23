@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 export function useFestivePendulum(
   active: boolean,
   ornamentRefs: React.MutableRefObject<Array<SVGGElement | HTMLElement | null>>,
-  multipliers: number[] = [1, 1.15, -0.95]
+  multipliers: number[] = [1, 1.12, 0.96, 1.06]
 ) {
   const angleRef = useRef(0);
   const velRef = useRef(0);
@@ -22,10 +22,10 @@ export function useFestivePendulum(
 
   const handleShake = useCallback((intensity: number) => {
     const dir = Math.random() > 0.5 ? 1 : -1;
-    velRef.current += dir * Math.min(260, 145 * intensity);
+    velRef.current += dir * Math.min(340, 240 * Math.max(1, intensity));
   }, []);
 
-  const { tiltRef } = useSnowMotion(active, handleShake);
+  const { motionRef } = useSnowMotion(active, handleShake);
 
   useEffect(() => {
     if (!active || typeof window === 'undefined') {
@@ -51,23 +51,26 @@ export function useFestivePendulum(
       lastTs = ts;
       elapsed += dt;
 
-      // Équilibre incliné selon la gravité perçue (gamma) + douce brise vivante
-      const breeze = Math.sin(elapsed * 1.15) * 3.2 + Math.sin(elapsed * 2.1 + 1.1) * 1.2;
-      const targetDeg = -tiltRef.current * 24 + breeze;
-      const stiffness = 24;
-      const damping = 3.6;
+      const motion = motionRef.current;
+      // Toutes les boules suivent ENSEMBLE le même sens de mouvement du téléphone
+      // (tiltX > 0 -> rotate négatif -> bas de la boule part à DROITE avec la gravité & les flocons).
+      const breeze = Math.sin(elapsed * 1.1) * 2.8 + Math.sin(elapsed * 2.0 + 0.9) * 1.0;
+      const targetDeg = -motion.tiltX * 32 - motion.accelX * 26 + breeze;
+      const stiffness = 26;
+      const damping = 1.55; // Balancement ample et durable après mouvement / secousse
 
       const accel = (targetDeg - angleRef.current) * stiffness - velRef.current * damping;
       velRef.current += accel * dt;
       angleRef.current += velRef.current * dt;
 
-      const clamped = Math.max(-34, Math.min(34, angleRef.current));
+      const clamped = Math.max(-40, Math.min(40, angleRef.current));
       const mults = multipliersRef.current;
       for (let i = 0; i < ornamentRefs.current.length; i++) {
         const el = ornamentRefs.current[i];
         if (!el) continue;
-        const mult = mults[i % mults.length] ?? 1;
-        const phaseOffset = Math.sin(elapsed * 1.8 + i * 1.7) * 1.4;
+        // Multiplicateur strictement positif : jamais d'oscillation inversée gauche/droite
+        const mult = Math.abs(mults[i % mults.length] ?? 1);
+        const phaseOffset = Math.sin(elapsed * 1.65 + i * 0.9) * 1.1;
         el.style.transform = `rotate(${(clamped * mult + phaseOffset).toFixed(2)}deg)`;
       }
 
@@ -79,7 +82,59 @@ export function useFestivePendulum(
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [active, ornamentRefs, tiltRef]);
+  }, [active, ornamentRefs, motionRef]);
+}
+
+function ScreenBottomFrostCorner({
+  flipX = false,
+  idPrefix,
+}: {
+  flipX?: boolean;
+  idPrefix: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 140 110"
+      fill="none"
+      aria-hidden="true"
+      className={cn(
+        'w-full h-full pointer-events-none select-none overflow-visible',
+        flipX && '-scale-x-100'
+      )}
+    >
+      <defs>
+        <radialGradient id={`${idPrefix}-bfrost`} cx="0%" cy="100%" r="92%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
+          <stop offset="35%" stopColor="#e0f2fe" stopOpacity="0.48" />
+          <stop offset="70%" stopColor="#bae6fd" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path d="M0 110 L138 110 Q64 90 24 46 Q8 22 0 0 Z" fill={`url(#${idPrefix}-bfrost)`} />
+      <g
+        stroke="rgba(255,255,255,0.92)"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ filter: 'drop-shadow(0 0 3px rgba(56,189,248,0.75))' }}
+      >
+        <path d="M0 110 L62 50" strokeWidth="1.4" />
+        <path d="M18 92 L35 96 M18 92 L14 75" strokeWidth="1.05" />
+        <path d="M35 76 L54 81 M35 76 L29 58" strokeWidth="0.95" />
+        <path d="M49 62 L65 65 M49 62 L44 45" strokeWidth="0.8" />
+        <path d="M0 105 Q44 102 96 107" strokeWidth="1.3" />
+        <path d="M22 104 L32 91 M44 104 L56 92 M66 105 L78 96" strokeWidth="0.9" />
+        <path d="M5 110 Q9 66 4 22" strokeWidth="1.3" />
+        <path d="M6 86 L19 76 M7 66 L19 56 M6 46 L16 36" strokeWidth="0.9" />
+      </g>
+      <g fill="rgba(255,255,255,0.96)">
+        <circle cx="16" cy="94" r="1.6" />
+        <circle cx="38" cy="100" r="1.2" />
+        <circle cx="11" cy="72" r="1.3" />
+        <circle cx="54" cy="72" r="1.1" />
+        <circle cx="28" cy="60" r="1.0" />
+      </g>
+    </svg>
+  );
 }
 
 function CornerPineGarland({
@@ -313,7 +368,7 @@ export default function SeasonalFestiveCorners({
   useFestivePendulum(
     festiveActive && !prefersReducedMotion,
     ornamentRefs,
-    [1, 1.25, -1.05, 0.9]
+    [1.0, 1.16, 0.95, 1.08]
   );
 
   if (!festiveActive) {
@@ -428,13 +483,20 @@ export default function SeasonalFestiveCorners({
         </div>
       </div>
 
-      {/* Coins inférieurs discrets épousant le bas du smartphone juste au-dessus de la bottom nav */}
+      {/* Coins inférieurs : givre dendritique réaliste + liseré glacé épousant le bas du smartphone */}
       {!compact && (
         <>
-          <div className="absolute bottom-[60px] left-0 w-24 h-16 -scale-y-100 opacity-70">
+          <div className="absolute bottom-0 left-0 right-0 h-[10px] bg-gradient-to-t from-sky-200/45 via-white/25 to-transparent dark:from-sky-300/22 dark:via-sky-100/10 pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-28 h-24 sm:w-36 sm:h-28 opacity-90">
+            <ScreenBottomFrostCorner idPrefix={`${uid}-sbl`} />
+          </div>
+          <div className="absolute bottom-0 right-0 w-28 h-24 sm:w-36 sm:h-28 opacity-90">
+            <ScreenBottomFrostCorner flipX idPrefix={`${uid}-sbr`} />
+          </div>
+          <div className="absolute bottom-[58px] left-0 w-20 h-14 -scale-y-100 opacity-75">
             <CornerPineGarland idPrefix={`${uid}-bl`} compact />
           </div>
-          <div className="absolute bottom-[60px] right-0 w-24 h-16 -scale-y-100 opacity-70">
+          <div className="absolute bottom-[58px] right-0 w-20 h-14 -scale-y-100 opacity-75">
             <CornerPineGarland flipX idPrefix={`${uid}-br`} compact />
           </div>
         </>

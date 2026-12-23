@@ -106,29 +106,29 @@ function WinterNavSnowbank() {
   useFestivePendulum(
     festive && !prefersReducedMotion,
     navBaubleRefs,
-    [1.1, -1.1]
+    [1.0, 1.12]
   );
 
   const handleShake = useCallback((intensity: number) => {
-    const specs = shatterSnowBankOnShake(bankRef.current, intensity, 46);
+    const specs = shatterSnowBankOnShake(bankRef.current, intensity, 68);
     const width = widthRef.current;
     const baselineY = 58; // bord supérieur de la bottom nav à l'intérieur du canvas
     for (const s of specs) {
       ejectedRef.current.push({
         x: s.normX * width,
-        y: baselineY - 4 - Math.random() * 6,
-        vx: s.vx,
-        vy: s.vy * 0.9,
+        y: baselineY - 4 - Math.random() * 8,
+        vx: s.vx * 1.1,
+        vy: s.vy * 1.05,
         radius: s.radius,
         alpha: s.alpha,
         life: 0,
-        maxLife: 0.95 + Math.random() * 0.85,
+        maxLife: 3.2 + Math.random() * 2.4,
         isGlint: s.isGlint,
       });
     }
   }, []);
 
-  const { tiltRef } = useSnowMotion(!prefersReducedMotion, handleShake);
+  const { motionRef } = useSnowMotion(!prefersReducedMotion, handleShake);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -191,12 +191,13 @@ function WinterNavSnowbank() {
       elapsed += dt;
 
       const width = widthRef.current;
+      const motion = motionRef.current;
       stepSnowBankPhysics(bankRef.current, {
         dt,
-        tilt: tiltRef.current,
+        tilt: motion.tiltX + motion.accelX * 0.45,
         accumulateRate: 1.45,
         reposeSlope: 1.9,
-        driftStrength: 6.2,
+        driftStrength: 7.4,
       });
 
       ctx.clearRect(0, 0, width, canvasH);
@@ -208,7 +209,7 @@ function WinterNavSnowbank() {
         timeSec: elapsed,
       });
 
-      // Particules projetées au-dessus de la barre lors d'une secousse
+      // Particules projetées durablement au-dessus de la barre lors d'une secousse
       const parts = ejectedRef.current;
       for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i];
@@ -217,13 +218,13 @@ function WinterNavSnowbank() {
           parts.splice(i, 1);
           continue;
         }
-        p.vx += (tiltRef.current * 80 - p.vx * 0.9) * dt;
-        p.vy += 175 * dt;
+        p.vx += (motion.tiltX * 145 + motion.accelX * 190 - p.vx * 0.55) * dt;
+        p.vy += (52 + motion.accelY * 90) * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
 
         const progress = p.life / p.maxLife;
-        const fade = progress < 0.2 ? 1 : 1 - (progress - 0.2) / 0.8;
+        const fade = progress < 0.65 ? 1 : 1 - (progress - 0.65) / 0.35;
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.alpha * fade);
         ctx.fillStyle = p.isGlint ? '#e0f2fe' : '#ffffff';
@@ -244,7 +245,7 @@ function WinterNavSnowbank() {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
-  }, [prefersReducedMotion, tiltRef]);
+  }, [prefersReducedMotion, motionRef]);
 
   return (
     <div
@@ -275,6 +276,34 @@ function WinterNavSnowbank() {
           d="M0 0 L1200 0 L1200 4 C1140 8, 1065 2, 995 7 C920 10, 845 3, 765 6 C695 9, 645 2, 600 2 C555 2, 505 8, 435 5 C355 2, 280 9, 200 5 C120 2, 55 8, 0 5 Z"
           fill="url(#nav-snow-lip)"
         />
+      </svg>
+
+      {/* Givre fin dans les coins inférieurs de la bottom nav */}
+      <svg
+        viewBox="0 0 90 48"
+        fill="none"
+        className="absolute bottom-[-58px] left-0 w-20 h-11 pointer-events-none opacity-85"
+      >
+        <path
+          d="M0 48 L88 48 Q38 40 16 20 Q5 10 0 0 Z"
+          fill="rgba(224,242,254,0.34)"
+        />
+        <g stroke="rgba(255,255,255,0.9)" strokeLinecap="round" strokeWidth="1.1">
+          <path d="M0 48 L36 18 M14 36 L28 38 M14 36 L12 22 M0 45 L62 47 M24 46 L34 38 M2 48 L4 12 M3 30 L12 24" />
+        </g>
+      </svg>
+      <svg
+        viewBox="0 0 90 48"
+        fill="none"
+        className="absolute bottom-[-58px] right-0 w-20 h-11 -scale-x-100 pointer-events-none opacity-85"
+      >
+        <path
+          d="M0 48 L88 48 Q38 40 16 20 Q5 10 0 0 Z"
+          fill="rgba(224,242,254,0.34)"
+        />
+        <g stroke="rgba(255,255,255,0.9)" strokeLinecap="round" strokeWidth="1.1">
+          <path d="M0 48 L36 18 M14 36 L28 38 M14 36 L12 22 M0 45 L62 47 M24 46 L34 38 M2 48 L4 12 M3 30 L12 24" />
+        </g>
       </svg>
 
       {/* Guirlande de Noël dynamique épousant la bottom nav (déc. -> 6 janv., zéro bouton séparé) */}

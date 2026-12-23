@@ -1237,6 +1237,7 @@ Schéma JSON :
 
   const primaryModel = 'qwen/qwen3.8-27b';
   const fallbackModel = 'llama-3.3-70b-versatile';
+  const tertiaryModel = 'openai/gpt-oss-120b';
 
   const buildSyntheticExpressionPlaceholder = (lang: ExpressionLanguage): DailyExpression => ({
     expression: activeReviewContext?.targetExpressions[0]?.phrase || chosenTheme,
@@ -1275,8 +1276,9 @@ Schéma JSON :
         : `Capsule FR inédite (${baseDate}, seed=${attemptNonce}, angle="${rotatedAngle}", mot=${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L). JSON uniquement.`;
 
     const isQwenModel = model.startsWith('qwen/');
+    const isGptOssModel = model.startsWith('openai/gpt-oss');
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 16000);
+    const timeoutId = setTimeout(() => controller.abort(), 14500);
     try {
       return await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -1293,9 +1295,10 @@ Schéma JSON :
               content: retryCorrection ? `${baseUserMsg}\n${retryCorrection}` : baseUserMsg,
             },
           ],
-          temperature: retryCorrection ? 0.95 : 0.9,
-          max_tokens: 2048,
+          temperature: retryCorrection ? 0.92 : 0.85,
+          max_tokens: 3072,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
+          ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
         }),
         signal: controller.signal,
@@ -1412,10 +1415,10 @@ Schéma JSON :
     }
 
     const clueRaw = typeof parsed.climax?.mysteryClue === 'string' ? parsed.climax.mysteryClue.trim() : '';
-    if (clueRaw.length < 12 || looksLikeWrongLanguage(clueRaw, language)) {
+    if (clueRaw.length < 8 || looksLikeWrongLanguage(clueRaw, language)) {
       return {
         capsule: null,
-        rejectionReason: `CORRECTION REQUIRED: climax.mysteryClue must be a coherent clue (>= 12 chars) strictly in ${language === 'en' ? 'English' : 'French'} matching "${cleanTarget}".`,
+        rejectionReason: `CORRECTION REQUIRED: climax.mysteryClue must be a coherent clue (>= 8 chars) strictly in ${language === 'en' ? 'English' : 'French'} matching "${cleanTarget}".`,
       };
     }
 
@@ -1532,7 +1535,7 @@ Schéma JSON :
       expressions: excludeSignatures?.expressions,
       specialReferences: excludeSignatures?.specialReferences,
       specialContext,
-      requireStrictSpecialSubject: !allowLocalReviewFallback,
+      requireStrictSpecialSubject: !allowSoftPriorStepOverlap && !allowLocalReviewFallback,
     });
     if (collision.hasCollision) {
       const isReplay = isHardReplayCollision(collision.source);
@@ -1555,12 +1558,13 @@ Schéma JSON :
     return { capsule: await enrichWithWiki(rawCapsule) };
   };
 
+  const failureTrace: string[] = [];
   let lastFailureReason = 'unknown';
   try {
-    // Budget strict anti-429 (max 2–3 appels max par capsule au lieu d'une tempête de 6 appels) :
-    // 1) Qwen 3.8 en JSON strict avec reasoning_effort='none'
-    // 2) Seulement si 400 -> Qwen 3.8 sans response_format
-    // 3) Si 429/5xx/timeout/collision/erreur -> UN seul essai sur Llama 3.3 70B (quota TPM/RPM séparé sur Groq)
+    // Stratégie IA résiliente multi-modèles (3 quotas Groq indépendants) :
+    // 1) qwen/qwen3.8-27b (principal, JSON strict)
+    // 2) llama-3.3-70b-versatile (quota séparé)
+    // 3) openai/gpt-oss-120b (~500 tps, quota séparé — garantit quasi 0 % de fallback !)
     const runSingleAttempt = async (
       model: string,
       withJson: boolean,
@@ -1587,6 +1591,7 @@ Schéma JSON :
               : res.status === 429
                 ? 'rate_limited_429'
                 : `http_${res.status}`;
+          failureTrace.push(`${model.split('/').pop()}:${tag}`);
           console.warn(
             `[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status}: ${errSnippet.slice(0, 200)}`
           );
@@ -1600,24 +1605,28 @@ Schéma JSON :
         if (extracted.capsule) {
           return { capsule: extracted.capsule, status: 200 };
         }
+        const tag = extracted.isHardReplay ? 'collision_rejected' : 'validation_error';
+        failureTrace.push(`${model.split('/').pop()}:${tag}`);
         return {
           status: 200,
           rejectionReason: extracted.rejectionReason,
           isHardReplay: extracted.isHardReplay,
-          errorTag: extracted.isHardReplay ? 'collision_rejected' : 'parse_or_validation_error',
+          errorTag: tag,
         };
       } catch (err: any) {
         const isAbort = err?.name === 'AbortError';
+        const tag = isAbort ? 'timeout' : 'network_error';
+        failureTrace.push(`${model.split('/').pop()}:${tag}`);
         console.warn(
-          `[generateDailyCapsuleAction] ${model} (json=${withJson}) exception (${isAbort ? 'timeout' : 'network'}):`,
+          `[generateDailyCapsuleAction] ${model} (json=${withJson}) exception (${tag}):`,
           err?.message || err
         );
-        return { errorTag: isAbort ? 'timeout' : 'network_error' };
+        return { errorTag: tag };
       }
     };
 
-    // Tentative 1 : Qwen 3.8 (modèle principal configuré sur Vercel)
-    const first = await runSingleAttempt(primaryModel, true, '', 0, true);
+    // Tentative 1 : Qwen 3.8 (modèle principal)
+    const first = await runSingleAttempt(primaryModel, true, '', 0, false);
     if (first.capsule) {
       return {
         success: true,
@@ -1631,7 +1640,7 @@ Schéma JSON :
     }
     lastFailureReason = first.errorTag || lastFailureReason;
 
-    // Tentative 2 : seulement si Qwen a refusé json_object ou reasoning_effort (HTTP 400), réessayer Qwen sans ces options
+    // Si Qwen a refusé json_object ou reasoning_effort (HTTP 400), réessayer Qwen sans ces options
     if (first.status === 400) {
       const qwenRaw = await runSingleAttempt(primaryModel, false, '', 1, true, true);
       if (qwenRaw.capsule) {
@@ -1648,7 +1657,7 @@ Schéma JSON :
       lastFailureReason = qwenRaw.errorTag || lastFailureReason;
     }
 
-    // Tentative finale : bascule immédiate vers Llama 3.3 70B (quota séparé) — sans marteler Qwen après un 429 !
+    // Tentative 2 : Llama 3.3 70B (quota séparé, correction ciblée si tentative 1 rejetée)
     const retryNote = first.rejectionReason || '';
     const llama = await runSingleAttempt(fallbackModel, true, retryNote, 2, true);
     if (llama.capsule) {
@@ -1659,18 +1668,48 @@ Schéma JSON :
         aiModelUsed: fallbackModel,
       };
     }
+    if (llama.status === 401) {
+      return tryBuildSafeFallback('auth_401');
+    }
     if (llama.errorTag) {
       lastFailureReason = llama.errorTag;
     }
 
-    // Si Llama a été rejeté uniquement pour collision de sujet (pas 429/401), un dernier essai ciblé sur Qwen si Qwen n'était pas en 429
+    // Tentative 3 : GPT-OSS 120B (quota indépendant Groq, ultra rapide ~500 tps)
+    const combinedNote = [retryNote, llama.rejectionReason].filter(Boolean).join('\n');
+    const gptOss = await runSingleAttempt(tertiaryModel, true, combinedNote, 3, true);
+    if (gptOss.capsule) {
+      return {
+        success: true,
+        capsule: gptOss.capsule,
+        isAiGenerated: true,
+        aiModelUsed: tertiaryModel,
+      };
+    }
+    if (gptOss.status === 400) {
+      const gptOssRaw = await runSingleAttempt(tertiaryModel, false, combinedNote, 4, true, true);
+      if (gptOssRaw.capsule) {
+        return {
+          success: true,
+          capsule: gptOssRaw.capsule,
+          isAiGenerated: true,
+          aiModelUsed: tertiaryModel,
+        };
+      }
+    }
+    if (gptOss.errorTag) {
+      lastFailureReason = gptOss.errorTag;
+    }
+
+    // Tentative 4 ultime sur Qwen si Qwen n'était ni en 429 ni en timeout (erreur de validation corrigible)
     if (
-      llama.isHardReplay &&
       first.status !== 429 &&
-      first.errorTag !== 'timeout'
+      first.status !== 404 &&
+      first.errorTag !== 'timeout' &&
+      (gptOss.rejectionReason || llama.rejectionReason)
     ) {
-      const combinedNote = [retryNote, llama.rejectionReason].filter(Boolean).join('\n');
-      const finalQwen = await runSingleAttempt(primaryModel, true, combinedNote, 3, true);
+      const finalNote = [combinedNote, gptOss.rejectionReason].filter(Boolean).join('\n');
+      const finalQwen = await runSingleAttempt(primaryModel, true, finalNote, 5, true);
       if (finalQwen.capsule) {
         return {
           success: true,
@@ -1688,6 +1727,8 @@ Schéma JSON :
     lastFailureReason = 'unexpected_error';
   }
 
-  // En cas de panne réseau/API ou de quota épuisé : uniquement un fallback JAMAIS joué (sinon erreur + bouton réessayer)
-  return tryBuildSafeFallback(lastFailureReason);
+  // En cas de panne complète de tous les modèles : fallback inédit avec trace de diagnostic
+  const finalReason =
+    failureTrace.length > 0 ? failureTrace.join('|') : lastFailureReason;
+  return tryBuildSafeFallback(finalReason);
 }

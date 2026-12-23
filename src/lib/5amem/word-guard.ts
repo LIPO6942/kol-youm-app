@@ -1112,10 +1112,10 @@ export function isPlaceholderWord(raw?: string | null): boolean {
 }
 
 const FOREIGN_TARGET_CLUE_PATTERNS = [
-  /\b(?:en|in)\s+(?:langue\s+)?(?:nahuatl|azt[eè]que|aztec|maya|quechua|latin|grec(?:\s+ancien)?|ancient\s+greek|greek|japonais|japanese|chinois|chinese|cor[eé]en|korean|arabe|arabic|russe|russian|allemand|german|italien|italian|espagnol|spanish|portugais|portuguese|finnois|finnish|islandais|icelandic|swahili|sanskrit|hindi|turc|turkish)\b/i,
-  /\bmot\s+(?:azt[eè]que|nahuatl|maya|quechua|japonais|chinois|cor[eé]en|finnois|islandais|espagnol|italien|allemand|anglais|russe|arabe|grec|latin|étranger|etranger)\b/i,
-  /\b(?:aztec|nahuatl|mayan|quechua|japanese|chinese|korean|finnish|icelandic|spanish|italian|german|french|russian|arabic|greek|latin|foreign)\s+word\b/i,
-  /\b(?:appel[eé]|nomm[eé]|called|known\s+in\s+\w+\s+as)\s+(?:en\s+)?(?:nahuatl|azt[eè]que|aztec|japonais|japanese|chinois|chinese|latin|grec|greek)\b/i,
+  /\b(?:en|in)\s+(?:langue\s+)?(?:nahuatl|azt[eè]que|aztec|maya|mayan|quechua)\b/i,
+  /\bmot\s+(?:azt[eè]que|nahuatl|maya|quechua|japonais|chinois|cor[eé]en|finnois|islandais|espagnol|italien|allemand|anglais|russe|arabe|grec|latin|étranger|etranger)\s+(?:qui|pour|signifi|d[eé]sign)/i,
+  /\b(?:aztec|nahuatl|mayan|quechua|japanese|chinese|korean|finnish|icelandic|spanish|italian|german|french|russian|arabic|greek|latin|foreign)\s+word\s+(?:for|meaning|that\s+means|referring)/i,
+  /\b(?:appel[eé]|nomm[eé]|called|known)\s+(?:en|in)\s+(?:nahuatl|azt[eè]que|aztec|maya|quechua|japonais|japanese|chinois|chinese|finnois|finnish|islandais|icelandic)\b/i,
 ];
 
 const KNOWN_NON_FR_EN_LOAN_TARGETS = new Set([

@@ -1511,12 +1511,14 @@ export default function AmemPage() {
                           }}
                           title={
                             isEn
-                              ? 'Standard edition. Tap to try generating a fresh AI capsule.'
-                              : 'Édition standard. Touchez pour tenter une nouvelle capsule IA.'
+                              ? `Standard edition (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'retry'}). Tap to generate a fresh AI capsule.`
+                              : `Édition standard (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'relance'}). Touchez pour générer une capsule IA.`
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/30 hover:bg-amber-500/45 border border-amber-300/60 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider cursor-pointer transition-colors"
                         >
-                          <span>Standard</span>
+                          <span>
+                            {isEn ? 'Standard • Retry AI' : 'Standard • Réessayer IA'}
+                          </span>
                         </button>
                       )}
                     </div>

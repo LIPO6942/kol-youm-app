@@ -167,23 +167,23 @@ function ModalSnowRidge({
   const widthRef = useRef<number>(360);
 
   const handleShake = useCallback((intensity: number) => {
-    const specs = shatterSnowBankOnShake(bankRef.current, intensity, 28);
+    const specs = shatterSnowBankOnShake(bankRef.current, intensity, 44);
     const w = widthRef.current;
     for (const s of specs) {
       shedRef.current.push({
         x: s.normX * w,
-        y: 3 + Math.random() * 5,
-        vx: s.vx * 0.55,
-        vy: Math.abs(s.vy) * 0.45 + 15, // Tombe vers l'intérieur de la modale lors de la secousse
-        r: Math.max(1.1, s.radius * 0.72),
-        alpha: s.alpha * 0.9,
+        y: 3 + Math.random() * 6,
+        vx: s.vx * 0.95,
+        vy: Math.abs(s.vy) * 0.55 + 14, // Tombe doucement vers l'intérieur de la modale
+        r: Math.max(1.2, s.radius * 0.85),
+        alpha: s.alpha * 0.95,
         life: 0,
-        maxLife: 0.95 + Math.random() * 0.65,
+        maxLife: 2.8 + Math.random() * 2.2,
       });
     }
   }, []);
 
-  const { tiltRef } = useSnowMotion(!prefersReducedMotion, handleShake);
+  const { motionRef } = useSnowMotion(!prefersReducedMotion, handleShake);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -241,12 +241,13 @@ function ModalSnowRidge({
       elapsed += dt;
 
       const width = widthRef.current;
+      const motion = motionRef.current;
       stepSnowBankPhysics(bankRef.current, {
         dt,
-        tilt: tiltRef.current,
+        tilt: motion.tiltX + motion.accelX * 0.4,
         accumulateRate: 0.85,
         reposeSlope: 1.0,
-        driftStrength: 5.2,
+        driftStrength: 6.4,
       });
 
       ctx.clearRect(0, 0, width, canvasH);
@@ -267,13 +268,13 @@ function ModalSnowRidge({
           shed.splice(i, 1);
           continue;
         }
-        f.vx += (tiltRef.current * 55 - f.vx * 0.8) * dt;
-        f.vy += 65 * dt;
+        f.vx += (motion.tiltX * 115 + motion.accelX * 145 - f.vx * 0.55) * dt;
+        f.vy += (36 + motion.accelY * 65) * dt;
         f.x += f.vx * dt;
         f.y += f.vy * dt;
 
         const progress = f.life / f.maxLife;
-        const fade = progress < 0.2 ? 1 : 1 - (progress - 0.2) / 0.8;
+        const fade = progress < 0.6 ? 1 : 1 - (progress - 0.6) / 0.4;
         ctx.save();
         ctx.globalAlpha = Math.max(0, f.alpha * fade);
         ctx.fillStyle = '#ffffff';
@@ -294,7 +295,7 @@ function ModalSnowRidge({
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
-  }, [prefersReducedMotion, tiltRef, variant]);
+  }, [prefersReducedMotion, motionRef, variant]);
 
   return (
     <div
@@ -335,7 +336,7 @@ export default function ModalFrostFrame({
   const baubleRefs = useRef<Array<SVGGElement | HTMLElement | null>>([]);
   const festive = activeSeason === 'winter' && isFestiveSeason();
 
-  useFestivePendulum(festive && !prefersReducedMotion, baubleRefs, [1.15, -1.0]);
+  useFestivePendulum(festive && !prefersReducedMotion, baubleRefs, [1.0, 1.1]);
 
   if (activeSeason !== 'winter') {
     return null;
@@ -371,11 +372,26 @@ export default function ModalFrostFrame({
         <div className="modal-ice-sheen h-full w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent" />
       </div>
 
-      {/* 4 coins de givre dendritique réaliste (plus discret en haut-droite pour le bouton fermer) */}
+      {/* 4 coins de givre dendritique réaliste (bas net des deux côtés + liseré glacé inférieur) */}
       <DendriticFrostCorner position="tl" sizeClass={cornerSize} />
       <DendriticFrostCorner position="tr" sizeClass={cornerSize} subtle />
-      <DendriticFrostCorner position="bl" sizeClass={cornerSize} />
-      <DendriticFrostCorner position="br" sizeClass={cornerSize} subtle />
+      <DendriticFrostCorner
+        position="bl"
+        sizeClass={isFullscreen ? 'w-32 h-32 sm:w-48 sm:h-48' : 'w-24 h-24 sm:w-28 sm:h-28'}
+      />
+      <DendriticFrostCorner
+        position="br"
+        sizeClass={isFullscreen ? 'w-32 h-32 sm:w-48 sm:h-48' : 'w-24 h-24 sm:w-28 sm:h-28'}
+      />
+      {/* Liseré de givre cristallin le long du bord inférieur des modales */}
+      <div
+        className="absolute bottom-0 left-0 right-0 pointer-events-none"
+        style={{
+          height: isFullscreen ? '14px' : '11px',
+          background:
+            'linear-gradient(to top, rgba(255,255,255,0.68) 0%, rgba(224,242,254,0.34) 55%, rgba(186,230,253,0) 100%)',
+        }}
+      />
 
       {/* Crête de neige fine interactive (tilt + shake) le long du bord supérieur */}
       <ModalSnowRidge prefersReducedMotion={prefersReducedMotion} variant={variant} />

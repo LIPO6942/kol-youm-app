@@ -271,15 +271,15 @@ function WinterSnowCanvas({
   });
 
   const handleShake = useCallback((intensity: number) => {
-    swirlRef.current.energy = Math.min(2, swirlRef.current.energy + intensity);
+    swirlRef.current.energy = Math.min(2.6, Math.max(1.25, swirlRef.current.energy + intensity));
     swirlRef.current.dir = Math.random() > 0.5 ? 1 : -1;
     swirlRef.current.queue = Math.min(
-      density === 'subtle' ? 40 : 85,
-      swirlRef.current.queue + Math.round((density === 'subtle' ? 24 : 52) * intensity)
+      density === 'subtle' ? 72 : 145,
+      swirlRef.current.queue + Math.round((density === 'subtle' ? 48 : 96) * Math.max(1, intensity))
     );
   }, [density]);
 
-  const { tiltRef } = useSnowMotion(true, handleShake);
+  const { motionRef } = useSnowMotion(true, handleShake);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -326,35 +326,35 @@ function WinterSnowCanvas({
     let elapsed = 0;
 
     const spawnBurst = (count: number) => {
-      const cap = density === 'subtle' ? 48 : 110;
+      const cap = density === 'subtle' ? 78 : 165;
       for (let i = 0; i < count && burst.length < cap; i++) {
-        const fromBottom = Math.random() < 0.78;
+        const fromBottom = Math.random() < 0.72;
         const x = fromBottom
           ? Math.random() * width
-          : Math.random() < 0.5
-            ? Math.random() * width * 0.25
-            : width - Math.random() * width * 0.25;
-        const y = fromBottom ? height - Math.random() * 56 : Math.random() * height * 0.75;
-        const speedUp = fromBottom ? 130 + Math.random() * 240 : 40 + Math.random() * 140;
+          : Math.random() * width;
+        const y = fromBottom
+          ? height - Math.random() * 68
+          : Math.random() * height * 0.8;
+        const speedUp = fromBottom ? 95 + Math.random() * 195 : 25 + Math.random() * 95;
         const variant: SnowflakeSpriteVariant =
-          Math.random() < 0.25
-            ? festive && Math.random() < 0.22
+          Math.random() < 0.34
+            ? festive && Math.random() < 0.24
               ? 'festiveStar'
               : 'crystal'
-            : Math.random() < 0.55
+            : Math.random() < 0.58
               ? 'soft'
               : 'powder';
         burst.push({
           x,
           y,
-          vx: (Math.random() - 0.5) * 240 + swirlRef.current.dir * (45 + Math.random() * 80),
+          vx: (Math.random() - 0.5) * 260 + swirlRef.current.dir * (75 + Math.random() * 115),
           vy: -speedUp,
-          size: variant === 'crystal' || variant === 'festiveStar' ? 10 + Math.random() * 12 : 4 + Math.random() * 7,
-          alpha: 0.7 + Math.random() * 0.3,
+          size: variant === 'crystal' || variant === 'festiveStar' ? 12 + Math.random() * 14 : 5 + Math.random() * 8,
+          alpha: 0.78 + Math.random() * 0.22,
           life: 0,
-          maxLife: 2.2 + Math.random() * 1.9,
+          maxLife: 6.2 + Math.random() * 4.2, // Effet boule à neige perceptible 6 à 10 secondes !
           rot: Math.random() * Math.PI * 2,
-          rotSpeed: (Math.random() - 0.5) * 4.2,
+          rotSpeed: (Math.random() - 0.5) * 5.2,
           variant,
         });
       }
@@ -371,47 +371,53 @@ function WinterSnowCanvas({
       lastTs = ts;
       elapsed += dt;
 
-      const tilt = tiltRef.current;
+      const motion = motionRef.current;
+      const tiltX = motion.tiltX;
+      const tiltY = motion.tiltY;
+      const accelX = motion.accelX;
+      const accelY = motion.accelY;
       const swirl = swirlRef.current;
 
       if (swirl.queue > 0) {
         spawnBurst(swirl.queue);
         swirl.queue = 0;
       }
-      if (swirl.energy > 0.01) {
-        swirl.energy *= Math.exp(-dt * 1.35);
+      // Décroissance lente (~27%/s) pour un tourbillon durable comme une vraie boule à neige
+      if (swirl.energy > 0.015) {
+        swirl.energy *= Math.exp(-dt * 0.27);
       } else {
         swirl.energy = 0;
       }
 
       ctx.clearRect(0, 0, width, height);
 
-      // Flocons ambiants en parallaxe 3 couches
+      // Flocons ambiants en parallaxe 3 couches : suivent immédiatement l'inclinaison et le déplacement du smartphone
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
-        const depthMult = f.layer === 0 ? 0.5 : f.layer === 1 ? 0.85 : 1.25;
+        const depthMult = f.layer === 0 ? 0.58 : f.layer === 1 ? 0.95 : 1.42;
         const swayX = Math.sin(elapsed * f.swayFreq + f.swayPhase) * f.swayAmp;
-        const windX = tilt * 125 * depthMult;
+        const windX = (tiltX * 260 + accelX * 320) * depthMult;
+        const windY = (tiltY * 62 + accelY * 180) * depthMult;
         const swirlPushX =
-          swirl.energy * Math.cos(elapsed * 4.2 + f.swayPhase) * 85 * depthMult * swirl.dir;
+          swirl.energy * Math.cos(elapsed * 2.9 + f.swayPhase) * 145 * depthMult * swirl.dir;
         const swirlLiftY =
-          swirl.energy * Math.sin(elapsed * 3.1 + f.twinklePhase) * 48 * depthMult;
+          swirl.energy * (Math.sin(elapsed * 2.3 + f.twinklePhase) * 65 + 24) * depthMult;
 
-        f.vx += (windX + swayX * 0.45 + swirlPushX - f.vx) * Math.min(1, dt * 3.2);
+        f.vx += (windX + swayX * 0.5 + swirlPushX - f.vx) * Math.min(1, dt * 4.8);
         f.x += f.vx * dt;
-        f.y += (f.vy - swirlLiftY) * dt;
-        f.rot += (f.rotSpeed + tilt * 0.9 + swirl.energy * 2.2 * swirl.dir) * dt;
+        f.y += (f.vy + windY - swirlLiftY) * dt;
+        f.rot += (f.rotSpeed + tiltX * 2.1 + accelX * 2.6 + swirl.energy * 3.1 * swirl.dir) * dt;
 
-        // Bouclage horizontal fluide
+        // Bouclage horizontal & vertical fluide
         if (f.x < -f.size * 2) f.x = width + f.size;
         else if (f.x > width + f.size * 2) f.x = -f.size;
 
         if (f.y > height + f.size * 2) {
           f.y = -f.size - Math.random() * 24;
           f.x = Math.random() * width;
-          f.vx = windX * 0.3;
-        } else if (f.y < -height * 0.15) {
-          f.y = -f.size;
+          f.vx = windX * 0.35;
+        } else if (f.y < -f.size * 3) {
+          f.y = height + f.size;
         }
 
         const sprite = sprites[f.variant] || sprites.soft;
@@ -419,11 +425,11 @@ function WinterSnowCanvas({
 
         const twinkle =
           f.variant === 'festiveStar' || f.layer === 2
-            ? 0.72 + 0.28 * Math.sin(elapsed * 2.4 + f.twinklePhase)
-            : 0.9 + 0.1 * Math.sin(elapsed * 1.4 + f.twinklePhase);
+            ? 0.72 + 0.28 * Math.sin(elapsed * 2.6 + f.twinklePhase)
+            : 0.9 + 0.1 * Math.sin(elapsed * 1.5 + f.twinklePhase);
 
         ctx.save();
-        ctx.globalAlpha = Math.max(0.08, Math.min(1, f.alpha * twinkle));
+        ctx.globalAlpha = Math.max(0.1, Math.min(1, f.alpha * twinkle));
         ctx.translate(f.x, f.y);
         if (f.variant === 'crystal' || f.variant === 'festiveStar') {
           ctx.rotate(f.rot);
@@ -432,7 +438,7 @@ function WinterSnowCanvas({
         ctx.restore();
       }
 
-      // Tourbillon "boule à neige" lors d'une secousse
+      // Tourbillon "boule à neige" durable (flottabilité légère + rebond doux sur les 4 parois)
       for (let i = burst.length - 1; i >= 0; i--) {
         const b = burst[i];
         b.life += dt;
@@ -441,31 +447,44 @@ function WinterSnowCanvas({
           continue;
         }
 
-        // Gravité douce + frottement d'air + vent lié au tilt
-        const drag = Math.exp(-dt * 1.45);
-        b.vx = b.vx * drag + (tilt * 95 + Math.sin(elapsed * 5 + i) * 32) * dt;
-        b.vy = b.vy * Math.exp(-dt * 0.95) + 125 * dt;
+        const drag = Math.exp(-dt * 0.55);
+        const vortexX = swirl.energy * Math.cos(elapsed * 2.6 + i * 0.9) * 145 * swirl.dir;
+        const vortexLift = swirl.energy * Math.sin(elapsed * 2.1 + i * 1.1) * 44;
+        b.vx =
+          b.vx * drag +
+          (tiltX * 195 + accelX * 260 + vortexX + Math.sin(elapsed * 3.8 + i) * 34) * dt;
+        b.vy =
+          b.vy * Math.exp(-dt * 0.42) +
+          (28 + tiltY * 32 + accelY * 140 - vortexLift) * dt;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
-        b.rot += b.rotSpeed * dt;
+        b.rot += (b.rotSpeed + tiltX * 1.6 + swirl.energy * 2.0 * swirl.dir) * dt;
 
-        // Rebond doux contre les bords de l'écran comme une vraie boule à neige
-        if (b.x < 4) {
-          b.x = 4;
-          b.vx = Math.abs(b.vx) * 0.45;
-        } else if (b.x > width - 4) {
-          b.x = width - 4;
-          b.vx = -Math.abs(b.vx) * 0.45;
+        // Rebond doux sur les 4 côtés de la "boule de verre"
+        if (b.x < 6) {
+          b.x = 6;
+          b.vx = Math.abs(b.vx) * 0.65;
+        } else if (b.x > width - 6) {
+          b.x = width - 6;
+          b.vx = -Math.abs(b.vx) * 0.65;
         }
-        if (b.y < 4) {
-          b.y = 4;
-          b.vy = Math.abs(b.vy) * 0.35;
+        if (b.y < 6) {
+          b.y = 6;
+          b.vy = Math.abs(b.vy) * 0.55;
+        } else if (b.y > height - 62 && swirl.energy > 0.14) {
+          b.y = height - 62;
+          b.vy = -Math.max(24, Math.abs(b.vy) * 0.52);
         }
 
         const sprite = sprites[b.variant] || sprites.soft;
         if (!sprite) continue;
         const progress = b.life / b.maxLife;
-        const fade = progress < 0.15 ? progress / 0.15 : 1 - (progress - 0.15) / 0.85;
+        const fade =
+          progress < 0.08
+            ? progress / 0.08
+            : progress < 0.72
+              ? 1
+              : 1 - (progress - 0.72) / 0.28;
 
         ctx.save();
         ctx.globalAlpha = Math.max(0, b.alpha * fade);
@@ -493,7 +512,7 @@ function WinterSnowCanvas({
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [density, tiltRef]);
+  }, [density, motionRef]);
 
   return (
     <canvas
