@@ -1180,12 +1180,12 @@ export async function generateDailyCapsuleAction(
   const preferOrderMechanic = Math.random() < 0.45;
   // Listes compactes dans le prompt pour rester largement sous le plafond 8 000 TPM de Groq.
   // L'historique COMPLET reste contrôlé côté serveur par findCapsuleWordCollisions.
-  const recentExclusions = excludeWords.slice(0, 30).join(', ');
-  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 20).join(' | ');
-  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 15).join(' | ');
-  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 15).join(' | ');
-  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 10).join(' | ');
-  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 10).join(' | ');
+  const recentExclusions = excludeWords.slice(0, 20).join(', ');
+  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 15).join(' | ');
+  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 12).join(' | ');
+  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 10).join(' | ');
+  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 8).join(' | ');
+  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 8).join(' | ');
   const banSummaryEn = [
     recentExclusions ? `w:[${recentExclusions}]` : '',
     recentPlayedStories ? `s:[${recentPlayedStories}]` : '',
@@ -1236,7 +1236,7 @@ Rules:
 - Exact grammar & tense match: beforeBlank+dialogueTarget+afterBlank=speakerB.text; both distractorExpressions match tense/person/case.
 - brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps in TRUE order 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges in [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], no index (0)/(1) in explanation.
 - flashQuiz:3 swipeCards {statement,isTrue,feedback} with 12-22w WHY feedback.
-- climax:storyContext+storyText(ending "...")+targetWord(UPPERCASE A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,absent from clues/story/rareWord)+mysteryClue&secondaryClue(expressive, NEVER "starts/ends with" or letter count)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} common A-Z)+storyResolution.
+- climax:storyContext+storyText(ending "...")+targetWord(UPPERCASE A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,MUST be a DIFFERENT word & root from rareWord.word, e.g. rareWord="Astute" & targetWord="LANTERN"; absent from clues/story)+mysteryClue&secondaryClue(expressive, NEVER "starts/ends with" or letter count)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} common A-Z)+storyResolution.
 JSON:{"theme":"${chosenTheme}","tagline":"max 10w quote","heroSearchTerm":"EN Wiki title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wiki title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
       : `Game designer Kol Youm. Réponds UNIQUEMENT JSON valide pour une capsule 100 % FRANÇAISE unique.
 Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
@@ -1247,7 +1247,7 @@ Règles:
 - Accords & conjugaison parfaits: beforeBlank+dialogueTarget+afterBlank=speakerB.text; 2 distractorExpressions au même temps/personne/casse.
 - brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes dans le VRAI ordre 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], sans index (0)/(1).
 - flashQuiz:3 swipeCards {statement,isTrue,feedback} avec explication POURQUOI (15-25 mots).
-- climax:storyContext+storyText(fin "...")+targetWord(MAJ A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,absent des indices/récit/rareWord)+mysteryClue&secondaryClue(imagés, JAMAIS "commence/finit par" ni nb lettres)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} lettres fréquentes)+storyResolution.
+- climax:storyContext+storyText(fin "...")+targetWord(MAJ A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,DOIT être un MOT & RACINE DIFFÉRENTS de rareWord.word, ex: rareWord="Perspicace" et targetWord="HORIZON"; absent des indices/récit)+mysteryClue&secondaryClue(imagés, JAMAIS "commence/finit par" ni nb lettres)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} lettres fréquentes)+storyResolution.
 JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm":"titre Wiki FR","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wiki FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
 
   // Modèles ordonnés ; un circuit breaker 403/404 (6h) et 429 (Retry-After/60s) coupe immédiatement tout modèle bloqué ou saturé.
@@ -1313,7 +1313,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          max_tokens: 2200,
+          max_tokens: 1800,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1571,10 +1571,14 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
     });
     if (collision.hasCollision) {
       const isReplay = isHardReplayCollision(collision.source);
-      // Ne jamais gaspiller un appel IA supplémentaire sur un simple mot banal mentionné dans une étape antérieure
-      // si la capsule est totalement inédite et que l'on est déjà sur une passe de secours/retry.
+      // Ne jamais jeter une capsule IA totalement inédite pour un chevauchement interne mineur :
+      // - prior_step : toujours toléré (économie de quota).
+      // - rareWord === targetWord : corrigé au 2e essai via rejectionReason, puis toléré au dernier essai
+      //   plutôt que d'abandonner une capsule IA fraîche au profit du mode Standard.
       if (allowSoftPriorStepOverlap && collision.source === 'prior_step') {
         console.info('[generateDailyCapsuleAction] Soft prior_step overlap tolerated to preserve AI quota:', collision.reason);
+      } else if (allowLocalReviewFallback && collision.source === 'rareWord') {
+        console.info('[generateDailyCapsuleAction] Tolerated rareWord/targetWord overlap on retry to preserve fresh AI capsule:', collision.reason);
       } else {
         console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', collision.reason);
         return {
@@ -1582,7 +1586,9 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
           isHardReplay: isReplay,
           rejectionReason: isReplay
             ? `HARD REPLAY BLOCKED: ${collision.reason} Choose a completely different country/era/figure/story/word.`
-            : `FIX: ${collision.reason}`,
+            : collision.source === 'rareWord'
+              ? `FIX: rareWord.word ("${rawCapsule.rareWord.word}") and climax.targetWord ("${cleanTarget}") MUST be 2 DIFFERENT words and roots! Keep your fresh story, keep rareWord.word or change climax.targetWord to another concrete word from the story.`
+              : `FIX: ${collision.reason}`,
         };
       }
     }
