@@ -95,6 +95,28 @@ export function getNextRetryAfterSeconds(models: string[], now = Date.now()): nu
   return minSeconds > 0 ? minSeconds : 90;
 }
 
+/**
+ * Calcule un cooldown proportionné après un échec de génération :
+ * - si tous les modèles sont bloqués (429/403/404), respecte le délai exact du garde-fou ;
+ * - si au moins un modèle est sain mais qu'un 429/timeout/erreur réseau est survenu, 30s ;
+ * - pour un simple rejet de validation/formatage JSON alors que Groq répond, 15s (anti-spam).
+ */
+export function computeCapsuleRetryCooldownSeconds(
+  models: string[],
+  failureTrace: string[],
+  now = Date.now()
+): number {
+  const guardWaitSec = getNextRetryAfterSeconds(models, now);
+  if (guardWaitSec > 0) return guardWaitSec;
+  const hadTransientInfraIssue = failureTrace.some(
+    (tag) =>
+      tag.includes('rate_limited_429') ||
+      tag.includes('timeout') ||
+      tag.includes('network_error')
+  );
+  return hadTransientInfraIssue ? 30 : 15;
+}
+
 export function getKeyCooldownRemainingSeconds(key: string, now = Date.now()): number {
   const until = keyCooldowns.get(key);
   if (!until) return 0;

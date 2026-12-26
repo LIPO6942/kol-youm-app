@@ -44,8 +44,8 @@ import {
   sanitizeClueNoLetterGiveaway,
 } from '@/lib/5amem/word-guard';
 import {
+  computeCapsuleRetryCooldownSeconds,
   getKeyCooldownRemainingSeconds,
-  getNextRetryAfterSeconds,
   isGroqModelAvailable,
   recordGroqModelStatus,
   setKeyCooldown,
@@ -1313,7 +1313,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          max_tokens: 1800,
+          max_tokens: 2200,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1328,6 +1328,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
 
   const tryExtractCapsuleFromResponse = async (
     res: Response,
+    model: string,
     allowLocalReviewFallback: boolean,
     allowSoftPriorStepOverlap: boolean
   ): Promise<{ capsule: DailyCapsule | null; rejectionReason?: string; isHardReplay?: boolean }> => {
@@ -1337,7 +1338,12 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
     const totalTokens = data?.usage?.total_tokens;
     const rawText = data?.choices?.[0]?.message?.content;
     if (!rawText) {
-      console.warn('[generateDailyCapsuleAction] Empty content:', { finishReason, totalTokens });
+      console.warn('[generateDailyCapsuleAction] Empty content:', {
+        lang: language,
+        model,
+        finishReason,
+        totalTokens,
+      });
       return { capsule: null, rejectionReason: 'EMPTY RESPONSE: return JSON object.' };
     }
 
@@ -1346,6 +1352,8 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       parsed = cleanAndParseJson(rawText);
     } catch {
       console.warn('[generateDailyCapsuleAction] JSON parse failed:', {
+        lang: language,
+        model,
         finishReason,
         totalTokens,
         snippet: String(rawText).slice(0, 180),
@@ -1393,6 +1401,8 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       !parsed?.climax?.targetWord
     ) {
       console.warn('[generateDailyCapsuleAction] Missing required capsule fields:', {
+        lang: language,
+        model,
         hasExpr: Boolean(effectiveExpression),
         hasRareWord: Boolean(parsed?.rareWord?.word),
         hasBrainGym: Boolean(normalizedBrainGym),
@@ -1580,7 +1590,12 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       } else if (allowLocalReviewFallback && collision.source === 'rareWord') {
         console.info('[generateDailyCapsuleAction] Tolerated rareWord/targetWord overlap on retry to preserve fresh AI capsule:', collision.reason);
       } else {
-        console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', collision.reason);
+        console.warn('[generateDailyCapsuleAction] Word/signature/relevance rejected:', {
+          lang: language,
+          model,
+          source: collision.source,
+          reason: collision.reason,
+        });
         return {
           capsule: null,
           isHardReplay: isReplay,
@@ -1606,6 +1621,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       retryFeedback: string,
       attemptIdx: number,
       allowSoftPrior: boolean,
+      isFinalAttempt: boolean,
       disableReasoningParam = false
     ): Promise<{
       capsule?: DailyCapsule;
@@ -1645,7 +1661,8 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
         recordGroqModelStatus(model, 200);
         const extracted = await tryExtractCapsuleFromResponse(
           res,
-          attemptIdx >= 1,
+          model,
+          attemptIdx >= 1 || isFinalAttempt,
           allowSoftPrior
         );
         if (extracted.capsule) {
@@ -1683,7 +1700,14 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       }
 
       callsUsed += 1;
-      const attempt = await runSingleAttempt(model, true, combinedRetryNote, idx, true);
+      const attempt = await runSingleAttempt(
+        model,
+        true,
+        combinedRetryNote,
+        idx,
+        true,
+        callsUsed >= MAX_CALLS_PER_CAPSULE
+      );
       if (attempt.capsule) {
         return {
           success: true,
@@ -1702,7 +1726,15 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       // Retry sans response_format/reasoning_effort UNIQUEMENT si ce modèle a renvoyé HTTP 400 et qu'il reste du budget
       if (attempt.status === 400 && callsUsed < MAX_CALLS_PER_CAPSULE) {
         callsUsed += 1;
-        const rawAttempt = await runSingleAttempt(model, false, combinedRetryNote, idx, true, true);
+        const rawAttempt = await runSingleAttempt(
+          model,
+          false,
+          combinedRetryNote,
+          idx,
+          true,
+          callsUsed >= MAX_CALLS_PER_CAPSULE,
+          true
+        );
         if (rawAttempt.capsule) {
           return {
             success: true,
@@ -1732,8 +1764,11 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
     lastFailureReason = 'unexpected_error';
   }
 
-  // En cas de panne ou de quota : fallback inédit + cooldown exact pour stopper toute rafale
-  const retryAfterSeconds = getNextRetryAfterSeconds(allCandidateModels) || 90;
+  // En cas de panne ou de quota : fallback inédit + cooldown proportionné (15s validation, 30s 429/timeout, exact si tout bloqué)
+  const retryAfterSeconds = computeCapsuleRetryCooldownSeconds(
+    allCandidateModels,
+    failureTrace
+  );
   const finalReason =
     failureTrace.length > 0 ? failureTrace.join('|') : lastFailureReason;
   return tryBuildSafeFallback(finalReason, retryAfterSeconds);

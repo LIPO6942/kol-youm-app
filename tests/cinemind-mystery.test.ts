@@ -55,6 +55,7 @@ import {
 import { extractLearnedWordItemsForLanguage } from '../src/lib/5amem/word-recall';
 import {
   __resetGroqGuardForTests,
+  computeCapsuleRetryCooldownSeconds,
   getKeyCooldownRemainingSeconds,
   getNextRetryAfterSeconds,
   isGroqModelAvailable,
@@ -950,6 +951,38 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   });
 
   console.log('✅ TEST 18 PASSED: Circuit breaker Groq (403/429), cooldown et déduplication in-flight validés.');
+}
+
+// TEST 19: Cooldown proportionné selon le type d'échec (validation vs 429/timeout vs blocage total)
+{
+  __resetGroqGuardForTests();
+  const t0 = 2_000_000;
+  const models = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+
+  // Tous les modèles sont sains -> simple validation_error = 15s (au lieu de 90s)
+  assert.equal(
+    computeCapsuleRetryCooldownSeconds(models, ['qwen3.8-27b:validation_error', 'gpt-oss-120b:validation_error'], t0),
+    15
+  );
+  // Modèles sains mais 429/timeout transitoire sur une tentative = 30s
+  assert.equal(
+    computeCapsuleRetryCooldownSeconds(models, ['qwen3.8-27b:rate_limited_429', 'gpt-oss-120b:validation_error'], t0),
+    30
+  );
+  assert.equal(
+    computeCapsuleRetryCooldownSeconds(models, ['qwen3.8-27b:timeout'], t0),
+    30
+  );
+  // Tous les modèles bloqués en 429 -> délai exact du garde-fou
+  recordGroqModelStatus(models[0], 429, '65', t0);
+  recordGroqModelStatus(models[1], 429, '80', t0);
+  recordGroqModelStatus(models[2], 429, '90', t0);
+  assert.equal(
+    computeCapsuleRetryCooldownSeconds(models, ['qwen3.8-27b:rate_limited_429'], t0),
+    65
+  );
+
+  console.log('✅ TEST 19 PASSED: Cooldown proportionné (15s validation / 30s 429-timeout / exact si tout bloqué) validé.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

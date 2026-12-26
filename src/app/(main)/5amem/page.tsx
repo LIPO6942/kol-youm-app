@@ -534,6 +534,53 @@ export default function AmemPage() {
     return playerSeedRef.current;
   }, [user?.uid]);
 
+  // Synchroniser le cooldown IA persisté dans localStorage dès le montage / changement de jour ou de langue
+  useEffect(() => {
+    const seed = getOrCreatePlayerSeed();
+    const frSec = getAiCooldownRemainingSeconds(todayDate, 'fr', seed);
+    const enSec = getAiCooldownRemainingSeconds(todayDate, 'en', seed);
+    const now = Date.now();
+    setNowTick(now);
+    setAiCooldownUntilByLang((prev) => {
+      const nextFr = frSec > 0 ? now + frSec * 1000 : 0;
+      const nextEn = enSec > 0 ? now + enSec * 1000 : 0;
+      if (prev.fr === nextFr && prev.en === nextEn) return prev;
+      return { fr: nextFr, en: nextEn };
+    });
+  }, [todayDate, selectedLang, getOrCreatePlayerSeed]);
+
+  const handleRetryCapsule = useCallback(
+    (lang: ExpressionLanguage) => {
+      if (inFlightLangRef.current[lang]) return;
+      const seed = getOrCreatePlayerSeed();
+      const liveCooldownSec = getAiCooldownRemainingSeconds(todayDate, lang, seed);
+      const now = Date.now();
+      setNowTick(now);
+      if (liveCooldownSec > 0) {
+        setAiCooldownUntilByLang((prev) => ({
+          ...prev,
+          [lang]: now + liveCooldownSec * 1000,
+        }));
+        toast({
+          title: lang === 'en' ? 'Short pause' : 'Courte pause automatique',
+          description:
+            lang === 'en'
+              ? `Please wait ${liveCooldownSec}s before requesting a new AI capsule.`
+              : `Veuillez patienter ${liveCooldownSec}s avant de relancer une capsule inédite.`,
+        });
+        return;
+      }
+      clearDraftCapsuleFromLocal(todayDate, lang, seed);
+      clearAiCooldownForDraft(todayDate, lang, seed);
+      setAiCooldownUntilByLang((prev) => ({ ...prev, [lang]: 0 }));
+      setLoadingLang(lang);
+      setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
+      setCapsuleMetaByLang((prev) => ({ ...prev, [lang]: null }));
+      setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
+    },
+    [todayDate, getOrCreatePlayerSeed, toast]
+  );
+
   // Garde-fou court (5s max) : si un utilisateur connecté arrive sur un nouvel appareil,
   // attendre son userProfile Firestore avant de charger une capsule pour ne jamais rejouer une capsule déjà finie.
   useEffect(() => {
@@ -700,9 +747,11 @@ export default function AmemPage() {
         const safeFallback = buildFallbackWithExtras();
         inFlightLangRef.current[lang] = false;
         if (pageAliveRef.current) {
+          const now = Date.now();
+          setNowTick(now);
           setAiCooldownUntilByLang((prev) => ({
             ...prev,
-            [lang]: Date.now() + localCooldownSec * 1000,
+            [lang]: now + localCooldownSec * 1000,
           }));
           if (safeFallback && !isCapsuleAlreadyPlayed(safeFallback, allCompleted).hasCollision) {
             setCapsulesByLang((prev) => ({ ...prev, [lang]: safeFallback }));
@@ -772,11 +821,13 @@ export default function AmemPage() {
               aiModelUsed: res.aiModelUsed,
             });
           } else {
-            const waitSec = res.retryAfterSeconds && res.retryAfterSeconds > 0 ? res.retryAfterSeconds : 90;
+            const waitSec = res.retryAfterSeconds && res.retryAfterSeconds > 0 ? res.retryAfterSeconds : 30;
+            const now = Date.now();
             setAiCooldownForDraft(todayDate, lang, playerSeed, waitSec);
+            setNowTick(now);
             setAiCooldownUntilByLang((prev) => ({
               ...prev,
-              [lang]: Date.now() + waitSec * 1000,
+              [lang]: now + waitSec * 1000,
             }));
             console.warn(`[5amem] Capsule ${lang} servie en secours (raison: ${fallbackReason || 'inconnue'}, cooldown: ${waitSec}s).`);
           }
@@ -791,11 +842,13 @@ export default function AmemPage() {
           }));
           setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
         } else {
-          const waitSec = res.retryAfterSeconds && res.retryAfterSeconds > 0 ? res.retryAfterSeconds : 90;
+          const waitSec = res.retryAfterSeconds && res.retryAfterSeconds > 0 ? res.retryAfterSeconds : 30;
+          const now = Date.now();
           setAiCooldownForDraft(todayDate, lang, playerSeed, waitSec);
+          setNowTick(now);
           setAiCooldownUntilByLang((prev) => ({
             ...prev,
-            [lang]: Date.now() + waitSec * 1000,
+            [lang]: now + waitSec * 1000,
           }));
           setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
           setCapsuleMetaByLang((prev) => ({
@@ -809,10 +862,12 @@ export default function AmemPage() {
         }
       } catch {
         if (!pageAliveRef.current) return;
-        setAiCooldownForDraft(todayDate, lang, playerSeed, 90);
+        const now = Date.now();
+        setAiCooldownForDraft(todayDate, lang, playerSeed, 30);
+        setNowTick(now);
         setAiCooldownUntilByLang((prev) => ({
           ...prev,
-          [lang]: Date.now() + 90_000,
+          [lang]: now + 30_000,
         }));
         const safeFallback = buildFallbackWithExtras();
         if (safeFallback && !isCapsuleAlreadyPlayed(safeFallback, allCompleted).hasCollision) {
@@ -1568,13 +1623,7 @@ export default function AmemPage() {
                           <button
                             type="button"
                             disabled={cooldownSec > 0}
-                            onClick={() => {
-                              if (cooldownSec > 0) return;
-                              clearDraftCapsuleFromLocal(todayDate, selectedLang);
-                              setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                              setCapsuleMetaByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                              setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                            }}
+                            onClick={() => handleRetryCapsule(selectedLang)}
                             title={
                               cooldownSec > 0
                                 ? isEn
@@ -1843,31 +1892,50 @@ export default function AmemPage() {
                 </div>
               </Card>
             </motion.div>
-          ) : generationErrorByLang[selectedLang] ? (
-            <Card className="p-8 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-amber-500/30 shadow-xl text-center flex flex-col items-center justify-center space-y-4 min-h-[260px]">
-              <Sparkles className="h-8 w-8 text-amber-500" />
-              <div className="space-y-1 max-w-sm">
-                <h3 className="text-base font-headline font-bold text-slate-900 dark:text-white">
-                  {isEn ? 'Preparing a new capsule' : 'Nouvelle capsule en préparation'}
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {isEn
-                    ? 'A fresh unseen capsule is almost ready. Tap below to launch it.'
-                    : 'Une capsule totalement inédite est prête à être lancée. Touchez ci-dessous pour réessayer.'}
-                </p>
-              </div>
-              <Button
-                type="button"
-                onClick={() => {
-                  setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                  setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                }}
-                className="rounded-2xl font-bold text-xs px-5 h-10 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
-              >
-                {isEn ? 'Retry fresh capsule' : 'Réessayer une capsule inédite'}
-              </Button>
-            </Card>
-          ) : null}
+          ) : generationErrorByLang[selectedLang] ? (() => {
+            const cooldownSec = Math.max(
+              0,
+              Math.ceil((aiCooldownUntilByLang[selectedLang] - nowTick) / 1000)
+            );
+            return (
+              <Card className="p-8 rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-amber-500/30 shadow-xl text-center flex flex-col items-center justify-center space-y-4 min-h-[260px]">
+                <Sparkles className="h-8 w-8 text-amber-500" />
+                <div className="space-y-1 max-w-sm">
+                  <h3 className="text-base font-headline font-bold text-slate-900 dark:text-white">
+                    {isEn ? 'Preparing a new capsule' : 'Nouvelle capsule en préparation'}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {cooldownSec > 0
+                      ? isEn
+                        ? `Short automatic pause (${cooldownSec}s) so we can generate a brand-new unseen capsule.`
+                        : `Courte pause automatique (${cooldownSec}s) avant de lancer une capsule totalement inédite.`
+                      : isEn
+                        ? 'A fresh unseen capsule is ready to try again. Tap below to launch it.'
+                        : 'Vous pouvez relancer la génération d’une capsule totalement inédite dès maintenant.'}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={cooldownSec > 0}
+                  onClick={() => handleRetryCapsule(selectedLang)}
+                  className={cn(
+                    'rounded-2xl font-bold text-xs px-5 h-10 shadow-md transition-all',
+                    cooldownSec > 0
+                      ? 'bg-slate-300 dark:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-not-allowed opacity-85'
+                      : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 active:scale-[0.98] text-white cursor-pointer'
+                  )}
+                >
+                  {cooldownSec > 0
+                    ? isEn
+                      ? `Retry in ${cooldownSec}s`
+                      : `Réessayer dans ${cooldownSec}s`
+                    : isEn
+                      ? 'Retry fresh capsule'
+                      : 'Réessayer une capsule inédite'}
+                </Button>
+              </Card>
+            );
+          })() : null}
         </div>
       )}
 
