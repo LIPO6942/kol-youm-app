@@ -880,6 +880,17 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   });
   assert.equal(isLetterGiveawayClue(sanitizedEn), false);
 
+  const sanitizedCascade = sanitizeClueNoLetterGiveaway({
+    clue: 'Commence par E et se termine par E.',
+    fallbackExpressions: [
+      'Un édifice désigne un grand monument de pierre.', // contient le mot cible -> ignoré
+      'Grande construction monumentale bâtie pour traverser les siècles.', // propre -> retenu !
+    ],
+    targetWord: 'EDIFICE',
+    language: 'fr',
+  });
+  assert.equal(sanitizedCascade, 'Grande construction monumentale bâtie pour traverser les siècles.');
+
   for (const cap of [...FALLBACK_FR_CAPSULES, ...FALLBACK_EN_CAPSULES]) {
     assert.equal(
       isLetterGiveawayClue(cap.climax.mysteryClue),

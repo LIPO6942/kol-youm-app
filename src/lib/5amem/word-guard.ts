@@ -985,10 +985,11 @@ export function isLetterGiveawayClue(text?: string | null): boolean {
 export function sanitizeClueNoLetterGiveaway(params: {
   clue?: string | null;
   fallbackExpression?: string | null;
+  fallbackExpressions?: Array<string | null | undefined>;
   targetWord?: string | null;
   language?: 'fr' | 'en';
 }): string | undefined {
-  const { clue, fallbackExpression, targetWord, language = 'fr' } = params;
+  const { clue, fallbackExpression, fallbackExpressions, targetWord, language = 'fr' } = params;
   const trimmed = typeof clue === 'string' ? clue.trim() : '';
   const targetClean = normalizeWordASCII(targetWord || '');
 
@@ -1001,13 +1002,16 @@ export function sanitizeClueNoLetterGiveaway(params: {
     return trimmed;
   }
 
-  const fallbackTrimmed = typeof fallbackExpression === 'string' ? fallbackExpression.trim() : '';
-  if (
-    fallbackTrimmed &&
-    !isLetterGiveawayClue(fallbackTrimmed) &&
-    !leaksTarget(fallbackTrimmed)
-  ) {
-    return fallbackTrimmed;
+  const candidates = [fallbackExpression, ...(fallbackExpressions || [])];
+  for (const rawCandidate of candidates) {
+    const fallbackTrimmed = typeof rawCandidate === 'string' ? rawCandidate.trim() : '';
+    if (
+      fallbackTrimmed &&
+      !isLetterGiveawayClue(fallbackTrimmed) &&
+      !leaksTarget(fallbackTrimmed)
+    ) {
+      return fallbackTrimmed;
+    }
   }
 
   return language === 'en'

@@ -1056,13 +1056,13 @@ export async function generateDailyCapsuleAction(
         mysteryClue:
           sanitizeClueNoLetterGiveaway({
             clue: capsule.climax.mysteryClue,
-            fallbackExpression: capsule.climax.wordExplanation,
+            fallbackExpressions: [capsule.climax.wordExplanation],
             targetWord: capsule.climax.targetWord,
             language,
           }) || capsule.climax.mysteryClue,
         secondaryClue: sanitizeClueNoLetterGiveaway({
           clue: capsule.climax.secondaryClue,
-          fallbackExpression: capsule.climax.wordExplanation || capsule.climax.mysteryClue,
+          fallbackExpressions: [capsule.climax.wordExplanation, capsule.climax.mysteryClue],
           targetWord: capsule.climax.targetWord,
           language,
         }),
@@ -1235,9 +1235,11 @@ Vision éditoriale (un SEUL fil rouge reliant les 5 étapes) :
 Schéma JSON :
 {"theme":"${chosenTheme}","tagline":"citation évocatrice liée au récit (max 10 mots)","heroSearchTerm":"titre Wikipédia FR visuel","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wikipédia FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
 
+  // 3 modèles actifs sur le free tier Groq (chacun a son propre quota 100 RPD / 8K TPM / 200K TPD).
+  // llama-3.3-70b-versatile n'est plus inclus dans le free tier auto-service Groq (gaspillait des appels).
   const primaryModel = 'qwen/qwen3.8-27b';
-  const fallbackModel = 'llama-3.3-70b-versatile';
-  const tertiaryModel = 'openai/gpt-oss-120b';
+  const fallbackModel = 'openai/gpt-oss-120b';
+  const tertiaryModel = 'openai/gpt-oss-20b';
 
   const buildSyntheticExpressionPlaceholder = (lang: ExpressionLanguage): DailyExpression => ({
     expression: activeReviewContext?.targetExpressions[0]?.phrase || chosenTheme,
@@ -1296,7 +1298,7 @@ Schéma JSON :
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          max_tokens: 3072,
+          max_tokens: 2300,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1625,101 +1627,54 @@ Schéma JSON :
       }
     };
 
-    // Tentative 1 : Qwen 3.8 (modèle principal)
-    const first = await runSingleAttempt(primaryModel, true, '', 0, false);
-    if (first.capsule) {
-      return {
-        success: true,
-        capsule: first.capsule,
-        isAiGenerated: true,
-        aiModelUsed: primaryModel,
-      };
-    }
-    if (first.status === 401) {
-      return tryBuildSafeFallback('auth_401');
-    }
-    lastFailureReason = first.errorTag || lastFailureReason;
+    // Stratégie sobre & résiliente : 1 appel par modèle actif free-tier Groq (3 quotas indépendants de 100 RPD chacun).
+    // Zéro appel gaspillé sur llama-3.3-70b-versatile (retiré du free tier) et zéro retry en boucle après un 429 !
+    const modelOrder = [primaryModel, fallbackModel, tertiaryModel];
+    let combinedRetryNote = '';
 
-    // Si Qwen a refusé json_object ou reasoning_effort (HTTP 400), réessayer Qwen sans ces options
-    if (first.status === 400) {
-      const qwenRaw = await runSingleAttempt(primaryModel, false, '', 1, true, true);
-      if (qwenRaw.capsule) {
+    for (let idx = 0; idx < modelOrder.length; idx++) {
+      const model = modelOrder[idx];
+      const attempt = await runSingleAttempt(model, true, combinedRetryNote, idx, true);
+      if (attempt.capsule) {
         return {
           success: true,
-          capsule: qwenRaw.capsule,
+          capsule: attempt.capsule,
           isAiGenerated: true,
-          aiModelUsed: primaryModel,
+          aiModelUsed: model,
         };
       }
-      if (qwenRaw.status === 401) {
+      if (attempt.status === 401) {
         return tryBuildSafeFallback('auth_401');
       }
-      lastFailureReason = qwenRaw.errorTag || lastFailureReason;
-    }
-
-    // Tentative 2 : Llama 3.3 70B (quota séparé, correction ciblée si tentative 1 rejetée)
-    const retryNote = first.rejectionReason || '';
-    const llama = await runSingleAttempt(fallbackModel, true, retryNote, 2, true);
-    if (llama.capsule) {
-      return {
-        success: true,
-        capsule: llama.capsule,
-        isAiGenerated: true,
-        aiModelUsed: fallbackModel,
-      };
-    }
-    if (llama.status === 401) {
-      return tryBuildSafeFallback('auth_401');
-    }
-    if (llama.errorTag) {
-      lastFailureReason = llama.errorTag;
-    }
-
-    // Tentative 3 : GPT-OSS 120B (quota indépendant Groq, ultra rapide ~500 tps)
-    const combinedNote = [retryNote, llama.rejectionReason].filter(Boolean).join('\n');
-    const gptOss = await runSingleAttempt(tertiaryModel, true, combinedNote, 3, true);
-    if (gptOss.capsule) {
-      return {
-        success: true,
-        capsule: gptOss.capsule,
-        isAiGenerated: true,
-        aiModelUsed: tertiaryModel,
-      };
-    }
-    if (gptOss.status === 400) {
-      const gptOssRaw = await runSingleAttempt(tertiaryModel, false, combinedNote, 4, true, true);
-      if (gptOssRaw.capsule) {
-        return {
-          success: true,
-          capsule: gptOssRaw.capsule,
-          isAiGenerated: true,
-          aiModelUsed: tertiaryModel,
-        };
+      if (attempt.errorTag) {
+        lastFailureReason = attempt.errorTag;
       }
-    }
-    if (gptOss.errorTag) {
-      lastFailureReason = gptOss.errorTag;
-    }
 
-    // Tentative 4 ultime sur Qwen si Qwen n'était ni en 429 ni en timeout (erreur de validation corrigible)
-    if (
-      first.status !== 429 &&
-      first.status !== 404 &&
-      first.errorTag !== 'timeout' &&
-      (gptOss.rejectionReason || llama.rejectionReason)
-    ) {
-      const finalNote = [combinedNote, gptOss.rejectionReason].filter(Boolean).join('\n');
-      const finalQwen = await runSingleAttempt(primaryModel, true, finalNote, 5, true);
-      if (finalQwen.capsule) {
-        return {
-          success: true,
-          capsule: finalQwen.capsule,
-          isAiGenerated: true,
-          aiModelUsed: primaryModel,
-        };
+      // Retry sans response_format/reasoning_effort UNIQUEMENT si ce modèle a renvoyé HTTP 400
+      if (attempt.status === 400) {
+        const rawAttempt = await runSingleAttempt(model, false, combinedRetryNote, idx, true, true);
+        if (rawAttempt.capsule) {
+          return {
+            success: true,
+            capsule: rawAttempt.capsule,
+            isAiGenerated: true,
+            aiModelUsed: model,
+          };
+        }
+        if (rawAttempt.status === 401) {
+          return tryBuildSafeFallback('auth_401');
+        }
+        if (rawAttempt.errorTag) {
+          lastFailureReason = rawAttempt.errorTag;
+        }
+        if (rawAttempt.rejectionReason) {
+          combinedRetryNote = rawAttempt.rejectionReason;
+        }
+        continue;
       }
-      if (finalQwen.errorTag) {
-        lastFailureReason = finalQwen.errorTag;
+
+      if (attempt.rejectionReason) {
+        combinedRetryNote = attempt.rejectionReason;
       }
     }
   } catch (err) {
