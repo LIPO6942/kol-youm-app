@@ -18,6 +18,7 @@ import {
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
 const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v1';
+const AI_COOLDOWN_KEY = 'kolyoum_5amem_ai_cooldown_v1';
 
 export function getTodayDateString(): string {
   const now = new Date();
@@ -202,6 +203,76 @@ export function clearDraftCapsuleFromLocal(
   if (!changed) return;
   try {
     localStorage.setItem(DRAFT_CAPSULES_KEY, JSON.stringify(store));
+  } catch {
+    // Silencieux
+  }
+}
+
+export function getAiCooldownRemainingSeconds(
+  date: string,
+  language: ExpressionLanguage,
+  ownerSeed?: string
+): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = localStorage.getItem(AI_COOLDOWN_KEY);
+    if (!raw) return 0;
+    const map = JSON.parse(raw) as Record<string, number>;
+    const key = getDraftMapKey(date, language, ownerSeed || 'anon');
+    const until = Number(map?.[key] || 0);
+    if (!until || Date.now() >= until) return 0;
+    return Math.max(1, Math.ceil((until - Date.now()) / 1000));
+  } catch {
+    return 0;
+  }
+}
+
+export function setAiCooldownForDraft(
+  date: string,
+  language: ExpressionLanguage,
+  ownerSeed: string,
+  seconds: number
+): void {
+  if (typeof window === 'undefined' || !Number.isFinite(seconds) || seconds <= 0) return;
+  try {
+    const raw = localStorage.getItem(AI_COOLDOWN_KEY);
+    const prev = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const cleaned: Record<string, number> = {};
+    const now = Date.now();
+    for (const [k, v] of Object.entries(prev || {})) {
+      if (typeof v === 'number' && v > now) cleaned[k] = v;
+    }
+    const clampedSec = Math.max(15, Math.min(600, Math.round(seconds)));
+    cleaned[getDraftMapKey(date, language, ownerSeed || 'anon')] = now + clampedSec * 1000;
+    localStorage.setItem(AI_COOLDOWN_KEY, JSON.stringify(cleaned));
+  } catch {
+    // Silencieux
+  }
+}
+
+export function clearAiCooldownForDraft(
+  date: string,
+  language: ExpressionLanguage,
+  ownerSeed?: string
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(AI_COOLDOWN_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, number>;
+    let changed = false;
+    for (const key of Object.keys(map || {})) {
+      if (ownerSeed) {
+        if (key === getDraftMapKey(date, language, ownerSeed)) {
+          delete map[key];
+          changed = true;
+        }
+      } else if (key.startsWith(`${date}::${language}::`)) {
+        delete map[key];
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem(AI_COOLDOWN_KEY, JSON.stringify(map));
   } catch {
     // Silencieux
   }

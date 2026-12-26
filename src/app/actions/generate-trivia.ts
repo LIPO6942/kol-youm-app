@@ -143,34 +143,44 @@ Le format JSON doit être exactement celui-ci :
       }
 
       const primaryModel = 'qwen/qwen3.8-27b';
-      const fallbackModel = 'llama-3.3-70b-versatile';
+      const { isGroqModelAvailable, recordGroqModelStatus } = await import('@/lib/5amem/groq-guard');
+      if (!isGroqModelAvailable(primaryModel)) {
+        throw new Error('Groq quota cooldown');
+      }
 
-      const callGroq = async (model: string, withJsonFormat: boolean) => {
-        return fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: userPrompt }
-            ],
-            temperature: 0.95,
-            ...(withJsonFormat ? { response_format: { type: "json_object" } } : {})
-          })
-        });
+      const callGroq = async (withJsonFormat: boolean) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        try {
+          return await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${apiKey}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              model: primaryModel,
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt }
+              ],
+              temperature: 0.95,
+              max_tokens: 550,
+              reasoning_effort: "none",
+              ...(withJsonFormat ? { response_format: { type: "json_object" } } : {})
+            }),
+            signal: controller.signal
+          });
+        } finally {
+          clearTimeout(timer);
+        }
       };
 
-      let response = await callGroq(primaryModel, true);
+      let response = await callGroq(true);
       if (!response.ok && response.status === 400) {
-        response = await callGroq(primaryModel, false);
+        response = await callGroq(false);
       }
-      if (!response.ok && response.status !== 401) {
-        response = await callGroq(fallbackModel, true);
-      }
+      recordGroqModelStatus(primaryModel, response.status, response.headers.get('retry-after'));
 
       if (response.ok) {
         const data = await response.json();

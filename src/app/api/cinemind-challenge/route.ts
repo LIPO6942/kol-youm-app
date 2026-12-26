@@ -329,13 +329,16 @@ async function generateWithQwenSafe(params: {
   userPrompt: string;
 }): Promise<any | null> {
   const { apiKey, systemPrompt, userPrompt } = params;
-  const models = ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile'];
+  const model = 'qwen/qwen3.8-27b';
+  const { isGroqModelAvailable, recordGroqModelStatus } = await import('@/lib/5amem/groq-guard');
+  if (!isGroqModelAvailable(model)) return null;
 
-  for (const model of models) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    let res: Response;
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 9000);
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -348,26 +351,28 @@ async function generateWithQwenSafe(params: {
             { role: 'user', content: userPrompt },
           ],
           temperature: 0.55,
+          max_tokens: 700,
+          reasoning_effort: 'none',
           response_format: { type: 'json_object' },
         }),
         signal: controller.signal,
         cache: 'no-store',
       });
+    } finally {
       clearTimeout(timer);
-
-      if (!res.ok) {
-        if (res.status === 401) break;
-        continue;
-      }
-      const data = await res.json();
-      const rawContent = data?.choices?.[0]?.message?.content;
-      if (typeof rawContent === 'string') {
-        const parsed = cleanAndParseJson(rawContent);
-        if (parsed) return parsed;
-      }
-    } catch {
-      continue;
     }
+
+    recordGroqModelStatus(model, res.status, res.headers.get('retry-after'));
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const rawContent = data?.choices?.[0]?.message?.content;
+    if (typeof rawContent === 'string') {
+      const parsed = cleanAndParseJson(rawContent);
+      if (parsed) return parsed;
+    }
+  } catch {
+    return null;
   }
   return null;
 }

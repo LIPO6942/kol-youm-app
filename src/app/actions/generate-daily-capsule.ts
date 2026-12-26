@@ -43,6 +43,14 @@ import {
   looksLikeWrongLanguage,
   sanitizeClueNoLetterGiveaway,
 } from '@/lib/5amem/word-guard';
+import {
+  getKeyCooldownRemainingSeconds,
+  getNextRetryAfterSeconds,
+  isGroqModelAvailable,
+  recordGroqModelStatus,
+  setKeyCooldown,
+  withInFlightDedup,
+} from '@/lib/5amem/groq-guard';
 
 const MOVIE_DISH_FALLBACKS = [
   { dish: 'Ramen', movie: 'Tampopo' },
@@ -941,9 +949,12 @@ export async function generateDailyCapsuleAction(
   isAiGenerated?: boolean;
   aiModelUsed?: string;
   fallbackReason?: string;
+  retryAfterSeconds?: number;
   allFallbacksExhausted?: boolean;
   error?: string;
 }> {
+  const dedupKey = `${dateStr}::${language}::${playerSeed || 'anon'}`;
+  return withInFlightDedup(dedupKey, async () => {
   const diffSpec = getCapsuleDifficultySpec(difficultyLevel, language);
   const apiKey = process.env.GROQ_API_KEY?.trim() || clientGroqKey?.trim();
   const baseDate = dateStr.replace(/-bonus$/, '');
@@ -1077,16 +1088,21 @@ export async function generateDailyCapsuleAction(
   };
 
   const tryBuildSafeFallback = async (
-    fallbackReason: string
+    fallbackReason: string,
+    retryAfterSeconds?: number
   ): Promise<{
     success: boolean;
     capsule: DailyCapsule | null;
     isAiGenerated?: boolean;
     fallbackReason?: string;
+    retryAfterSeconds?: number;
     allFallbacksExhausted?: boolean;
     error?: string;
   }> => {
-    console.warn(`[generateDailyCapsuleAction] Fallback triggered (reason=${fallbackReason}, lang=${language})`);
+    if (retryAfterSeconds && retryAfterSeconds > 0) {
+      setKeyCooldown(dedupKey, retryAfterSeconds);
+    }
+    console.warn(`[generateDailyCapsuleAction] Fallback triggered (reason=${fallbackReason}, lang=${language}, cooldown=${retryAfterSeconds || 0}s)`);
     const baseFallback = findUnplayedFallbackCapsule(
       dateStr,
       language,
@@ -1101,6 +1117,7 @@ export async function generateDailyCapsuleAction(
         capsule: null,
         isAiGenerated: false,
         fallbackReason,
+        retryAfterSeconds,
         allFallbacksExhausted: true,
         error:
           language === 'en'
@@ -1135,11 +1152,17 @@ export async function generateDailyCapsuleAction(
       capsule: fallback,
       isAiGenerated: false,
       fallbackReason,
+      retryAfterSeconds,
     };
   };
 
   if (!apiKey) {
-    return tryBuildSafeFallback('missing_api_key');
+    return tryBuildSafeFallback('missing_api_key', 300);
+  }
+
+  const activeCooldown = getKeyCooldownRemainingSeconds(dedupKey);
+  if (activeCooldown > 0) {
+    return tryBuildSafeFallback(`cooldown_${activeCooldown}s`, activeCooldown);
   }
 
   const themePool =
@@ -1155,91 +1178,83 @@ export async function generateDailyCapsuleAction(
       ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
       : '';
   const preferOrderMechanic = Math.random() < 0.45;
-  // Limiter les listes envoyées au prompt pour rester largement sous le plafond TPM Groq (8 000 TPM sur le free tier Qwen 3.8).
-  // L'historique COMPLET reste vérifié strictement côté serveur par findCapsuleWordCollisions.
-  const recentExclusions = excludeWords.slice(0, 55).join(', ');
-  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 35).join(' | ');
-  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 30).join(' | ');
-  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 30).join(' | ');
-  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 15).join(' | ');
-  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 15).join(' | ');
+  // Listes compactes dans le prompt pour rester largement sous le plafond 8 000 TPM de Groq.
+  // L'historique COMPLET reste contrôlé côté serveur par findCapsuleWordCollisions.
+  const recentExclusions = excludeWords.slice(0, 30).join(', ');
+  const recentPlayedStories = (excludeSignatures?.storyTitles || []).slice(0, 20).join(' | ');
+  const recentPlayedWikiTerms = (excludeSignatures?.wikiTerms || []).slice(0, 15).join(' | ');
+  const recentPlayedExpressions = (excludeSignatures?.expressions || []).slice(0, 15).join(' | ');
+  const recentPlayedThemes = (excludeSignatures?.themes || []).slice(0, 10).join(' | ');
+  const recentSpecialRefs = (excludeSignatures?.specialReferences || []).slice(0, 10).join(' | ');
   const banSummaryEn = [
-    recentExclusions ? `words:[${recentExclusions}]` : '',
-    recentPlayedStories ? `stories:[${recentPlayedStories}]` : '',
-    recentPlayedWikiTerms ? `topics:[${recentPlayedWikiTerms}]` : '',
-    recentPlayedExpressions ? `idioms:[${recentPlayedExpressions}]` : '',
-    recentSpecialRefs ? `specials:[${recentSpecialRefs}]` : '',
-    recentPlayedThemes ? `themes:[${recentPlayedThemes}]` : '',
+    recentExclusions ? `w:[${recentExclusions}]` : '',
+    recentPlayedStories ? `s:[${recentPlayedStories}]` : '',
+    recentPlayedWikiTerms ? `t:[${recentPlayedWikiTerms}]` : '',
+    recentPlayedExpressions ? `i:[${recentPlayedExpressions}]` : '',
+    recentSpecialRefs ? `sp:[${recentSpecialRefs}]` : '',
+    recentPlayedThemes ? `th:[${recentPlayedThemes}]` : '',
   ]
     .filter(Boolean)
     .join(' ');
   const banSummaryFr = [
-    recentExclusions ? `mots:[${recentExclusions}]` : '',
-    recentPlayedStories ? `histoires:[${recentPlayedStories}]` : '',
-    recentPlayedWikiTerms ? `sujets:[${recentPlayedWikiTerms}]` : '',
-    recentPlayedExpressions ? `expressions:[${recentPlayedExpressions}]` : '',
-    recentSpecialRefs ? `spéciaux:[${recentSpecialRefs}]` : '',
-    recentPlayedThemes ? `thèmes:[${recentPlayedThemes}]` : '',
+    recentExclusions ? `m:[${recentExclusions}]` : '',
+    recentPlayedStories ? `h:[${recentPlayedStories}]` : '',
+    recentPlayedWikiTerms ? `s:[${recentPlayedWikiTerms}]` : '',
+    recentPlayedExpressions ? `e:[${recentPlayedExpressions}]` : '',
+    recentSpecialRefs ? `sp:[${recentSpecialRefs}]` : '',
+    recentPlayedThemes ? `th:[${recentPlayedThemes}]` : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   const levelShortEn =
     difficultyLevel === 1
-      ? 'L1 B1 accessible yet genuinely useful: vivid real idiom (never childish basics like "break the ice" or "good luck"), crisp phrasing, clear distractors.'
+      ? 'L1 B1 clear & useful idiom'
       : difficultyLevel === 3
-        ? 'L3 B2-C1 rich: nuanced idiomatic phrase people actually use, elevated vocabulary, subtle distractors, sharper puzzle.'
+        ? 'L3 B2-C1 nuanced idiom & subtle traps'
         : difficultyLevel === 4
-          ? 'L4 C1-C2 advanced: refined idiom, sharp literary vocab, tricky distractors, indirect poetic clue.'
-          : 'L2 B1+-B2 practical & non-trivial: genuinely useful idiom worth memorizing, witty dialogue, balanced puzzles.';
+          ? 'L4 C1-C2 refined literary level'
+          : 'L2 B1+-B2 practical non-trivial idiom';
 
   const levelShortFr =
     difficultyLevel === 1
-      ? 'N1 accessible mais enrichissant : expression française utile (jamais enfantine ni trop banale), mot précis, indices nets, distracteurs crédibles.'
+      ? 'N1 accessible mais enrichissant'
       : difficultyLevel === 3
-        ? 'N3 soutenu : tournure nuancée et expressive, mot exigeant, leurres crédibles, énigme pointue.'
+        ? 'N3 soutenu, leurres crédibles'
         : difficultyLevel === 4
-          ? 'N4 érudit : tournure ciselée et peu galvaudée, mot précis, leurres subtils, indice métaphorique.'
-          : 'N2 cultivé standard : expression utile et non triviale, mot rare élégant, énigmes équilibrées.';
+          ? 'N4 érudit, indice métaphorique'
+          : 'N2 cultivé standard';
 
   const systemPrompt =
     language === 'en'
-      ? `Kol Youm game designer. Output ONLY valid JSON for a unique ${diffSpec.cefrEn} English Capsule matching our editorial capsule blueprint.
+      ? `Kol Youm game designer. Reply ONLY valid JSON for a unique ${diffSpec.cefrEn} English capsule.
 Theme:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
-Level: ${levelShortEn}
-FORBIDDEN (never repeat/translate/paraphrase): ${banSummaryEn || 'none'}.
-Editorial vision (single golden thread across ALL 5 steps):
-- Choose ONE genuinely surprising, offbeat, verifiable true cultural or historical story (curiosity vibe like Vanuatu cargo cults or Finnish tango — never copy those exact subjects every time!). NEVER cite Tunisia as a destination the user traveled to (users already live in Tunisia).
-- STRICT LANGUAGE PURITY: Every word to guess — especially rareWord.word AND climax.targetWord — MUST be a real, standard English dictionary word (Oxford/Merriam-Webster). NEVER use foreign/untranslated words (NO Nahuatl/Aztec words like AHUACATL, NO French/Latin/Japanese/Spanish words, NO placeholders like "rare-word").
-- PERFECT GRAMMAR & CONJUGATION: Every word or phrase placed inside a blank (expression.dialogueTarget, rareWord.usageExample, expressionReview, wordRecall) MUST be conjugated and grammatically agreed EXACTLY with its surrounding sentence. Keep beforeBlank + dialogueTarget + afterBlank identical to speakerB.text. Write BOTH distractorExpressions in the EXACT SAME tense, person, number, and structure as dialogueTarget!
-- expression: useful, non-trivial English idiom worth learning (skip overly easy ones like "good luck" or "break the ice"), exact conjugated dialogueTarget + 2 matching-tense distractors + 2 meaningDistractors.
-- rareWord: genuine standard English word tying into the theme, concise def, meaningFR, 2 same-POS distractors, nuanceQuestion (correctChoice + 2 wrongChoices).
-- brainGym: ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps ALREADY in true logical order anchored in the story/theme' : 'mechanic="grid", correctOption + 3 wrongOptions anchored in the story/theme'}, optionBadges from [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], NO numeric index like (0)/(1) in explanation.
-- flashQuiz: 3 swipeCards {statement,isTrue,feedback} testing the idiom, the rare word, AND the real story fact/myth; feedback explains WHY in 12-25 words (never just "True!"/"Trap!").
-- climax: storyContext (1 vivid framing sentence) + storyText (2-3 suspenseful sentences ending with "..." right before the missing word) + targetWord (UPPERCASE A-Z standard English dictionary word ONLY, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} letters, NEVER foreign/Aztec/Latin/placeholder, NOT in clues/title/storyText/rareWord/forbidden) + mysteryClue & secondaryClue (coherent, vivid English clues describing THIS exact targetWord — NEVER say "starts with", "ends with", "first/last letter", or letter counts!) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} common A-Z) + storyResolution.
-JSON schema:
-{"theme":"${chosenTheme}","tagline":"short evocative quote (max 10w)","heroSearchTerm":"visual EN Wikipedia title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wikipedia title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
-      : `Game designer Kol Youm. Réponds UNIQUEMENT en JSON valide pour une Capsule 5amem 100 % FRANÇAISE, fidèle à la vision éditoriale des capsules de référence.
+Level:${levelShortEn}. NEVER repeat/paraphrase:${banSummaryEn || 'none'}.
+Rules:
+- One true surprising non-cliché story across all 5 steps (never cite Tunisia as traveled).
+- Strictly standard English dictionary words (NO foreign/Aztec/Latin/placeholders for rareWord.word or targetWord).
+- Exact grammar & tense match: beforeBlank+dialogueTarget+afterBlank=speakerB.text; both distractorExpressions match tense/person/case.
+- brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps in TRUE order 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges in [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], no index (0)/(1) in explanation.
+- flashQuiz:3 swipeCards {statement,isTrue,feedback} with 12-22w WHY feedback.
+- climax:storyContext+storyText(ending "...")+targetWord(UPPERCASE A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,absent from clues/story/rareWord)+mysteryClue&secondaryClue(expressive, NEVER "starts/ends with" or letter count)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} common A-Z)+storyResolution.
+JSON:{"theme":"${chosenTheme}","tagline":"max 10w quote","heroSearchTerm":"EN Wiki title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wiki title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
+      : `Game designer Kol Youm. Réponds UNIQUEMENT JSON valide pour une capsule 100 % FRANÇAISE unique.
 Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
-Niveau : ${levelShortFr}
-INTERDIT (ne jamais répéter/traduire/paraphraser ni choisir un sujet proche) : ${banSummaryFr || 'aucun'}.
-Vision éditoriale (un SEUL fil rouge reliant les 5 étapes) :
-- Choisis UNE histoire vraie insolite, étonnante et vérifiable (esprit : cultes du cargo au Vanuatu, tango en Finlande, guerre des émeus — varie librement sans recopier ces exemples !). NE CITE JAMAIS la Tunisie comme destination où l’utilisateur aurait voyagé (les utilisateurs y habitent déjà).
-- PURETÉ LINGUISTIQUE STRICTE : chaque mot à deviner — surtout rareWord.word ET climax.targetWord — doit être un VRAI mot du dictionnaire français (Larousse / Robert). INTERDICTION absolue de mots étrangers ou intraduits (PAS de mot aztèque/nahuatl comme AHUACATL, PAS d'anglais, latin, japonais, espagnol, ni de libellé technique comme "rare-word").
-- CONJUGAISON & ACCORDS IMPECCABLES : chaque mot ou expression inséré dans un trou (expression.dialogueTarget, rareWord.usageExample, expressionReview, wordRecall) doit être parfaitement conjugué et accordé avec sa phrase (personne, temps, genre, nombre, élision j'/ne/n'). Vérifie que beforeBlank + dialogueTarget + afterBlank === speakerB.text et sonne parfaitement naturel. Les 2 distractorExpressions doivent être conjuguées à la MÊME personne, temps et construction !
-- expression : expression française utile et pas trop facile (évite les tournures trop basiques), forme dictionnaire + dialogueTarget conjugué + 2 distracteurs conjugués à l'identique + 2 meaningDistractors.
-- rareWord : vrai mot rare français lié au thème, définition 1 phrase, 2 distractorWords de même nature grammaticale, nuanceQuestion (correctChoice + 2 wrongChoices).
-- brainGym : ${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes DÉJÀ dans le vrai ordre logique 1->4 ancrées dans le récit' : 'mechanic="grid", correctOption + 3 wrongOptions ancrées dans le récit'}, optionBadges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], JAMAIS d'index technique (0)/(1) dans explanation.
-- flashQuiz : 3 swipeCards {statement,isTrue,feedback} couvrant l'expression, le mot rare ET le fait réel du récit ; feedback explique POURQUOI en 15-30 mots (jamais seulement "Exact !"/"Piège !").
-- climax : storyContext (1 phrase cadre vivante) + storyText (2-3 phrases à suspense finissant par "..." juste avant le mot manquant) + targetWord (MAJUSCULES A-Z sans accents, VRAI mot français uniquement, ${diffSpec.targetWordMin}-${diffSpec.targetWordMax} lettres, JAMAIS mot étranger/aztèque/latin/placeholder, absent de storyTitle/storyContext/storyText/mysteryClue/secondaryClue/rareWord/interdits) + mysteryClue et secondaryClue (indices cohérents en français décrivant CE mot exact — INTERDICTION de dire « commence par », « finit par », « première/dernière lettre » ou le nombre de lettres !) + wordExplanation + extraLetters (${diffSpec.extraLetterCount} lettres fréquentes E,R,S,N,T,A,I,L,O,M) + storyResolution.
-Schéma JSON :
-{"theme":"${chosenTheme}","tagline":"citation évocatrice liée au récit (max 10 mots)","heroSearchTerm":"titre Wikipédia FR visuel","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wikipédia FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
+Niveau:${levelShortFr}. INTERDIT (répéter/sujet proche):${banSummaryFr || 'aucun'}.
+Règles:
+- Une histoire vraie insolite et vérifiable en fil rouge sur les 5 étapes (jamais la Tunisie comme pays visité).
+- Mots français purs du dictionnaire uniquement (pas de mot étranger/aztèque/latin/placeholder pour rareWord.word ni targetWord).
+- Accords & conjugaison parfaits: beforeBlank+dialogueTarget+afterBlank=speakerB.text; 2 distractorExpressions au même temps/personne/casse.
+- brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes dans le VRAI ordre 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], sans index (0)/(1).
+- flashQuiz:3 swipeCards {statement,isTrue,feedback} avec explication POURQUOI (15-25 mots).
+- climax:storyContext+storyText(fin "...")+targetWord(MAJ A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,absent des indices/récit/rareWord)+mysteryClue&secondaryClue(imagés, JAMAIS "commence/finit par" ni nb lettres)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} lettres fréquentes)+storyResolution.
+JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm":"titre Wiki FR","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wiki FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
 
-  // 3 modèles actifs sur le free tier Groq (chacun a son propre quota 100 RPD / 8K TPM / 200K TPD).
-  // llama-3.3-70b-versatile n'est plus inclus dans le free tier auto-service Groq (gaspillait des appels).
+  // Modèles ordonnés ; un circuit breaker 403/404 (6h) et 429 (Retry-After/60s) coupe immédiatement tout modèle bloqué ou saturé.
   const primaryModel = 'qwen/qwen3.8-27b';
   const fallbackModel = 'openai/gpt-oss-120b';
   const tertiaryModel = 'openai/gpt-oss-20b';
+  const allCandidateModels = [primaryModel, fallbackModel, tertiaryModel];
 
   const buildSyntheticExpressionPlaceholder = (lang: ExpressionLanguage): DailyExpression => ({
     expression: activeReviewContext?.targetExpressions[0]?.phrase || chosenTheme,
@@ -1298,7 +1313,7 @@ Schéma JSON :
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          max_tokens: 2300,
+          max_tokens: 1650,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1586,19 +1601,25 @@ Schéma JSON :
           disableReasoningParam,
         });
         if (!res.ok) {
+          recordGroqModelStatus(model, res.status, res.headers.get('retry-after'));
           const errSnippet = await res.text().catch(() => '');
           const tag =
             res.status === 401
               ? 'auth_401'
-              : res.status === 429
-                ? 'rate_limited_429'
-                : `http_${res.status}`;
+              : res.status === 403
+                ? 'forbidden_403'
+                : res.status === 404
+                  ? 'not_found_404'
+                  : res.status === 429
+                    ? 'rate_limited_429'
+                    : `http_${res.status}`;
           failureTrace.push(`${model.split('/').pop()}:${tag}`);
           console.warn(
             `[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status}: ${errSnippet.slice(0, 200)}`
           );
           return { status: res.status, errorTag: tag };
         }
+        recordGroqModelStatus(model, 200);
         const extracted = await tryExtractCapsuleFromResponse(
           res,
           attemptIdx >= 1,
@@ -1627,13 +1648,18 @@ Schéma JSON :
       }
     };
 
-    // Stratégie sobre & résiliente : 1 appel par modèle actif free-tier Groq (3 quotas indépendants de 100 RPD chacun).
-    // Zéro appel gaspillé sur llama-3.3-70b-versatile (retiré du free tier) et zéro retry en boucle après un 429 !
-    const modelOrder = [primaryModel, fallbackModel, tertiaryModel];
+    // Budget STRICT : MAX 2 appels HTTP Groq par génération de capsule + circuit breaker 403/404 (6h) et 429 (Retry-After/60s).
+    const MAX_CALLS_PER_CAPSULE = 2;
+    let callsUsed = 0;
     let combinedRetryNote = '';
 
-    for (let idx = 0; idx < modelOrder.length; idx++) {
-      const model = modelOrder[idx];
+    for (let idx = 0; idx < allCandidateModels.length && callsUsed < MAX_CALLS_PER_CAPSULE; idx++) {
+      const model = allCandidateModels[idx];
+      if (!isGroqModelAvailable(model)) {
+        continue;
+      }
+
+      callsUsed += 1;
       const attempt = await runSingleAttempt(model, true, combinedRetryNote, idx, true);
       if (attempt.capsule) {
         return {
@@ -1644,14 +1670,15 @@ Schéma JSON :
         };
       }
       if (attempt.status === 401) {
-        return tryBuildSafeFallback('auth_401');
+        return tryBuildSafeFallback('auth_401', 300);
       }
       if (attempt.errorTag) {
         lastFailureReason = attempt.errorTag;
       }
 
-      // Retry sans response_format/reasoning_effort UNIQUEMENT si ce modèle a renvoyé HTTP 400
-      if (attempt.status === 400) {
+      // Retry sans response_format/reasoning_effort UNIQUEMENT si ce modèle a renvoyé HTTP 400 et qu'il reste du budget
+      if (attempt.status === 400 && callsUsed < MAX_CALLS_PER_CAPSULE) {
+        callsUsed += 1;
         const rawAttempt = await runSingleAttempt(model, false, combinedRetryNote, idx, true, true);
         if (rawAttempt.capsule) {
           return {
@@ -1662,7 +1689,7 @@ Schéma JSON :
           };
         }
         if (rawAttempt.status === 401) {
-          return tryBuildSafeFallback('auth_401');
+          return tryBuildSafeFallback('auth_401', 300);
         }
         if (rawAttempt.errorTag) {
           lastFailureReason = rawAttempt.errorTag;
@@ -1682,8 +1709,10 @@ Schéma JSON :
     lastFailureReason = 'unexpected_error';
   }
 
-  // En cas de panne complète de tous les modèles : fallback inédit avec trace de diagnostic
+  // En cas de panne ou de quota : fallback inédit + cooldown exact pour stopper toute rafale
+  const retryAfterSeconds = getNextRetryAfterSeconds(allCandidateModels) || 90;
   const finalReason =
     failureTrace.length > 0 ? failureTrace.join('|') : lastFailureReason;
-  return tryBuildSafeFallback(finalReason);
+  return tryBuildSafeFallback(finalReason, retryAfterSeconds);
+  });
 }

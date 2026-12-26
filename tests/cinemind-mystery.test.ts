@@ -54,6 +54,15 @@ import {
 } from '../src/lib/5amem/word-guard';
 import { extractLearnedWordItemsForLanguage } from '../src/lib/5amem/word-recall';
 import {
+  __resetGroqGuardForTests,
+  getKeyCooldownRemainingSeconds,
+  getNextRetryAfterSeconds,
+  isGroqModelAvailable,
+  recordGroqModelStatus,
+  setKeyCooldown,
+  withInFlightDedup,
+} from '../src/lib/5amem/groq-guard';
+import {
   computeNextDifficultyLevel,
   deriveCapsuleDifficultyState,
   DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
@@ -905,6 +914,42 @@ console.log('--- STARTING CINEMIND MYSTERY TESTS ---\n');
   }
 
   console.log('✅ TEST 17 PASSED: Isolation stricte FR/EN du rappel de mots et indices expressifs sans lettres révélées validés.');
+}
+
+// TEST 18: Circuit breaker Groq (403/404 6h, 429 Retry-After, dedup in-flight et cooldown par clé)
+{
+  __resetGroqGuardForTests();
+  const t0 = 1_000_000;
+
+  assert.equal(isGroqModelAvailable('openai/gpt-oss-120b', t0), true);
+  recordGroqModelStatus('openai/gpt-oss-120b', 403, null, t0);
+  assert.equal(isGroqModelAvailable('openai/gpt-oss-120b', t0 + 10_000), false, '403 doit bloquer immédiatement le modèle');
+  assert.equal(isGroqModelAvailable('openai/gpt-oss-120b', t0 + 6 * 60 * 60 * 1000 + 1), true, 'Blocage 403 expiré après 6h');
+
+  // Re-bloquer gpt-oss-120b à t0 pour vérifier que seul qwen (429, Retry-After 75s) fixe le cooldown
+  recordGroqModelStatus('openai/gpt-oss-120b', 403, null, t0);
+  recordGroqModelStatus('qwen/qwen3.8-27b', 429, '75', t0);
+  assert.equal(isGroqModelAvailable('qwen/qwen3.8-27b', t0 + 30_000), false);
+  assert.equal(getNextRetryAfterSeconds(['qwen/qwen3.8-27b', 'openai/gpt-oss-120b'], t0), 75);
+  assert.equal(isGroqModelAvailable('qwen/qwen3.8-27b', t0 + 76_000), true);
+
+  setKeyCooldown('2026-12-26::fr::uid1', 90, t0);
+  assert.equal(getKeyCooldownRemainingSeconds('2026-12-26::fr::uid1', t0 + 10_000), 80);
+  assert.equal(getKeyCooldownRemainingSeconds('2026-12-26::fr::uid1', t0 + 95_000), 0);
+
+  let factoryRuns = 0;
+  const runDedup = () =>
+    withInFlightDedup('same-key', async () => {
+      factoryRuns += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return 'ok';
+    });
+  Promise.all([runDedup(), runDedup(), runDedup()]).then((results) => {
+    assert.deepEqual(results, ['ok', 'ok', 'ok']);
+    assert.equal(factoryRuns, 1, '3 appels concurrents doivent partager 1 seule requête Groq');
+  });
+
+  console.log('✅ TEST 18 PASSED: Circuit breaker Groq (403/429), cooldown et déduplication in-flight validés.');
 }
 
 console.log('\n🎉 ALL CINEMIND MYSTERY TESTS PASSED!');

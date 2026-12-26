@@ -60,6 +60,9 @@ import {
   getDraftCapsuleFromLocal,
   saveDraftCapsuleToLocal,
   clearDraftCapsuleFromLocal,
+  getAiCooldownRemainingSeconds,
+  setAiCooldownForDraft,
+  clearAiCooldownForDraft,
   hasCompletedBothLanguagesForDate,
   isBonusCapsuleCompletedToday,
   getTodayBonusRecord,
@@ -163,6 +166,11 @@ export default function AmemPage() {
     fr: string | null;
     en: string | null;
   }>({ fr: null, en: null });
+  const [aiCooldownUntilByLang, setAiCooldownUntilByLang] = useState<{
+    fr: number;
+    en: number;
+  }>({ fr: 0, en: 0 });
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [profileWaitExpired, setProfileWaitExpired] = useState(false);
   const playerSeedRef = useRef<string>('');
   const inFlightLangRef = useRef<{ fr: boolean; en: boolean }>({ fr: false, en: false });
@@ -173,6 +181,12 @@ export default function AmemPage() {
       pageAliveRef.current = false;
     };
   }, []);
+  useEffect(() => {
+    const activeUntil = Math.max(aiCooldownUntilByLang.fr, aiCooldownUntilByLang.en);
+    if (activeUntil <= Date.now()) return;
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [aiCooldownUntilByLang.fr, aiCooldownUntilByLang.en]);
   const [bonusCapsule, setBonusCapsule] = useState<DailyCapsule | null>(null);
   const [isLoadingBonus, setIsLoadingBonus] = useState(false);
   const [isTunnelOpen, setIsTunnelOpen] = useState(false);
@@ -680,6 +694,32 @@ export default function AmemPage() {
           ? 'Unable to generate a brand-new unseen capsule right now (we never replay an already-played topic). Please tap Retry.'
           : 'Impossible de générer une capsule totalement inédite pour le moment (nous ne rejouons jamais un sujet déjà fait). Appuyez sur Réessayer.';
 
+      // Respecter le cooldown local (après 429 / panne) : servir le Standard localement sans rappeler Groq !
+      const localCooldownSec = getAiCooldownRemainingSeconds(todayDate, lang, playerSeed);
+      if (localCooldownSec > 0) {
+        const safeFallback = buildFallbackWithExtras();
+        inFlightLangRef.current[lang] = false;
+        if (pageAliveRef.current) {
+          setAiCooldownUntilByLang((prev) => ({
+            ...prev,
+            [lang]: Date.now() + localCooldownSec * 1000,
+          }));
+          if (safeFallback && !isCapsuleAlreadyPlayed(safeFallback, allCompleted).hasCollision) {
+            setCapsulesByLang((prev) => ({ ...prev, [lang]: safeFallback }));
+            setCapsuleMetaByLang((prev) => ({
+              ...prev,
+              [lang]: { isAiGenerated: false, fallbackReason: `cooldown_${localCooldownSec}s` },
+            }));
+            setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
+          } else {
+            setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
+            setGenerationErrorByLang((prev) => ({ ...prev, [lang]: unavailableMessage }));
+          }
+          setLoadingLang(null);
+        }
+        return;
+      }
+
       try {
         const clientGroqKey =
           typeof window !== 'undefined'
@@ -720,6 +760,8 @@ export default function AmemPage() {
 
         if (loaded) {
           if (isFromAi) {
+            clearAiCooldownForDraft(todayDate, lang, playerSeed);
+            setAiCooldownUntilByLang((prev) => ({ ...prev, [lang]: 0 }));
             saveDraftCapsuleToLocal({
               date: todayDate,
               language: lang,
@@ -730,7 +772,13 @@ export default function AmemPage() {
               aiModelUsed: res.aiModelUsed,
             });
           } else {
-            console.warn(`[5amem] Capsule ${lang} servie en secours (raison: ${fallbackReason || 'inconnue'}).`);
+            const waitSec = res.retryAfterSeconds && res.retryAfterSeconds > 0 ? res.retryAfterSeconds : 90;
+            setAiCooldownForDraft(todayDate, lang, playerSeed, waitSec);
+            setAiCooldownUntilByLang((prev) => ({
+              ...prev,
+              [lang]: Date.now() + waitSec * 1000,
+            }));
+            console.warn(`[5amem] Capsule ${lang} servie en secours (raison: ${fallbackReason || 'inconnue'}, cooldown: ${waitSec}s).`);
           }
           setCapsulesByLang((prev) => ({ ...prev, [lang]: loaded }));
           setCapsuleMetaByLang((prev) => ({
@@ -743,6 +791,12 @@ export default function AmemPage() {
           }));
           setGenerationErrorByLang((prev) => ({ ...prev, [lang]: null }));
         } else {
+          const waitSec = res.retryAfterSeconds && res.retryAfterSeconds > 0 ? res.retryAfterSeconds : 90;
+          setAiCooldownForDraft(todayDate, lang, playerSeed, waitSec);
+          setAiCooldownUntilByLang((prev) => ({
+            ...prev,
+            [lang]: Date.now() + waitSec * 1000,
+          }));
           setCapsulesByLang((prev) => ({ ...prev, [lang]: null }));
           setCapsuleMetaByLang((prev) => ({
             ...prev,
@@ -755,6 +809,11 @@ export default function AmemPage() {
         }
       } catch {
         if (!pageAliveRef.current) return;
+        setAiCooldownForDraft(todayDate, lang, playerSeed, 90);
+        setAiCooldownUntilByLang((prev) => ({
+          ...prev,
+          [lang]: Date.now() + 90_000,
+        }));
         const safeFallback = buildFallbackWithExtras();
         if (safeFallback && !isCapsuleAlreadyPlayed(safeFallback, allCompleted).hasCollision) {
           setCapsulesByLang((prev) => ({ ...prev, [lang]: safeFallback }));
@@ -1500,27 +1559,50 @@ export default function AmemPage() {
                           <Sparkles className="h-2.5 w-2.5" />
                           <span>{isEn ? 'AI' : 'IA'}</span>
                         </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            clearDraftCapsuleFromLocal(todayDate, selectedLang);
-                            setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                            setCapsuleMetaByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                            setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
-                          }}
-                          title={
-                            isEn
-                              ? `Standard edition (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'retry'}). Tap to generate a fresh AI capsule.`
-                              : `Édition standard (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'relance'}). Touchez pour générer une capsule IA.`
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/30 hover:bg-amber-500/45 border border-amber-300/60 backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider cursor-pointer transition-colors"
-                        >
-                          <span>
-                            {isEn ? 'Standard • Retry AI' : 'Standard • Réessayer IA'}
-                          </span>
-                        </button>
-                      )}
+                      ) : (() => {
+                        const cooldownSec = Math.max(
+                          0,
+                          Math.ceil((aiCooldownUntilByLang[selectedLang] - nowTick) / 1000)
+                        );
+                        return (
+                          <button
+                            type="button"
+                            disabled={cooldownSec > 0}
+                            onClick={() => {
+                              if (cooldownSec > 0) return;
+                              clearDraftCapsuleFromLocal(todayDate, selectedLang);
+                              setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                              setCapsuleMetaByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                              setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
+                            }}
+                            title={
+                              cooldownSec > 0
+                                ? isEn
+                                  ? `AI cooling down (${cooldownSec}s) to protect API quota.`
+                                  : `Pause IA (${cooldownSec}s) pour préserver le quota API.`
+                                : isEn
+                                  ? `Standard edition (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'retry'}). Tap to generate a fresh AI capsule.`
+                                  : `Édition standard (${capsuleMetaByLang[selectedLang]?.fallbackReason || 'relance'}). Touchez pour générer une capsule IA.`
+                            }
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border backdrop-blur-md text-[9px] font-bold text-white uppercase tracking-wider transition-colors',
+                              cooldownSec > 0
+                                ? 'bg-slate-600/50 border-white/25 cursor-not-allowed opacity-85'
+                                : 'bg-amber-500/30 hover:bg-amber-500/45 border-amber-300/60 cursor-pointer'
+                            )}
+                          >
+                            <span>
+                              {cooldownSec > 0
+                                ? isEn
+                                  ? `Standard • AI ${cooldownSec}s`
+                                  : `Standard • IA ${cooldownSec}s`
+                                : isEn
+                                  ? 'Standard • Retry AI'
+                                  : 'Standard • Réessayer IA'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

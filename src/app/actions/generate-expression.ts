@@ -106,46 +106,50 @@ Format JSON attendu :
 }`;
 
   const primaryModel = 'qwen/qwen3.8-27b';
-  const fallbackModel = 'llama-3.3-70b-versatile';
+  const { isGroqModelAvailable, recordGroqModelStatus } = await import('@/lib/5amem/groq-guard');
+  if (!isGroqModelAvailable(primaryModel)) {
+    return { success: false, error: 'Quota Groq temporairement en pause' };
+  }
 
-  const callGroq = async (model: string, withJsonFormat: boolean) => {
-    return fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          {
-            role: 'user',
-            content: `Propose une expression originale en ${targetLang === 'en' ? 'anglais' : 'français'} sur le thème : "${randomTheme}".`,
-          },
-        ],
-        temperature: 1.0,
-        ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
-      }),
-      cache: 'no-store',
-    });
+  const callGroq = async (withJsonFormat: boolean) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      return await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: primaryModel,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `Propose une expression originale en ${targetLang === 'en' ? 'anglais' : 'français'} sur le thème : "${randomTheme}".`,
+            },
+          ],
+          temperature: 1.0,
+          max_tokens: 700,
+          reasoning_effort: 'none',
+          ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+        }),
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   try {
-    // 1. Modèle principal : qwen/qwen3.8-27b
-    let response = await callGroq(primaryModel, true);
-
-    // Si json_object rejette sur Qwen, réessayer Qwen sans response_format strict
+    // Modèle unique actif free tier (zéro appel 404 sur llama-3.3 retiré)
+    let response = await callGroq(true);
     if (!response.ok && response.status === 400) {
-      response = await callGroq(primaryModel, false);
+      response = await callGroq(false);
     }
-
-    // Si Qwen indisponible (hors 401), fallback transparent sur Llama 3.3
-    if (!response.ok && response.status !== 401) {
-      const errText = await response.text();
-      console.warn(`[Groq Expression] ${primaryModel} failed (${response.status}): ${errText}. Fallback ${fallbackModel}...`);
-      response = await callGroq(fallbackModel, true);
-    }
+    recordGroqModelStatus(primaryModel, response.status, response.headers.get('retry-after'));
 
     if (!response.ok) {
       const errText = await response.text();

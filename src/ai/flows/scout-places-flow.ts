@@ -158,37 +158,42 @@ Attention : Reste strictement dans les limites de "${input.zone}". N'invente auc
 Établissements déjà connus ou déjà ignorés à ne PAS répéter : ${sampleKnown || 'Aucun'}.`;
 
     const primaryModel = 'qwen/qwen3.8-27b';
-    const fallbackModel = 'llama-3.3-70b-versatile';
 
     console.log(`[Scout Places Flow] Querying Groq (${primaryModel}) for "${input.zone}"...`);
 
-    const callGroq = async (model: string) => {
-      return fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const { isGroqModelAvailable, recordGroqModelStatus } = await import('@/lib/5amem/groq-guard');
+    if (!isGroqModelAvailable(primaryModel)) {
+      throw new Error('Service IA temporairement en pause (quota Groq atteint). Réessayez dans un instant.');
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 14000);
+    let groqRes: Response;
+    try {
+      groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${groqApiKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model,
+          model: primaryModel,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
           ],
           temperature: 0.6,
+          max_tokens: 1400,
+          reasoning_effort: 'none',
           response_format: { type: 'json_object' },
         }),
+        signal: controller.signal,
       });
-    };
-
-    let groqRes = await callGroq(primaryModel);
-
-    // Si Qwen renvoie une erreur (hors 401 mauvaise clé), tenter le fallback transparent sur Llama 3.3
-    if (!groqRes.ok && groqRes.status !== 401) {
-      const primaryErr = await groqRes.text();
-      console.warn(`[Scout Places Flow] Primary model ${primaryModel} failed (${groqRes.status}): ${primaryErr}. Falling back to ${fallbackModel}...`);
-      groqRes = await callGroq(fallbackModel);
+    } finally {
+      clearTimeout(timeoutId);
     }
+
+    recordGroqModelStatus(primaryModel, groqRes.status, groqRes.headers.get('retry-after'));
 
     if (!groqRes.ok) {
       const errText = await groqRes.text();
