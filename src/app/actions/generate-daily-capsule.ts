@@ -1313,7 +1313,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          max_tokens: 1650,
+          max_tokens: 2200,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1333,15 +1333,30 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
   ): Promise<{ capsule: DailyCapsule | null; rejectionReason?: string; isHardReplay?: boolean }> => {
     if (!res.ok) return { capsule: null };
     const data = await res.json().catch(() => null);
+    const finishReason = data?.choices?.[0]?.finish_reason;
+    const totalTokens = data?.usage?.total_tokens;
     const rawText = data?.choices?.[0]?.message?.content;
-    if (!rawText) return { capsule: null, rejectionReason: 'EMPTY RESPONSE: return JSON object.' };
+    if (!rawText) {
+      console.warn('[generateDailyCapsuleAction] Empty content:', { finishReason, totalTokens });
+      return { capsule: null, rejectionReason: 'EMPTY RESPONSE: return JSON object.' };
+    }
 
     let parsed: any;
     try {
       parsed = cleanAndParseJson(rawText);
     } catch {
-      console.warn('[generateDailyCapsuleAction] JSON parse failed, snippet:', String(rawText).slice(0, 180));
-      return { capsule: null, rejectionReason: 'INVALID JSON: return strictly valid JSON only.' };
+      console.warn('[generateDailyCapsuleAction] JSON parse failed:', {
+        finishReason,
+        totalTokens,
+        snippet: String(rawText).slice(0, 180),
+      });
+      return {
+        capsule: null,
+        rejectionReason:
+          finishReason === 'length'
+            ? 'TRUNCATED JSON: keep every sentence shorter and return complete valid JSON.'
+            : 'INVALID JSON: return strictly valid JSON only.',
+      };
     }
     const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
 
@@ -1578,10 +1593,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
   const failureTrace: string[] = [];
   let lastFailureReason = 'unknown';
   try {
-    // Stratégie IA résiliente multi-modèles (3 quotas Groq indépendants) :
-    // 1) qwen/qwen3.8-27b (principal, JSON strict)
-    // 2) llama-3.3-70b-versatile (quota séparé)
-    // 3) openai/gpt-oss-120b (~500 tps, quota séparé — garantit quasi 0 % de fallback !)
+    // Jusqu'à 2 appels max sur les modèles actifs non bloqués par le circuit breaker.
     const runSingleAttempt = async (
       model: string,
       withJson: boolean,
@@ -1603,6 +1615,11 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
         if (!res.ok) {
           recordGroqModelStatus(model, res.status, res.headers.get('retry-after'));
           const errSnippet = await res.text().catch(() => '');
+          const rlMeta = {
+            remReq: res.headers.get('x-ratelimit-remaining-requests'),
+            remTok: res.headers.get('x-ratelimit-remaining-tokens'),
+            retryAfter: res.headers.get('retry-after'),
+          };
           const tag =
             res.status === 401
               ? 'auth_401'
@@ -1615,7 +1632,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
                     : `http_${res.status}`;
           failureTrace.push(`${model.split('/').pop()}:${tag}`);
           console.warn(
-            `[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status}: ${errSnippet.slice(0, 200)}`
+            `[generateDailyCapsuleAction] ${model} (json=${withJson}) status=${res.status} meta=${JSON.stringify(rlMeta)}: ${errSnippet.slice(0, 220)}`
           );
           return { status: res.status, errorTag: tag };
         }
