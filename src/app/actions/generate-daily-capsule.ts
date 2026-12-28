@@ -91,10 +91,12 @@ function buildSpecialCapsuleMeta(
       ? `\nSPECIAL EDITION — "CINÉ-CLIMAX" (Capsule #${specialContext.capsuleNumber}):
 - Dedicated tribute to the film "${movie}" (already watched by the user on Tfarrej).
 - Note: "${movie}" may be the French localized title of an international film (for example "Sam, je suis Sam" = "I Am Sam"). Use clear B1-B2 English referencing its real universe, themes, cinematography, score, psychology, or behind-the-scenes production trivia.
+- STRICT FACTUALITY (ZERO HALLUCINATIONS): NEVER invent fake scenes, fake dishes, fake quotes, or claim any Tunisian or unrelated dish/country appears in "${movie}". Every factual detail about "${movie}" MUST be 100% real and widely verified! If unsure about a trivia detail, focus on verified themes, craft, or real filmmaking facts instead of guessing.
 - MANDATORY DIRECT CONNECTION IN GAMES: Make Step 3 ("brainGym": trivia/logic/order directly about "${movie}" or its real filmmaking craft) AND Step 4 ("flashQuiz": at least 2 of the 3 cards explicitly naming or addressing true facts/myths around "${movie}") AND Step 5 ("climax") authentically rooted in "${movie}"!
 - ZERO SPOILERS about any plot twist or ending of "${movie}"!`
       : `\nÉDITION SPÉCIALE — « CINÉ-CLIMAX » (Capsule n°${specialContext.capsuleNumber}) :
 - Hommage concret au film « ${movie} » (déjà vu par l'utilisateur dans Tfarrej).
+- RIGUEUR FACTUELLE ABSOLUE (ZÉRO HALLUCINATION) : N'invente JAMAIS de fausse scène, de faux plat, de fausse citation ni de lien fictif (ex. ne prétends JAMAIS qu'un plat tunisien ou étranger sans rapport apparaît dans « ${movie} »). Chaque fait cité sur « ${movie} » doit être 100 % réel et vérifiable ; en cas de doute, reste sur ses thèmes, sa réalisation et ses coulisses avérées.
 - CONNEXION DIRECTE OBLIGATOIRE DANS LES JEUX :
   • Étape 3 ("brainGym") : un défi logique, ordre de création ou énigme culturelle directement ancré dans « ${movie} » (son époque, sa réalisation, sa musique ou ses thèmes) ;
   • Étape 4 ("flashQuiz") : au moins 2 cartes Vrai/Piège évoquant explicitement « ${movie} » ou des anecdotes vraies sur ce film et ses coulisses ;
@@ -121,10 +123,12 @@ function buildSpecialCapsuleMeta(
     const promptInstruction = isEn
       ? `\nSPECIAL EDITION — "SERIES SPOTLIGHT" (Capsule #${specialContext.capsuleNumber}):
 - Tribute to the TV series "${series}" (already watched on Tfarrej).
+- STRICT FACTUALITY (ZERO HALLUCINATIONS): NEVER fabricate scenes, dishes, quotes, or unrelated country ties in "${series}". Stick strictly to real, widely verified production facts, themes, and storytelling craft.
 - MANDATORY DIRECT CONNECTION IN GAMES: Make Step 3 ("brainGym": puzzle/order tied to "${series}"'s world, era, craft, or psychology) AND Step 4 ("flashQuiz": at least 2 of the 3 cards explicitly about verifiable cultural/production facts behind "${series}") AND Step 5 ("climax") directly anchored in "${series}"!
 - ZERO SPOILERS! Never reveal plot endings or shocks.`
       : `\nÉDITION SPÉCIALE — « SÉRIE-CLIMAX TFARREJ » (Capsule n°${specialContext.capsuleNumber}) :
 - Hommage direct à la série « ${series} » (déjà regardée dans Tfarrej).
+- RIGUEUR FACTUELLE ABSOLUE (ZÉRO HALLUCINATION) : N'invente JAMAIS de fausse scène, de faux plat, de fausse citation ni de lien fictif avec un pays dans « ${series} ». Appuie-toi uniquement sur des faits avérés (coulisses, époque, création, thèmes).
 - CONNEXION DIRECTE OBLIGATOIRE DANS LES JEUX : ancre explicitement l'Étape 3 ("brainGym"), au moins 2 cartes de l'Étape 4 ("flashQuiz") et l'Étape 5 ("climax") dans l'univers, les coulisses, les thèmes ou l'histoire réelle qui inspire « ${series} ».
 - ZÉRO SPOILER sur les rebondissements de « ${series} » !`;
 
@@ -147,11 +151,13 @@ function buildSpecialCapsuleMeta(
       ? `\nDISCREET PERSONAL TOUCH — VISITED COUNTRY (Capsule #${specialContext.capsuleNumber}):
 - Silently weave in a tribute to "${country}", a country the user has ALREADY visited.
 - NEVER treat Tunisia as a traveled destination (users already live in Tunisia).
+- STRICT FACTUALITY: Never invent fake customs, laws, quotes, or statistics about "${country}"; use only real verified cultural facts.
 - DO NOT display any country list or app name; instead, slip in 1-2 warm, natural winks inside "tagline", "howToUse.tip", or "storyContext" (for example: "A little nod to your time in ${country}..." or "As you might already know from visiting ${country}...").
 - Anchor all 5 steps in "${country}": a useful non-trivial idiom linked to local culture or travel, a vivid word tied to heritage, a clever history/geography logic puzzle about "${country}", true/false cultural facts vs myths, and a surprising real story + a standard English dictionary Scrabble word rooted in that story.`
       : `\nCLIN D'ŒIL DISCRET — PAYS VISITÉ (Capsule n°${specialContext.capsuleNumber}) :
 - Cette capsule s'inspire secrètement d'un pays déjà visité par l'utilisateur : « ${country} ».
 - NE CITE JAMAIS la Tunisie comme destination de voyage (les utilisateurs y habitent déjà).
+- RIGUEUR FACTUELLE : N'invente jamais de coutume, statistique ou anecdote fictive sur « ${country} » ; reste fidèle aux faits réels et vérifiables.
 - N'affiche jamais de liste de pays ni le nom d'une autre application ; glisse plutôt 1 à 2 clins d'œil complices et naturels dans "tagline", "howToUse.tip" ou "storyContext" (par exemple : « Petit clin d’œil à ton passage en ${country}… » ou « Comme tu le sais peut-être déjà depuis ta visite… »).
 - Ancre les 5 étapes dans « ${country} » : une expression française utile (non élémentaire) liée à la culture locale ou au voyage, un mot rare français évocateur, un défi logique d'histoire/géographie sur « ${country} », 3 cartes Vrai/Piège sur des clichés ou faits réels de ce pays, et une anecdote vraie insolite + mot Scrabble strictement français.`;
 
@@ -188,7 +194,7 @@ function buildSpecialCapsuleMeta(
       ? `\nSPECIAL EDITION — "${isGeneral ? 'WORLD DISH' : 'FAVORITE DISH'}" (Capsule #${specialContext.capsuleNumber}):
 - Spotlight the real dish "${dish}"${specialContext.countryName ? ` (${specialContext.countryName})` : ''}.
 - MANDATORY DIRECT CONNECTION IN GAMES: Make Step 2 (sensory/culinary vocabulary), Step 3 ("brainGym": recipe logic, origin puzzle, or cooking order specifically about "${dish}"), Step 4 ("flashQuiz": at least 2 of 3 cards explicitly citing verified gastronomic history/myths about "${dish}"), and Step 5 ("climax") truly about "${dish}" and its real culinary history/culture!
-- Stick 100% to verified gastronomic and cultural facts (do NOT tie it to any restaurant app).`
+- Stick 100% to verified gastronomic and cultural facts (NEVER invent fake movie appearances, fake historical quotes, or tie it to any restaurant app).`
       : `\nÉDITION SPÉCIALE — « PLAT À L'HONNEUR : ${dish.toUpperCase()} » (Capsule n°${specialContext.capsuleNumber}) :
 - Mets à l'honneur le plat réel « ${dish} »${specialContext.countryName ? ` (${specialContext.countryName})` : ''}.
 - CONNEXION DIRECTE OBLIGATOIRE DANS LES JEUX :
@@ -196,7 +202,7 @@ function buildSpecialCapsuleMeta(
   • Étape 3 ("brainGym") : énigme ou chronologie culinaire citant explicitement « ${dish} », ses ingrédients ou son secret de préparation ;
   • Étape 4 ("flashQuiz") : au moins 2 cartes Vrai/Piège dédiées directement à l'histoire vraie ou aux idées reçues sur « ${dish} » ;
   • Étape 5 ("climax") : anecdote historique vraie liée à la naissance ou à la tradition de « ${dish} ».
-- Reste 100 % fidèle aux faits gastronomiques, culturels et étymologiques réels (inutile de mentionner une application ou un restaurant précis).`;
+- Reste 100 % fidèle aux faits gastronomiques, culturels et étymologiques réels (N'invente JAMAIS d'apparition fictive dans un film ni de citation inventée, et inutile de mentionner une application ou un restaurant précis).`;
 
     return { themeOverride, specialBadge, promptInstruction };
   }
@@ -228,12 +234,14 @@ function buildSpecialCapsuleMeta(
   const promptInstruction = isEn
     ? `\nSPECIAL EDITION — "DISH & FILM TO DISCOVER" (Capsule #${specialContext.capsuleNumber}):
 - Pick ONE iconic or unusual real dish famous for a pivotal scene in a well-known film that the user HAS NOT WATCHED YET.
+- STRICT FACTUALITY: The dish MUST genuinely appear in a real, famous scene of that exact film — NEVER fabricate a dish/film pairing or insert an unrelated Tunisian/local dish into a movie where it does not exist!
 - STRICTLY FORBIDDEN MOVIES & ITEMS (already watched or already featured): [${excludedText}]. Choose a famous classic or acclaimed film NOT on that list!
 - ZERO SPOILERS about the film! Invite the user to watch it and try the dish.
 - Include a top-level JSON string field "specialHighlight": "<Dish Name> — <Movie Title>" (e.g. "Ramen — Tampopo").
 - Weave the dish's origins, culinary craft, and non-spoiler cinema anecdotes across all 5 steps.`
     : `\nÉDITION SPÉCIALE — « PLAT & FILM À DÉCOUVRIR » (Capsule n°${specialContext.capsuleNumber}) :
 - Choisis UN plat réel, emblématique ou insolite lié à une scène marquante d'un film connu que l'utilisateur N'A PAS ENCORE VU.
+- RIGUEUR FACTUELLE : Le plat doit VÉRITABLEMENT figurer dans une vraie scène célèbre de ce film exact — N'invente JAMAIS une association plat/film fictive !
 - LISTE NOIRE STRICTE (films déjà vus dans Tfarrej ou déjà proposés — NE JAMAIS LES CHOISIR) : [${excludedText}].
 - ZÉRO SPOILER sur l'intrigue ou la fin du film ! Donne simplement envie de découvrir ce plat et ce film.
 - Ajoute le champ JSON racine "specialHighlight": "<Nom du plat> — <Titre du film>" (ex: "Timpano — Big Night").
@@ -334,7 +342,7 @@ const CAPSULE_UNIVERSE_POOL: UniverseConfig[] = [
     directiveFr:
       'UNIVERS ARTS & GASTRONOMIE : Plonge dans l’histoire cachée d’un monument célèbre, d’un tableau, d’un instrument de musique ou d’une tradition culinaire authentique.',
     directiveEn:
-      'ARTS & CULTURE UNIVERSE: Dive into the real backstory of a famous building, song, painting, or food tradition in clear A2-B1 English.',
+      'ARTS & CULTURE UNIVERSE: Dive into the real backstory of a famous building, song, painting, or food tradition in crisp, engaging English.',
   },
   {
     universe: 'psychology_strategy',
@@ -586,14 +594,18 @@ function buildReserveBridgeInstruction(
               ? 'cinema mood and visual storytelling'
               : 'cinéma, mise en scène et regard visuel';
 
-  const countryPart = reserveBridge.country
+  const safeCountry =
+    reserveBridge.country && !/tunis/i.test(reserveBridge.country)
+      ? reserveBridge.country
+      : undefined;
+  const countryPart = safeCountry
     ? isEn
       ? reserveBridge.isVisitedCountry
-        ? ` Also echo the culture or atmosphere of "${reserveBridge.country}" (a country the user already visited — feel free to add 1 short natural wink like "As you may remember from visiting ${reserveBridge.country}..." WITHOUT mentioning any movie/dish/actor title or app name).`
-        : ` Also echo a subtle cultural curiosity linked to "${reserveBridge.country}" (WITHOUT mentioning any specific title or list).`
+        ? ` Also echo the culture or atmosphere of "${safeCountry}" (a country the user already visited — feel free to add 1 short natural wink like "As you may remember from visiting ${safeCountry}..." WITHOUT mentioning any movie/dish/actor title or app name).`
+        : ` Also echo a subtle cultural curiosity linked to "${safeCountry}" (WITHOUT mentioning any specific title or list).`
       : reserveBridge.isVisitedCountry
-        ? ` Glisse également un discret écho culturel à « ${reserveBridge.country} » (pays déjà visité par l'utilisateur — tu peux ajouter une touche complice du style « Puisque tu as déjà visité ${reserveBridge.country}, tu as peut-être déjà remarqué que… » sans jamais citer de titre ni de nom d'application).`
-        : ` Glisse également une touche culturelle ou géographique liée à « ${reserveBridge.country} » (sans jamais dévoiler de titre précis).`
+        ? ` Glisse également un discret écho culturel à « ${safeCountry} » (pays déjà visité par l'utilisateur — tu peux ajouter une touche complice du style « Puisque tu as déjà visité ${safeCountry}, tu as peut-être déjà remarqué que… » sans jamais citer de titre ni de nom d'application).`
+        : ` Glisse également une touche culturelle ou géographique liée à « ${safeCountry} » (sans jamais dévoiler de titre précis).`
     : '';
 
   const essencePart = reserveBridge.clueEssence
@@ -764,15 +776,17 @@ function buildReviewPromptInstruction(
     return `\nSPECIAL MILESTONE — CAPSULE #${reviewContext.capsuleNumber} EXPRESSION REVIEW STORY (FORMAT B, REPLACES STEP 1):
 - In this milestone English capsule, Step 1 is replaced by a SINGLE continuous connected story ("expressionReview") where the user must slot ONLY these previously learned English idioms:
 ${targetLines}
+- Do NOT duplicate any idiom (even if one differs only by a leading article like "a", "an", "the", or "to"), and match the story mood/setting to today's capsule theme (never write an unrelated random sailor story on a cinema, science, or history capsule!).
 - Do NOT write any of these target phrases (nor these decoy idioms already in the user's bank: [${decoyList}]) inside "storyWithBlanks"!
-- Write "storyWithBlanks" as ONE cohesive, vivid continuous short story (4 to 6 sentences in clear A2-B1 English) containing exact placeholders [[1]], [[2]], ... [[${reviewContext.targetExpressions.length}]] where each numbered idiom fits smoothly in context.
+- GRAMMAR & ARTICLES: NEVER double articles or determiners across a blank boundary! If the prose right before [[N]] already ends with "a", "an", "the", "another", etc., do NOT start "insertedForm" with "a/an/the" (and vice versa: prefer clean noun/verb phrasing around [[N]] so each sentence reads flawlessly once filled).
+- Write "storyWithBlanks" as ONE cohesive, vivid continuous short story (4 to 6 sentences in crisp, natural English) containing exact placeholders [[1]], [[2]], ... [[${reviewContext.targetExpressions.length}]] where each numbered idiom fits smoothly in context.
 - Also output "expressionReview" JSON object:
   "expressionReview": {
-    "storyTitle": "Short title for the reunion story",
-    "storyContext": "1 short framing sentence",
-    "storyWithBlanks": "Continuous story text placing [[1]]..[[${reviewContext.targetExpressions.length}]] naturally in context WITHOUT leaking the idioms around any marker",
+    "storyTitle": "Short title for the reunion story matching today's theme",
+    "storyContext": "1 short framing sentence aligned with today's theme",
+    "storyWithBlanks": "Continuous story text placing [[1]]..[[${reviewContext.targetExpressions.length}]] naturally in context WITHOUT leaking the idioms or doubling articles around any marker",
     "blanks": [
-      { "index": 1, "phrase": "${reviewContext.targetExpressions[0]?.phrase}", "insertedForm": "exact conjugated form that replaces [[1]]" }
+      { "index": 1, "phrase": "${reviewContext.targetExpressions[0]?.phrase}", "insertedForm": "exact conjugated form that replaces [[1]] without duplicated leading article" }
     ],
     "recapNote": "1 celebratory recap sentence"
   }`;
@@ -781,15 +795,17 @@ ${targetLines}
   return `\nÉPREUVE SPÉCIALE — CAPSULE N°${reviewContext.capsuleNumber} HISTOIRE À TROUS DES EXPRESSIONS (FORMAT B, REMPLACE L'ÉTAPE 1) :
 - Pour cette 10e capsule en français, l'Étape 1 est remplacée par UNE SEULE histoire continue à trous ("expressionReview") où l'utilisateur doit replacer UNIQUEMENT ces expressions françaises apprises précédemment :
 ${targetLines}
+- INTERDICTION de dupliquer une expression (même si elle ne diffère que par un article initial : un/une/le/la/les/des/l') et ancre impérativement le décor du récit dans le thème du jour (jamais d'histoire de marin hors sujet sur une capsule cinéma ou science !).
 - INTERDICTION d'écrire ces expressions cibles (ni les leurres déjà appris [${decoyList}]) en clair dans "storyWithBlanks" !
+- GRAMMAIRE & ARTICLES : NE DOUBLE JAMAIS un article ou déterminant autour de [[N]] ! Si le texte juste avant [[N]] finit par « un », « une », « le », « la », « autre », etc., ne commence jamais "insertedForm" par le même article afin que chaque phrase soit irréprochable une fois complétée.
 - Rédige "storyWithBlanks" comme un SEUL récit fluide et cohérent (4 à 6 phrases en français naturel) intégrant exactement les marqueurs [[1]], [[2]], ... [[${reviewContext.targetExpressions.length}]] aux endroits précis où chaque expression s'insère naturellement.
 - Ajoute l'objet JSON "expressionReview" :
   "expressionReview": {
-    "storyTitle": "Titre court du récit continu",
-    "storyContext": "1 phrase posant le décor",
-    "storyWithBlanks": "Récit continu contenant chaque marqueur [[1]]..[[${reviewContext.targetExpressions.length}]] sans jamais dévoiler l'expression autour du trou",
+    "storyTitle": "Titre court du récit continu lié au thème du jour",
+    "storyContext": "1 phrase posant le décor en lien avec le thème du jour",
+    "storyWithBlanks": "Récit continu contenant chaque marqueur [[1]]..[[${reviewContext.targetExpressions.length}]] sans jamais dévoiler l'expression ni doubler d'article autour du trou",
     "blanks": [
-      { "index": 1, "phrase": "${reviewContext.targetExpressions[0]?.phrase}", "insertedForm": "forme exacte accordée qui remplace [[1]]" }
+      { "index": 1, "phrase": "${reviewContext.targetExpressions[0]?.phrase}", "insertedForm": "forme exacte accordée qui remplace [[1]] sans article doublé" }
     ],
     "recapNote": "1 courte phrase de félicitation récapitulant ces expressions."
   }`;
@@ -973,7 +989,9 @@ export async function generateDailyCapsuleAction(
       ? wordRecallContext
       : undefined;
   const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
-  const reserveBridgeInstruction = buildReserveBridgeInstruction(reserveBridge, language);
+  const reserveBridgeInstruction = !specialContext
+    ? buildReserveBridgeInstruction(reserveBridge, language)
+    : '';
   const reviewPromptInstruction = buildReviewPromptInstruction(activeReviewContext, language);
   const wordRecallPromptInstruction = buildWordRecallPromptInstruction(
     activeWordRecallContext,
@@ -1232,6 +1250,7 @@ Theme:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.$
 Level:${levelShortEn}. NEVER repeat/paraphrase:${banSummaryEn || 'none'}.
 Rules:
 - One true surprising non-cliché story across all 5 steps (never cite Tunisia as traveled).
+- NEVER fabricate scenes, dishes, quotes, awards, or country ties in a real film, series, or historical event; state only 100% verified real facts (and NEVER claim an unrelated dish appears in a movie).
 - Strictly standard English dictionary words (NO foreign/Aztec/Latin/placeholders for rareWord.word or targetWord).
 - Exact grammar & tense match: beforeBlank+dialogueTarget+afterBlank=speakerB.text; both distractorExpressions match tense/person/case.
 - brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps in TRUE order 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges in [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], no index (0)/(1) in explanation.
@@ -1243,6 +1262,7 @@ Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.
 Niveau:${levelShortFr}. INTERDIT (répéter/sujet proche):${banSummaryFr || 'aucun'}.
 Règles:
 - Une histoire vraie insolite et vérifiable en fil rouge sur les 5 étapes (jamais la Tunisie comme pays visité).
+- N'INVENTE JAMAIS de scène, plat, citation, récompense ou lien avec un pays dans un vrai film, une série ou un fait historique ; reste strictement factuel et vérifié.
 - Mots français purs du dictionnaire uniquement (pas de mot étranger/aztèque/latin/placeholder pour rareWord.word ni targetWord).
 - Accords & conjugaison parfaits: beforeBlank+dialogueTarget+afterBlank=speakerB.text; 2 distractorExpressions au même temps/personne/casse.
 - brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes dans le VRAI ordre 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], sans index (0)/(1).

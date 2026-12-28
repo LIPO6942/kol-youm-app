@@ -433,44 +433,48 @@ export default function ModalFrostFrame({
             })}
           </div>
 
-          {/* Mini-boule rubis en haut à gauche oscillant au tilt/shake */}
-          <div
-            ref={(el) => {
-              baubleRefs.current[0] = el;
-            }}
-            style={{ transformOrigin: 'top center', willChange: 'transform' }}
-            className="absolute top-2.5 left-3.5 flex flex-col items-center pointer-events-none"
-          >
-            <span className="w-[1px] h-3.5 bg-amber-300/90" />
-            <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-rose-300 via-red-500 to-red-800 shadow-[0_1px_5px_rgba(220,38,38,0.5)] border border-amber-200/70" />
-          </div>
+          {/* Mini-boules réservées aux modales "dialog" (le tunnel plein écran a déjà SeasonalFestiveCorners) */}
+          {!isFullscreen && (
+            <>
+              <div
+                ref={(el) => {
+                  baubleRefs.current[0] = el;
+                }}
+                style={{ transformOrigin: 'top center', willChange: 'transform' }}
+                className="absolute top-2.5 left-3.5 flex flex-col items-center pointer-events-none"
+              >
+                <span className="w-[1px] h-3.5 bg-amber-300/90" />
+                <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-rose-300 via-red-500 to-red-800 shadow-[0_1px_5px_rgba(220,38,38,0.5)] border border-amber-200/70" />
+              </div>
 
-          {/* Mini-boule dorée en haut à droite (décalée du bouton Fermer) */}
-          <div
-            ref={(el) => {
-              baubleRefs.current[1] = el;
-            }}
-            style={{ transformOrigin: 'top center', willChange: 'transform' }}
-            className="absolute top-2.5 right-11 flex flex-col items-center pointer-events-none"
-          >
-            <span className="w-[1px] h-2.5 bg-amber-300/90" />
-            <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-amber-100 via-amber-400 to-amber-700 shadow-[0_1px_5px_rgba(245,158,11,0.45)] border border-yellow-100/75" />
-          </div>
+              <div
+                ref={(el) => {
+                  baubleRefs.current[1] = el;
+                }}
+                style={{ transformOrigin: 'top center', willChange: 'transform' }}
+                className="absolute top-2.5 right-11 flex flex-col items-center pointer-events-none"
+              >
+                <span className="w-[1px] h-2.5 bg-amber-300/90" />
+                <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-amber-100 via-amber-400 to-amber-700 shadow-[0_1px_5px_rgba(245,158,11,0.45)] border border-yellow-100/75" />
+              </div>
+            </>
+          )}
 
-          <FestiveCornerSprig
-            className={
-              isFullscreen
-                ? 'absolute bottom-2 left-2 opacity-85'
-                : 'absolute top-1 left-1 scale-95 opacity-90'
-            }
-          />
-          <FestiveCornerSprig
-            className={
-              isFullscreen
-                ? 'absolute bottom-2 right-2 -scale-x-100 opacity-80'
-                : 'absolute bottom-1 right-1 scale-75 rotate-180 opacity-75'
-            }
-          />
+          {isFullscreen ? (
+            <>
+              <div className="absolute bottom-0 left-0 origin-bottom-left scale-[0.58] opacity-80 pointer-events-none">
+                <FestiveCornerSprig />
+              </div>
+              <div className="absolute bottom-0 right-0 origin-bottom-right scale-[0.58] opacity-75 pointer-events-none">
+                <FestiveCornerSprig className="-scale-x-100" />
+              </div>
+            </>
+          ) : (
+            <>
+              <FestiveCornerSprig className="absolute top-1 left-1 scale-95 opacity-90" />
+              <FestiveCornerSprig className="absolute bottom-1 right-1 scale-75 rotate-180 opacity-75" />
+            </>
+          )}
         </>
       )}
     </div>

@@ -23,11 +23,6 @@ import {
   Target,
 } from 'lucide-react';
 import type { DailyBrainGym, ExpressionLanguage, Step3Variant } from '@/lib/5amem/capsule-types';
-import {
-  computeOrderSequencePenalty,
-  getOrderPenaltyForNthMistake,
-  formatSchoolGradeScore,
-} from '@/lib/5amem/capsule-grading';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 import WordRevealText from './word-reveal-text';
@@ -235,7 +230,7 @@ export default function StepBrainGymPuzzle({
                 onClick={handleActivateFiftyFifty}
                 className="shrink-0 h-7 px-2.5 text-[10px] font-bold rounded-full border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
               >
-                50/50 (−0,5)
+                50/50
               </Button>
             )}
           </div>
@@ -250,8 +245,8 @@ export default function StepBrainGymPuzzle({
               {elimMistakesCount > 0 && (
                 <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
                   {isEn
-                    ? `${elimMistakesCount} wrong tap${elimMistakesCount > 1 ? 's' : ''} (−${elimMistakesCount} pt)`
-                    : `${elimMistakesCount} erreur${elimMistakesCount > 1 ? 's' : ''} (−${elimMistakesCount} pt)`}
+                    ? `${elimMistakesCount} wrong tap${elimMistakesCount > 1 ? 's' : ''} — try again!`
+                    : `${elimMistakesCount} erreur${elimMistakesCount > 1 ? 's' : ''} — réessayez !`}
                 </p>
               )}
             </div>
@@ -294,17 +289,10 @@ export default function StepBrainGymPuzzle({
               </motion.div>
 
               {!orderCompleted && orderMistakesCount > 0 && (
-                <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 flex-wrap">
-                  <span>
-                    {isEn
-                      ? `Wrong order (#${orderMistakesCount}): −${formatSchoolGradeScore(getOrderPenaltyForNthMistake(orderMistakesCount), 'en')} pt`
-                      : `Ordre incorrect (essai raté n°${orderMistakesCount}) : −${formatSchoolGradeScore(getOrderPenaltyForNthMistake(orderMistakesCount), 'fr')} pt`}
-                  </span>
-                  <span className="font-bold">
-                    {isEn
-                      ? `Total: −${formatSchoolGradeScore(computeOrderSequencePenalty(orderMistakesCount), 'en')} pt`
-                      : `Total : −${formatSchoolGradeScore(computeOrderSequencePenalty(orderMistakesCount), 'fr')} pt`}
-                  </span>
+                <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-semibold text-rose-700 dark:text-rose-300 text-center">
+                  {isEn
+                    ? 'Not quite the right order yet — tap a slot to rearrange!'
+                    : 'Ce n’est pas encore le bon ordre — touchez un emplacement pour réorganiser !'}
                 </div>
               )}
 

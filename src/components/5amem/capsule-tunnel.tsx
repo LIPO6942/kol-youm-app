@@ -86,7 +86,7 @@ export default function CapsuleTunnel({
   onComplete,
   onClose,
 }: CapsuleTunnelProps) {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { activeSeason, prefersReducedMotion } = useSeasonalAtmosphere();
   const lang: ExpressionLanguage = capsule.language || capsule.expression.language || 'fr';
   const isEn = lang === 'en';
@@ -269,6 +269,12 @@ export default function CapsuleTunnel({
       scrabbleHintsUsed: perf.scrabbleHintsUsed,
       scrabbleWrongAttempts: perf.scrabbleWrongAttempts,
       scrabbleRevealedSolution: perf.scrabbleRevealedSolution,
+      remarkSeed: `${capsule.id}_${capsule.date}_${lang}_${perf.step1Mistakes}_${perf.step2Mistakes}_${perf.step3OrderMistakes}_${perf.scrabbleWrongAttempts}`,
+      userName:
+        user?.displayName ||
+        userProfile?.email?.split('@')[0] ||
+        user?.email?.split('@')[0] ||
+        undefined,
     });
 
     const safeRareWord = resolveSafeDisplayWord(capsule.rareWord.word, capsule.climax.targetWord);
@@ -358,13 +364,13 @@ export default function CapsuleTunnel({
       <div className="pointer-events-none fixed -bottom-24 -right-24 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
 
       {/* ── HEADER GLASSMORPHISME ── */}
-      <header className="relative z-10 px-3 sm:px-4 py-2.5 border-b border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-slate-900/45 backdrop-blur-xl max-w-2xl mx-auto w-full flex items-center justify-between gap-2 shrink-0 sm:rounded-b-2xl">
+      <header className="relative z-10 px-4 sm:px-6 pt-6 pb-2.5 sm:pt-5 sm:pb-2.5 border-b border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-slate-900/45 backdrop-blur-xl max-w-2xl mx-auto w-full flex items-center justify-between gap-2 shrink-0 sm:rounded-b-2xl">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={onClose}
-          className="rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-900/10 dark:hover:bg-white/10 h-9 w-9 shrink-0"
+          className="rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-900/10 dark:hover:bg-white/10 h-8 w-8 sm:h-9 sm:w-9 shrink-0"
           title={isEn ? 'Close tunnel' : 'Fermer le tunnel'}
         >
           <X className="h-4 w-4" />
@@ -758,7 +764,7 @@ export default function CapsuleTunnel({
       </main>
 
       {/* ── BARRE INFÉRIEURE TACTILE (THUMB-ZONE) ── */}
-      <footer className="relative z-10 px-4 py-3 border-t border-slate-900/10 dark:border-white/10 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl sm:rounded-t-2xl">
+      <footer className="relative z-10 px-4 sm:px-6 pt-2.5 pb-6 sm:pb-5 border-t border-slate-900/10 dark:border-white/10 max-w-2xl mx-auto w-full flex items-center justify-between gap-3 shrink-0 bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl sm:rounded-t-2xl">
         <Button
           type="button"
           variant="outline"

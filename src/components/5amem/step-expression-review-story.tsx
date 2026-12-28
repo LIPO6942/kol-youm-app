@@ -16,6 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import type { DailyExpressionReview } from '@/lib/5amem/capsule-types';
+import {
+  canonicalizeExpressionPhraseKey,
+  sanitizeBlankArticleOverlap,
+} from '@/lib/5amem/word-guard';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
@@ -67,14 +71,16 @@ export default function StepExpressionReviewStory({
     const seen = new Set<string>();
     const all: string[] = [];
     for (const seg of segments) {
-      if (!seen.has(seg.expectedPhrase)) {
-        seen.add(seg.expectedPhrase);
+      const key = canonicalizeExpressionPhraseKey(seg.expectedPhrase);
+      if (key && !seen.has(key)) {
+        seen.add(key);
         all.push(seg.expectedPhrase);
       }
     }
     for (const d of review.distractorPhrases || []) {
-      if (d && !seen.has(d)) {
-        seen.add(d);
+      const key = canonicalizeExpressionPhraseKey(d);
+      if (d && key && !seen.has(key)) {
+        seen.add(key);
         all.push(d);
       }
     }
@@ -327,9 +333,12 @@ export default function StepExpressionReviewStory({
                     {isWrong && <X className="h-3 w-3 shrink-0" />}
                     <span>
                       {isLocked
-                        ? seg.insertedForm || seg.expectedPhrase
+                        ? sanitizeBlankArticleOverlap(
+                            seg.textBefore,
+                            seg.insertedForm || seg.expectedPhrase
+                          ).insertedPhrase
                         : placed
-                          ? placed
+                          ? sanitizeBlankArticleOverlap(seg.textBefore, placed).insertedPhrase
                           : `[ ${idx + 1} ]`}
                     </span>
                   </button>
@@ -343,8 +352,8 @@ export default function StepExpressionReviewStory({
           {!hasSolved && wrongSlots.length > 0 && (
             <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300">
               {isEn
-                ? `${lockedSlots.length}/${slotCount} right! Tap the red slots to swap those expressions. (${wrongChecks} failed check${wrongChecks > 1 ? 's' : ''}: −${wrongChecks} pt)`
-                : `${lockedSlots.length}/${slotCount} bien placées ! Touchez les emplacements rouges pour ajuster. (${wrongChecks} vérification${wrongChecks > 1 ? 's' : ''} ratée${wrongChecks > 1 ? 's' : ''} : −${wrongChecks} pt)`}
+                ? `${lockedSlots.length}/${slotCount} right! Tap the red slots to swap those expressions.`
+                : `${lockedSlots.length}/${slotCount} bien placées ! Touchez les emplacements rouges pour ajuster.`}
             </p>
           )}
 

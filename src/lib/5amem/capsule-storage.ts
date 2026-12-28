@@ -7,6 +7,7 @@ import type {
   SimilarUnseenSuggestion,
 } from './capsule-types';
 import {
+  canonicalizeExpressionPhraseKey,
   extractWikiEntityFromUrl,
   isCapsuleAlreadyPlayed,
   isPlaceholderWord,
@@ -122,6 +123,30 @@ export function getDraftCapsuleFromLocal(params: {
   ) {
     clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
     return null;
+  }
+  if (entry.capsule.expressionReview) {
+    const rev = entry.capsule.expressionReview;
+    const phrases = Array.isArray(rev.targetPhrases) ? rev.targetPhrases : [];
+    const segPhrases = Array.isArray(rev.segments)
+      ? rev.segments.map((s) => s.expectedPhrase || '')
+      : [];
+    const hasDup = (list: string[]) => {
+      const seen = new Set<string>();
+      for (const p of list) {
+        const key = canonicalizeExpressionPhraseKey(p);
+        if (!key || seen.has(key)) return true;
+        seen.add(key);
+      }
+      return false;
+    };
+    if (
+      rev.language !== params.language ||
+      (phrases.length > 0 && hasDup(phrases)) ||
+      (segPhrases.length > 0 && hasDup(segPhrases))
+    ) {
+      clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
+      return null;
+    }
   }
   if (entry.capsule.wordRecall) {
     const wr = entry.capsule.wordRecall;

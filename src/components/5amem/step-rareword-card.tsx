@@ -332,8 +332,8 @@ export default function StepRareWordCard({
                     {letterMistakes > 0 && (
                       <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
                         {isEn
-                          ? `${letterMistakes} wrong letter${letterMistakes > 1 ? 's' : ''} (−${letterMistakes} pt)`
-                          : `${letterMistakes} lettre${letterMistakes > 1 ? 's' : ''} incorrecte${letterMistakes > 1 ? 's' : ''} (−${letterMistakes} pt)`}
+                          ? `${letterMistakes} wrong letter${letterMistakes > 1 ? 's' : ''}`
+                          : `${letterMistakes} lettre${letterMistakes > 1 ? 's' : ''} incorrecte${letterMistakes > 1 ? 's' : ''}`}
                       </p>
                     )}
                     <div className="flex flex-wrap justify-center gap-1.5">

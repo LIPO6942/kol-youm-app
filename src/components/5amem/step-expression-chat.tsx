@@ -306,8 +306,8 @@ export default function StepExpressionChat({
               {(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 0 && (
                 <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
                   {isEn
-                    ? `${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} wrong attempt${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} (−${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} pt)`
-                    : `${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} tentative${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} incorrecte${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} (−${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} pt)`}
+                    ? `${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} wrong attempt${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} — try again!`
+                    : `${activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length} tentative${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} incorrecte${(activeMode === 'word_order' ? wordOrderMistakes : wrongAttempts.length) > 1 ? 's' : ''} — réessayez !`}
                 </p>
               )}
 

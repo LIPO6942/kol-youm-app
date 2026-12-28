@@ -1056,13 +1056,24 @@ export function buildReserveBridgeForTarget(
     .trim()
     .slice(0, 180);
 
+  const rawCountry = matched || target.country || undefined;
+  const normRawCountry = normalizeComparable(rawCountry || '');
+  const isHomeTunisia =
+    normRawCountry === 'tn' ||
+    normRawCountry.includes('tunisi') ||
+    normRawCountry === 'tounes' ||
+    normRawCountry === 'tunis' ||
+    (rawCountry ? rawCountry.includes('تونس') : false);
+
   return {
     kind: target.kind,
-    country: matched || target.country || undefined,
-    countryOrOrigin: target.countryOrOrigin,
-    isVisitedCountry: Boolean(matched),
-    genreOrOrigin: target.countryOrOrigin || target.subtitle?.split('•')[0]?.trim(),
-    clueEssence: clueEssence || undefined,
+    country: isHomeTunisia ? undefined : rawCountry,
+    countryOrOrigin: isHomeTunisia ? undefined : target.countryOrOrigin,
+    isVisitedCountry: isHomeTunisia ? false : Boolean(matched),
+    genreOrOrigin: isHomeTunisia
+      ? undefined
+      : target.countryOrOrigin || target.subtitle?.split('•')[0]?.trim(),
+    clueEssence: isHomeTunisia ? undefined : clueEssence || undefined,
   };
 }
 

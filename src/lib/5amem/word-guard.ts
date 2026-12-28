@@ -570,7 +570,71 @@ export function areTaglinesTooSimilar(rawA?: string | null, rawB?: string | null
   return areStoryTitlesTooSimilar(cleanA, cleanB);
 }
 
+/**
+ * Clé canonique d'une expression qui ignore la casse, les accents, la ponctuation
+ * et les articles/particules d'attaque ("a piece of cake" == "piece of cake",
+ * "to break the ice" == "break the ice", "un coup de main" == "coup de main").
+ */
+export function canonicalizeExpressionPhraseKey(raw?: string | null): string {
+  const base = String(raw || '')
+    .replace(/œ/g, 'oe')
+    .replace(/Œ/g, 'OE')
+    .replace(/æ/g, 'ae')
+    .replace(/Æ/g, 'AE')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, "'")
+    .replace(/[^a-z0-9'\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!base) return '';
+  const stripped = base
+    .replace(/^(?:a|an|the|to|un|une|des|du|de la|de l'|le|la|les|l')\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return stripped || base;
+}
+
+/**
+ * Évite les doublons d'articles/déterminants à la frontière d'un trou
+ * (ex: "just another " + "a piece of cake" -> "just another " + "piece of cake",
+ *  "was a " + "a piece of cake" -> "was a " + "piece of cake").
+ */
+export function sanitizeBlankArticleOverlap(
+  textBefore: string,
+  insertedPhrase: string
+): { textBefore: string; insertedPhrase: string } {
+  const before = String(textBefore || '');
+  const phrase = String(insertedPhrase || '').trim();
+  if (!before || !phrase) return { textBefore: before, insertedPhrase: phrase };
+
+  const enPrevDetRx = /\b(?:a|an|the|another|this|that|some|any|one|my|your|his|her|our|their)\s+$/i;
+  const enLeadArtRx = /^(?:a|an|the)\s+/i;
+  if (enPrevDetRx.test(before) && enLeadArtRx.test(phrase)) {
+    const cleaned = phrase.replace(enLeadArtRx, '').trim();
+    if (cleaned.length >= 2) {
+      return { textBefore: before, insertedPhrase: cleaned };
+    }
+  }
+
+  const frPrevDetRx = /\b(?:un|une|le|la|les|des|du|au|aux|ce|cet|cette|ces|mon|ma|mes|ton|ta|tes|son|sa|ses|autre|encore\s+un|encore\s+une)\s+$/i;
+  const frLeadArtRx = /^(?:un|une|le|la|les|des)\s+/i;
+  if (frPrevDetRx.test(before) && frLeadArtRx.test(phrase)) {
+    const cleaned = phrase.replace(frLeadArtRx, '').trim();
+    if (cleaned.length >= 2) {
+      return { textBefore: before, insertedPhrase: cleaned };
+    }
+  }
+
+  return { textBefore: before, insertedPhrase: phrase };
+}
+
 export function areExpressionsTooSimilar(rawA?: string | null, rawB?: string | null): boolean {
+  const canonA = canonicalizeExpressionPhraseKey(rawA);
+  const canonB = canonicalizeExpressionPhraseKey(rawB);
+  if (!canonA || !canonB) return false;
+  if (canonA === canonB) return true;
   const a = normalizeSignatureText(rawA);
   const b = normalizeSignatureText(rawB);
   if (!a || !b) return false;

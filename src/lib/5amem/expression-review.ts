@@ -4,7 +4,12 @@ import type {
   ExpressionLanguage,
   ExpressionReviewBlankSegment,
 } from './capsule-types';
-import { looksLikeWrongLanguage, resolveStrictRecordLanguage } from './word-guard';
+import {
+  canonicalizeExpressionPhraseKey,
+  looksLikeWrongLanguage,
+  resolveStrictRecordLanguage,
+  sanitizeBlankArticleOverlap,
+} from './word-guard';
 
 /** Déclenche le jeu de placement des expressions apprises toutes les 10 capsules dans la langue choisie */
 export const EXPRESSION_REVIEW_CADENCE = 10;
@@ -29,13 +34,7 @@ function getRecordLang(c: CompletedCapsuleRecord): ExpressionLanguage | null {
 }
 
 function normalizePhraseKey(raw: string): string {
-  return String(raw || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/['’`]/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+  return canonicalizeExpressionPhraseKey(raw);
 }
 
 function deterministicShuffle<T>(items: T[], seedStr: string): T[] {
@@ -260,14 +259,15 @@ export function parseGeneratedExpressionReview(params: {
     const resolved = resolvedByIndex.get(match.indexNum);
     if (!resolved) return null;
 
-    const textBefore = storyRaw.slice(cursor, match.start);
+    const rawTextBefore = storyRaw.slice(cursor, match.start);
     cursor = match.end;
+    const sanitized = sanitizeBlankArticleOverlap(rawTextBefore, resolved.insertedForm);
 
     segments.push({
       blankIndex: i,
-      textBefore,
+      textBefore: sanitized.textBefore,
       expectedPhrase: resolved.item.phrase,
-      insertedForm: resolved.insertedForm,
+      insertedForm: sanitized.insertedPhrase,
       meaning: resolved.item.meaning,
     });
   }
@@ -371,11 +371,12 @@ export function buildLocalFallbackExpressionReview(
   const segments: ExpressionReviewBlankSegment[] = orderedTargets.map((item, idx) => {
     const clue = compactMeaningClue(item.meaning, language);
     const builder = connectors[idx % connectors.length];
+    const sanitized = sanitizeBlankArticleOverlap(builder(clue), item.phrase);
     return {
       blankIndex: idx,
-      textBefore: builder(clue),
+      textBefore: sanitized.textBefore,
       expectedPhrase: item.phrase,
-      insertedForm: item.phrase,
+      insertedForm: sanitized.insertedPhrase,
       meaning: item.meaning,
     };
   });

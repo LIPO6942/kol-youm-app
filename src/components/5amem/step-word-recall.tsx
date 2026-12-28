@@ -339,8 +339,8 @@ export default function StepWordRecall({
               {!contextSolved && wrongSlots.length > 0 && (
                 <p className="text-[11px] font-semibold text-center text-rose-600 dark:text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-2.5 py-1">
                   {isEn
-                    ? `${lockedSlots.length}/${slotCount} right! Adjust the red slots. (${wrongChecks} failed check${wrongChecks > 1 ? 's' : ''}: −${wrongChecks} pt)`
-                    : `${lockedSlots.length}/${slotCount} bien placés ! Ajustez les emplacements rouges. (${wrongChecks} essai${wrongChecks > 1 ? 's' : ''} raté${wrongChecks > 1 ? 's' : ''} : −${wrongChecks} pt)`}
+                    ? `${lockedSlots.length}/${slotCount} right! Adjust the red slots.`
+                    : `${lockedSlots.length}/${slotCount} bien placés ! Ajustez les emplacements rouges.`}
                 </p>
               )}
 

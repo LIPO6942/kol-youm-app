@@ -28,6 +28,10 @@ export interface CapsuleGradingInput {
   scrabbleHintsUsed?: number;
   scrabbleWrongAttempts?: number;
   scrabbleRevealedSolution?: boolean;
+  /** Graine optionnelle (ex: id capsule) pour varier l'appréciation manuscrite selon la note */
+  remarkSeed?: string;
+  /** Nom ou email de l'utilisateur pour glisser de temps en temps son prénom avec une touche rigolote */
+  userName?: string;
 }
 
 /**
@@ -112,56 +116,315 @@ export function computeScrabbleWrongAttemptPenalty(wrongAttempts: number): numbe
   return Math.min(5, Math.round(total * 2) / 2);
 }
 
+const GENERIC_USER_NAMES = new Set([
+  'user',
+  'anon',
+  'anonymous',
+  'guest',
+  'admin',
+  'test',
+  'email',
+  'utilisateur',
+  'invite',
+  'invité',
+]);
+
+function extractFirstName(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const cleaned = raw.trim().split(/[\s._\-@]+/)[0] || '';
+  const lettersOnly = cleaned.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+  if (lettersOnly.length < 2 || lettersOnly.length > 20) return '';
+  if (GENERIC_USER_NAMES.has(lettersOnly.toLowerCase())) return '';
+  return lettersOnly.charAt(0).toUpperCase() + lettersOnly.slice(1).toLowerCase();
+}
+
+function hashRemarkSeed(seedStr: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash ^= seedStr.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+function pickVariedRemark(options: string[], seedStr: string): string {
+  if (options.length === 0) return '';
+  return options[hashRemarkSeed(seedStr) % options.length];
+}
+
+function pickBracketRemark(params: {
+  classic: string[];
+  playfulWithName?: (name: string) => string[];
+  seed: string;
+  userName?: string;
+}): string {
+  const firstName = extractFirstName(params.userName);
+  // Inclut le prénom de temps en temps (~40 % des notes : 2 sur 5 de façon déterministe)
+  if (firstName && params.playfulWithName) {
+    const roll = hashRemarkSeed(`${params.seed}:name`) % 5;
+    if (roll < 2) {
+      return pickVariedRemark(params.playfulWithName(firstName), `${params.seed}:named`);
+    }
+  }
+  return pickVariedRemark(params.classic, params.seed);
+}
+
 export function getGradeMentionAndAppreciation(
   score: number,
-  language: ExpressionLanguage
+  language: ExpressionLanguage,
+  remarkSeed = '',
+  userName?: string
 ): { mention: string; appreciation: string } {
   const isEn = language === 'en';
+  const seed = `${language}:${score}:${remarkSeed}`;
+
   if (score === 20) {
     return {
       mention: isEn ? 'Flawless' : 'Félicitations',
-      appreciation: isEn
-        ? 'Outstanding work! Not a single slip.'
-        : 'Copie parfaite ! Zéro faute du début à la fin.',
+      appreciation: pickBracketRemark({
+        seed,
+        userName,
+        classic: isEn
+          ? [
+              'Outstanding work! Not a single slip.',
+              'Flawless copy — sharp instinct from start to finish.',
+              'Perfect 20/20! Every clue, idiom, and letter clicked.',
+              'Masterclass! Zero hesitation, pure precision.',
+              'Textbook perfection — ready for a tougher challenge!',
+            ]
+          : [
+              'Copie parfaite ! Zéro faute du début à la fin.',
+              'Un sans-faute remarquable, esprit vif et rigoureux !',
+              '20/20 mérité ! Une maîtrise impressionnante à chaque étape.',
+              'Chapeau bas : finesse d’analyse et précision absolue.',
+              'Perfection totale ! Prêt(e) pour le palier supérieur.',
+            ],
+        playfulWithName: (name) =>
+          isEn
+            ? [
+                `Easy ${name}, leave some brains for the rest of us!`,
+                `Flawless ${name}! Frame this one on the fridge.`,
+                `20/20, ${name} — did you peek at the answers?`,
+              ]
+            : [
+                `Doucement ${name}, tu vas faire jalouser le dictionnaire !`,
+                `Parfait ${name} ! On encadre cette copie ?`,
+                `Zéro faute, ${name}… même pas un soupçon de bluff !`,
+              ],
+      }),
     };
   }
   if (score >= 18) {
     return {
       mention: isEn ? 'Excellent' : 'Félicitations',
-      appreciation: isEn
-        ? 'Excellent work! Sharp mind & fluency.'
-        : 'Excellent travail ! Belle rigueur et intuition.',
+      appreciation: pickBracketRemark({
+        seed,
+        userName,
+        classic: isEn
+          ? [
+              'Excellent work! Sharp mind & fluency.',
+              'Brilliant run — barely a scratch on the whole capsule!',
+              'Impressive command of nuance and vocabulary.',
+              'Top-tier effort! Just a hair away from perfection.',
+              'Superb focus and quick reasoning throughout.',
+            ]
+          : [
+              'Excellent travail ! Belle rigueur et intuition.',
+              'Très haute volée, à un souffle de la copie parfaite !',
+              'Une aisance remarquable sur le fond comme sur la forme.',
+              'Bravo ! Votre culture et votre flair font la différence.',
+              'Magnifique régularité, continuez sur cette belle lancée !',
+            ],
+        playfulWithName: (name) =>
+          isEn
+            ? [
+                `Sharp as ever, ${name} — pure brainpower!`,
+                `Almost flawless, ${name}! Save some glory for tomorrow.`,
+                `Nice flex, ${name} — barely a single wobble!`,
+              ]
+            : [
+                `Chapeau ${name}, ton cerveau avait mis le turbo !`,
+                `Presque parfait ${name} — le dictionnaire applaudit.`,
+                `Joli coup ${name}, tu frôles la légende !`,
+              ],
+      }),
     };
   }
   if (score >= 16) {
     return {
       mention: isEn ? 'Very Good' : 'Très Bien',
-      appreciation: isEn
-        ? 'Very good grasp, keep this pace!'
-        : 'Très bien ! Ensemble solide et maîtrisé.',
+      appreciation: pickBracketRemark({
+        seed,
+        userName,
+        classic: isEn
+          ? [
+              'Very good grasp, keep this pace!',
+              'Strong showing — you caught almost every subtlety.',
+              'Solid command of today’s idioms and story clues.',
+              'Great instincts! A couple of slips won’t hold you back.',
+              'Well done — confident, thoughtful, and consistent.',
+            ]
+          : [
+              'Très bien ! Ensemble solide et maîtrisé.',
+              'Jolie copie ! L’essentiel est compris avec finesse.',
+              'Belle intuition sur l’ensemble des défis du jour.',
+              'Très bon niveau, seulement quelques légères hésitations.',
+              'Travail sérieux et fluide — très encourageant !',
+            ],
+        playfulWithName: (name) =>
+          isEn
+            ? [
+                `Nice one, ${name} — your instincts are on point!`,
+                `Strong run, ${name}! That brain’s wide awake today.`,
+                `Smooth sailing, ${name} — dodged almost every trap!`,
+              ]
+            : [
+                `Bien joué ${name}, la mémoire chauffe déjà !`,
+                `Très solide ${name} — un vrai flair de détective !`,
+                `Joli score ${name}, on sent le talent !`,
+              ],
+      }),
     };
   }
   if (score >= 14) {
     return {
       mention: isEn ? 'Good' : 'Bien',
-      appreciation: isEn
-        ? 'Good effort — steady progress.'
-        : 'Bien ! Travail sérieux et régulier.',
+      appreciation: pickBracketRemark({
+        seed,
+        userName,
+        classic: isEn
+          ? [
+              'Good effort — steady progress.',
+              'Nice work! You’re building real momentum.',
+              'Respectable score — watch the trickier clues next time.',
+              'Good instincts overall, keep sharpening the details.',
+              'Balanced run — every capsule strengthens your memory.',
+            ]
+          : [
+              'Bien ! Travail sérieux et régulier.',
+              'Bonne copie ! Quelques détours, mais le raisonnement tient.',
+              'Jolis réflexes, continuez à affiner les nuances.',
+              'Ensemble satisfaisant : vos acquis s’ancrent solidement.',
+              'Beau parcours ! Encore un peu d’attention sur les pièges.',
+            ],
+        playfulWithName: (name) =>
+          isEn
+            ? [
+                `Solid, ${name}! One more coffee and that’s an 18.`,
+                `Good hustle, ${name} — nice dodge on the twists!`,
+                `Respectable, ${name}! Curious mind at work.`,
+              ]
+            : [
+                `Propre ${name} ! Un café de plus et c’était 18 !`,
+                `Bien vu ${name}, jolis réflexes sur les pièges.`,
+                `Joli parcours ${name}, ton radar chauffe !`,
+              ],
+      }),
     };
   }
   if (score >= 12) {
     return {
       mention: isEn ? 'Fair' : 'Assez Bien',
-      appreciation: isEn
-        ? 'Solid attempt, watch the subtle traps.'
-        : 'Assez bien ! Attention aux petits pièges.',
+      appreciation: pickBracketRemark({
+        seed,
+        userName,
+        classic: isEn
+          ? [
+              'Solid attempt, watch the subtle traps.',
+              'Decent effort — slow down slightly on the twists.',
+              'You’ve got the core idea; review the idioms once more.',
+              'Fair run — curiosity beats haste every time.',
+              'Promising base! The next capsule is yours to nail.',
+            ]
+          : [
+              'Assez bien ! Attention aux petits pièges.',
+              'Effort honorable : prenez le temps de relire chaque indice.',
+              'Les bases sont là, quelques nuances restent à apprivoiser.',
+              'Copie honnête ! Un peu plus de calme paiera vite.',
+              'Encourageant — la prochaine sera nettement plus fluide !',
+            ],
+        playfulWithName: (name) =>
+          isEn
+            ? [
+                `Not bad, ${name}! Those traps played dirty today.`,
+                `Decent run, ${name} — brains need warm-ups too!`,
+                `Fair play, ${name}! Almost outsmarted the twist.`,
+              ]
+            : [
+                `Pas mal ${name}, les pièges étaient fourbes aujourd’hui !`,
+                `Honnête ${name} ! Le mot final t’a donné du fil à retordre ?`,
+                `Correct ${name} — ton flair est juste en mode sieste.`,
+              ],
+      }),
+    };
+  }
+  if (score >= 10) {
+    return {
+      mention: isEn ? 'Keep Going' : 'Encouragements',
+      appreciation: pickBracketRemark({
+        seed,
+        userName,
+        classic: isEn
+          ? [
+              'Tricky capsule today — keep practicing, it clicks fast!',
+              'You crossed the pass mark! Now build from these clues.',
+              'Tough round, good grit finishing it all the way.',
+              'Take a quick glance at your Notebook and bounce back!',
+              'Every stumble teaches something memorable for next time.',
+            ]
+          : [
+              'Moyenne atteinte ! Relisez les explications pour ancrer ces acquis.',
+              'Capsule corsée aujourd’hui, bravo d’être allé(e) jusqu’au bout.',
+              'C’est en trébuchant qu’on mémorise vraiment les expressions rares !',
+              'Persévérez : le déclic arrive très vite au fil des capsules.',
+              'Un petit coup d’œil au Carnet et la prochaine brillera !',
+            ],
+        playfulWithName: (name) =>
+          isEn
+            ? [
+                `Phew, ${name} — passed with style and suspense!`,
+                `Tough one, ${name}! Feels like a Monday quiz.`,
+                `You made it, ${name}! Comeback arc starts now.`,
+              ]
+            : [
+                `Ça passe ${name} ! Ambiance capsule du lundi matin.`,
+                `Ouf ${name}, sauvée de justesse — mais c’est validé !`,
+                `Bien battu(e) ${name}, la revanche arrive vite !`,
+              ],
+      }),
     };
   }
   return {
-    mention: isEn ? 'Keep Going' : 'Encouragements',
-    appreciation: isEn
-      ? 'Keep practicing, next one will shine!'
-      : 'Peut mieux faire, persévère au prochain essai !',
+    mention: isEn ? 'Keep Going' : 'À retravailler',
+    appreciation: pickBracketRemark({
+      seed,
+      userName,
+      classic: isEn
+        ? [
+            'Tough session — the next capsule will be gentler to help you rebound.',
+            'Don’t mind the score! What matters is every new word you unlocked.',
+            'Rough ride today, but finishing strong shows real persistence.',
+            'Save these tricky idioms in mind — your comeback starts tomorrow.',
+          ]
+        : [
+            'Séance difficile — la prochaine sera adaptée pour vous relancer en douceur.',
+            'Ne vous arrêtez pas au chiffre : vous venez d’ajouter de vraies pépites !',
+            'Courage ! Finir une capsule exigeante forge la mémoire durable.',
+            'Peut mieux faire, persévère : le rebond est tout proche !',
+          ],
+      playfulWithName: (name) =>
+        isEn
+          ? [
+              `Ouch, ${name} — rough twist, comeback tomorrow!`,
+              `Chin up, ${name}! Even geniuses whiff a round.`,
+              `Forget the score, ${name} — cool words unlocked!`,
+            ]
+          : [
+              `Aïe ${name}, celle-là était piégée — revanche demain !`,
+              `Courage ${name}, même les génies ont un jour sans !`,
+              `Oublie le chiffre ${name}, garde les pépites !`,
+            ],
+    }),
   };
 }
 
@@ -188,6 +451,8 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     scrabbleHintsUsed = 0,
     scrabbleWrongAttempts = 0,
     scrabbleRevealedSolution = false,
+    remarkSeed = '',
+    userName,
   } = input;
 
   let deduction = 0;
@@ -254,7 +519,12 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
 
   const rawScore = Math.max(0, Math.min(20, 20 - deduction));
   const roundedScore = Math.round(rawScore * 2) / 2;
-  const { mention, appreciation } = getGradeMentionAndAppreciation(roundedScore, language);
+  const { mention, appreciation } = getGradeMentionAndAppreciation(
+    roundedScore,
+    language,
+    remarkSeed || `${step1FirstTry}-${step2FirstTry}-${step4CorrectCount}-${scrabbleHintsUsed}-${scrabbleWrongAttempts}`,
+    userName
+  );
 
   return {
     score: roundedScore,

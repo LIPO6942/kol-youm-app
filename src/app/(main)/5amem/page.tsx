@@ -708,7 +708,10 @@ export default function AmemPage() {
             updatedAt: Date.now(),
           };
       const reserveHints = computeReserveHintLetters(ensuredReserve);
-      const reserveBridge = buildReserveBridgeForTarget(ensuredReserve.currentTarget, latestProfile);
+      // Ne jamais mélanger un pont thématique de la Réserve (ex: plat tunisien) dans une capsule spéciale (ex: film "Big")
+      const reserveBridge = specialContext
+        ? undefined
+        : buildReserveBridgeForTarget(ensuredReserve.currentTarget, latestProfile);
 
       const buildFallbackWithExtras = (): DailyCapsule | null => {
         const fb = findUnplayedFallbackCapsule(
@@ -1273,7 +1276,9 @@ export default function AmemPage() {
       userProfile?.letterReserveState
     );
     const reserveHints = computeReserveHintLetters(currentReserve);
-    const reserveBridge = buildReserveBridgeForTarget(currentReserve.currentTarget, userProfile);
+    const reserveBridge = specialContext
+      ? undefined
+      : buildReserveBridgeForTarget(currentReserve.currentTarget, userProfile);
 
     const buildBonusFallbackWithExtras = (): DailyCapsule | null => {
       const fb = findUnplayedFallbackCapsule(

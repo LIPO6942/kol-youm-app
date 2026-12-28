@@ -13,13 +13,6 @@ import {
   selectVowelLockedIndices,
   buildLetterBlocks,
 } from '@/lib/5amem/session-variants';
-import {
-  computeScrabbleHintPenalty,
-  getScrabbleHintPenaltyForNthHint,
-  computeScrabbleWrongAttemptPenalty,
-  getScrabbleWrongAttemptPenaltyForNthMistake,
-  formatSchoolGradeScore,
-} from '@/lib/5amem/capsule-grading';
 import { sanitizeClueNoLetterGiveaway } from '@/lib/5amem/word-guard';
 
 export interface ScrabbleSolveMetrics {
@@ -200,7 +193,6 @@ export default function ScrabbleBoard({
   const [shakeError, setShakeError] = useState(false);
   const [hintStep, setHintStep] = useState(0);
   const [wrongAttempts, setWrongAttempts] = useState(0);
-  const [lastWrongPenalty, setLastWrongPenalty] = useState<number | null>(null);
   const [showSecondaryClue, setShowSecondaryClue] = useState(false);
   const [highlightedTileIds, setHighlightedTileIds] = useState<Set<string>>(() => new Set());
   const hintStepRef = React.useRef(hintStep);
@@ -231,7 +223,6 @@ export default function ScrabbleBoard({
     hintStepRef.current = 0;
     wrongAttemptsRef.current = 0;
     setWrongAttempts(0);
-    setLastWrongPenalty(null);
     setShowSecondaryClue(false);
     setHighlightedTileIds(new Set());
   }, [initialRackTiles, initialSlots]);
@@ -245,7 +236,6 @@ export default function ScrabbleBoard({
       if (currentWord === cleanTarget) {
         isSolvedRef.current = true;
         setIsSolved(true);
-        setLastWrongPenalty(null);
         soundFX.playSuccess();
         const usedHints = hintStepRef.current;
         const attempts = wrongAttemptsRef.current;
@@ -259,15 +249,8 @@ export default function ScrabbleBoard({
         pendingTimersRef.current.push(timerId);
       } else if (isUserSubmission) {
         const nextWrong = wrongAttemptsRef.current + 1;
-        const previousPenalty = computeScrabbleWrongAttemptPenalty(wrongAttemptsRef.current);
-        const nextPenalty = computeScrabbleWrongAttemptPenalty(nextWrong);
-        const marginalPenalty = Math.max(
-          0,
-          Math.round((nextPenalty - previousPenalty) * 2) / 2
-        );
         wrongAttemptsRef.current = nextWrong;
         setWrongAttempts(nextWrong);
-        setLastWrongPenalty(marginalPenalty > 0 ? marginalPenalty : getScrabbleWrongAttemptPenaltyForNthMistake(nextWrong));
         soundFX.playError();
         setShakeError(true);
         const timerId = window.setTimeout(() => setShakeError(false), 500);
@@ -411,7 +394,6 @@ export default function ScrabbleBoard({
     setAvailableTiles([]);
     isSolvedRef.current = true;
     setIsSolved(true);
-    setLastWrongPenalty(null);
     soundFX.playSuccess();
     const usedHints = hintStepRef.current;
     const attempts = wrongAttemptsRef.current;
@@ -595,45 +577,13 @@ export default function ScrabbleBoard({
       {/* Actions */}
       {!isSolved && (
         <div className="space-y-2 pt-0.5">
-          {(hintStep > 0 || wrongAttempts > 0) && (() => {
-            const hintPenalty = computeScrabbleHintPenalty(hintStep);
-            const wrongPenalty = computeScrabbleWrongAttemptPenalty(wrongAttempts);
-            const totalPenalty = Math.round((hintPenalty + wrongPenalty) * 2) / 2;
-            const summaryParts: string[] = [];
-            if (hintStep > 0) {
-              summaryParts.push(
-                isEn
-                  ? `${hintStep} hint${hintStep > 1 ? 's' : ''}`
-                  : `${hintStep} indice${hintStep > 1 ? 's' : ''}`
-              );
-            }
-            if (wrongAttempts > 0) {
-              summaryParts.push(
-                isEn
-                  ? `${wrongAttempts} wrong attempt${wrongAttempts > 1 ? 's' : ''}`
-                  : `${wrongAttempts} essai${wrongAttempts > 1 ? 's' : ''} faux`
-              );
-            }
-            return (
-              <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2 flex-wrap">
-                <span>
-                  {summaryParts.join(' • ')}
-                  {shakeError && lastWrongPenalty !== null && (
-                    <span className="ml-1.5 font-bold">
-                      {isEn
-                        ? `(−${formatSchoolGradeScore(lastWrongPenalty, 'en')} pt)`
-                        : `(−${formatSchoolGradeScore(lastWrongPenalty, 'fr')} pt)`}
-                    </span>
-                  )}
-                </span>
-                <span className="font-bold">
-                  {isEn
-                    ? `Penalty: −${formatSchoolGradeScore(totalPenalty, 'en')} pt`
-                    : `Pénalité : −${formatSchoolGradeScore(totalPenalty, 'fr')} pt`}
-                </span>
-              </div>
-            );
-          })()}
+          {shakeError && (
+            <div className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] font-semibold text-rose-700 dark:text-rose-300 text-center">
+              {isEn
+                ? 'Not quite that word yet — try rearranging the tiles!'
+                : 'Ce n’est pas encore ce mot — réessayez avec les tuiles !'}
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-2">
             <Button
@@ -662,17 +612,13 @@ export default function ScrabbleBoard({
               >
                 <HelpCircle className="h-3.5 w-3.5" />
                 <span>
-                  {(() => {
-                    const nextPen = computeScrabbleHintPenalty(hintStep) < 3
-                      ? getScrabbleHintPenaltyForNthHint(hintStep + 1)
-                      : 0;
-                    const penLabel = nextPen > 0
-                      ? ` (−${formatSchoolGradeScore(nextPen, language)})`
-                      : '';
-                    return hintStep === 1
-                      ? `${isEn ? '2nd Hint' : '2e indice'}${penLabel}`
-                      : `${isEn ? 'Hint' : 'Indice'}${penLabel}`;
-                  })()}
+                  {hintStep === 1
+                    ? isEn
+                      ? '2nd Hint'
+                      : '2e indice'
+                    : isEn
+                      ? 'Hint'
+                      : 'Indice'}
                 </span>
               </Button>
 
