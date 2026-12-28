@@ -364,25 +364,26 @@ export default function CapsuleTunnel({
       <div className="pointer-events-none fixed -bottom-24 -right-24 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
 
       {/* ── HEADER GLASSMORPHISME ── */}
-      <header className="relative z-10 px-4 sm:px-6 pt-6 pb-2.5 sm:pt-5 sm:pb-2.5 border-b border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-slate-900/45 backdrop-blur-xl max-w-2xl mx-auto w-full flex items-center justify-between gap-2 shrink-0 sm:rounded-b-2xl">
+      <header className="relative z-10 px-2.5 sm:px-5 pt-5 sm:pt-4 pb-2.5 border-b border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-slate-900/45 backdrop-blur-xl max-w-2xl mx-auto w-full flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 sm:rounded-b-2xl">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={onClose}
-          className="rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-900/10 dark:hover:bg-white/10 h-8 w-8 sm:h-9 sm:w-9 shrink-0"
+          className="rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-900/10 dark:hover:bg-white/10 h-7 w-7 sm:h-9 sm:w-9 shrink-0"
           title={isEn ? 'Close tunnel' : 'Fermer le tunnel'}
         >
-          <X className="h-4 w-4" />
+          <X className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
         </Button>
 
-        {/* Parcours 5 nœuds interactifs */}
-        <div className="flex-1 max-w-xs flex items-center justify-between relative px-2">
-          <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 h-0.5 bg-slate-300/70 dark:bg-white/15 rounded-full" />
-          <div
-            className="absolute left-4 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-sky-500 via-blue-600 to-emerald-500 rounded-full transition-all duration-500"
-            style={{ width: `${((currentStep - 1) / Math.max(1, totalSteps - 1)) * 88}%` }}
-          />
+        {/* Parcours nœuds interactifs (5 ou 6 étapes, ajusté pour petits écrans) */}
+        <div className="flex-1 min-w-0 max-w-[240px] sm:max-w-xs flex items-center justify-between relative px-0.5 sm:px-2">
+          <div className="absolute left-3 right-3 top-1/2 -translate-y-1/2 h-0.5 bg-slate-300/70 dark:bg-white/15 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-sky-500 via-blue-600 to-emerald-500 rounded-full transition-all duration-500"
+              style={{ width: `${((currentStep - 1) / Math.max(1, totalSteps - 1)) * 100}%` }}
+            />
+          </div>
           {orderedMeta.map((step, posIdx) => {
             const positionNumber = posIdx + 1;
             const Icon = step.icon;
@@ -396,30 +397,30 @@ export default function CapsuleTunnel({
                 disabled={!isUnlocked}
                 onClick={() => handleJumpToStep(positionNumber)}
                 className={cn(
-                  'relative z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300 border backdrop-blur-md',
+                  'relative z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center shrink-0 transition-all duration-300 border backdrop-blur-md',
                   isCompleted
                     ? 'bg-blue-600 text-white border-blue-400 shadow-sm cursor-pointer hover:scale-105'
                     : isCurrent
-                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-110 shadow-md shadow-blue-500/30'
+                      ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white border-white/80 scale-105 sm:scale-110 shadow-md shadow-blue-500/30'
                       : isUnlocked
                         ? 'bg-white/90 dark:bg-slate-800 text-blue-600 border-blue-400/50 cursor-pointer'
                         : 'bg-white/80 dark:bg-slate-900/80 text-slate-400 border-slate-200 dark:border-white/15 cursor-default'
                 )}
                 title={isEn ? step.labelEn : step.labelFr}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               </button>
             );
           })}
         </div>
 
         {/* Badge Langue + Combo */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="px-2 py-0.5 rounded-full bg-white/70 dark:bg-white/10 border border-slate-200/80 dark:border-white/15 text-[10px] font-black text-slate-700 dark:text-slate-200 uppercase">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-white/70 dark:bg-white/10 border border-slate-200/80 dark:border-white/15 text-[9px] sm:text-[10px] font-black text-slate-700 dark:text-slate-200 uppercase">
             {lang}
           </span>
-          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 text-[10px] font-black backdrop-blur-md">
-            <Flame className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+          <div className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-blue-500/10 border border-blue-500/25 text-blue-700 dark:text-blue-300 text-[9px] sm:text-[10px] font-black backdrop-blur-md">
+            <Flame className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-blue-600 dark:text-blue-400" />
             <span>x{combo}</span>
           </div>
         </div>

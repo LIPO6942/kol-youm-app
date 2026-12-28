@@ -32,25 +32,31 @@ function DendriticFrostCorner({ position, sizeClass, subtle = false }: FrostCorn
     br: 'scale(-1, -1)',
   };
   const anchorClass: Record<FrostCornerProps['position'], string> = {
-    tl: 'top-0 left-0 origin-top-left',
-    tr: 'top-0 right-0 origin-top-right',
-    bl: 'bottom-0 left-0 origin-bottom-left',
-    br: 'bottom-0 right-0 origin-bottom-right',
+    tl: 'top-0 left-0',
+    tr: 'top-0 right-0',
+    bl: 'bottom-0 left-0',
+    br: 'bottom-0 right-0',
   };
 
   return (
-    <svg
-      viewBox="0 0 120 120"
-      fill="none"
+    <div
       aria-hidden="true"
-      style={{ transform: transformMap[position] }}
+      style={{
+        transform: transformMap[position] || undefined,
+        transformOrigin: 'center center',
+      }}
       className={cn(
-        'modal-frost-corner absolute pointer-events-none',
+        'absolute pointer-events-none',
         anchorClass[position],
         sizeClass,
         subtle ? 'opacity-55' : 'opacity-80'
       )}
     >
+      <svg
+        viewBox="0 0 120 120"
+        fill="none"
+        className="modal-frost-corner w-full h-full origin-top-left"
+      >
       <defs>
         <radialGradient id={safeGradId} cx="0%" cy="0%" r="92%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.62" />
@@ -99,7 +105,8 @@ function DendriticFrostCorner({ position, sizeClass, subtle = false }: FrostCorn
         <circle cx="44" cy="24" r="0.9" />
         <circle cx="24" cy="44" r="0.9" />
       </g>
-    </svg>
+      </svg>
+    </div>
   );
 }
 

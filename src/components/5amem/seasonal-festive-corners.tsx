@@ -424,15 +424,15 @@ export default function SeasonalFestiveCorners({
         className={cn(
           'absolute',
           compact
-            ? '-top-1 -left-1 w-[72px] h-[42px] sm:w-28 sm:h-16 opacity-75'
+            ? '-top-2 -left-2 w-[62px] h-[36px] sm:w-28 sm:h-16 opacity-75'
             : 'top-0 left-0 w-32 h-24 sm:w-44 sm:h-32 opacity-95'
         )}
       >
         <CornerPineGarland idPrefix={`${uid}-tl`} compact={compact} />
-        <div className={cn('absolute', compact ? 'left-[4px] top-[2px]' : 'left-[22px] top-[14px]')}>
+        <div className={cn('absolute', compact ? 'left-[6px] top-[3px]' : 'left-[22px] top-[14px]')}>
           <HangingBauble
-            cordHeight={compact ? 5 : 22}
-            radius={compact ? 4 : 9}
+            cordHeight={compact ? 4 : 22}
+            radius={compact ? 3.5 : 9}
             tone="ruby"
             idPrefix={`${uid}-b0`}
             ornamentRef={(el) => {
@@ -440,10 +440,10 @@ export default function SeasonalFestiveCorners({
             }}
           />
         </div>
-        <div className={cn('absolute', compact ? 'left-[22px] top-[2px]' : 'left-[58px] top-[16px]')}>
+        <div className={cn('absolute', compact ? 'left-[22px] top-[3px]' : 'left-[58px] top-[16px]')}>
           <HangingBauble
-            cordHeight={compact ? 3 : 13}
-            radius={compact ? 3.2 : 6.5}
+            cordHeight={compact ? 2.5 : 13}
+            radius={compact ? 3 : 6.5}
             tone="gold"
             idPrefix={`${uid}-b1`}
             ornamentRef={(el) => {
@@ -458,15 +458,15 @@ export default function SeasonalFestiveCorners({
         className={cn(
           'absolute',
           compact
-            ? '-top-1 -right-1 w-[72px] h-[42px] sm:w-28 sm:h-16 opacity-75'
+            ? '-top-2 -right-2 w-[62px] h-[36px] sm:w-28 sm:h-16 opacity-75'
             : 'top-0 right-0 w-32 h-24 sm:w-44 sm:h-32 opacity-95'
         )}
       >
         <CornerPineGarland flipX idPrefix={`${uid}-tr`} compact={compact} />
-        <div className={cn('absolute', compact ? 'right-[4px] top-[2px]' : 'right-[24px] top-[14px]')}>
+        <div className={cn('absolute', compact ? 'right-[6px] top-[3px]' : 'right-[24px] top-[14px]')}>
           <HangingBauble
-            cordHeight={compact ? 5 : 26}
-            radius={compact ? 4 : 8.5}
+            cordHeight={compact ? 4 : 26}
+            radius={compact ? 3.5 : 8.5}
             tone="emerald"
             idPrefix={`${uid}-b2`}
             ornamentRef={(el) => {
@@ -474,10 +474,10 @@ export default function SeasonalFestiveCorners({
             }}
           />
         </div>
-        <div className={cn('absolute', compact ? 'right-[22px] top-[2px]' : 'right-[60px] top-[16px]')}>
+        <div className={cn('absolute', compact ? 'right-[22px] top-[3px]' : 'right-[60px] top-[16px]')}>
           <HangingBauble
-            cordHeight={compact ? 3 : 14}
-            radius={compact ? 3.2 : 6}
+            cordHeight={compact ? 2.5 : 14}
+            radius={compact ? 3 : 6}
             tone="gold"
             idPrefix={`${uid}-b3`}
             ornamentRef={(el) => {
