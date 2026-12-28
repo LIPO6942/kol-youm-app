@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Film, Trash2, Eye, Loader2, Star, ExternalLink, Search, Grid3X3, List, X, Calendar, Plus, Check, ChevronDown, Ticket, Clapperboard, Video, Disc, Tv, Swords, Layers, Edit2, MoreHorizontal, Dices } from "lucide-react";
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
-import { moveItemFromWatchlistToSeen, clearUserMovieList, removeMovieFromList, addSeenMovieWithDate, addSeenSeriesWithDate, addItemToWatchlist, getStoredMovieRanking, getStoredSeriesRanking, MonthlyMovieRanking, isTestMovieTitle, backfillMoviePosters, MovieCategory, updateMovieCategory, MovieCollectionInfo, updateMovieViewingDate, MOVIE_CATEGORY_CONFIG } from '@/lib/firebase/firestore';
+import { moveItemFromWatchlistToSeen, clearUserMovieList, removeMovieFromList, addSeenMovieWithDate, addSeenSeriesWithDate, addItemToWatchlist, getStoredMovieRanking, getStoredSeriesRanking, MonthlyMovieRanking, isTestMovieTitle, backfillMoviePosters, MovieCategory, updateMovieCategory, MovieCollectionInfo, updateMovieViewingDate, MOVIE_CATEGORY_CONFIG, normalizeWatchlistSourceKey } from '@/lib/firebase/firestore';
 import { storeUserInDb } from '@/lib/indexeddb';
 import { Checkbox } from '@/components/ui/checkbox';
 import { MovieDuelModal } from '@/components/tfarrej/MovieDuelModal';
@@ -1604,19 +1604,29 @@ function MovieListContent({
                 </span>
               )}
               {(listType === 'moviesToWatch' || listType === 'seriesToWatch') && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onMarkAsWatched(movieTitle);
-                  }}
-                  disabled={isUpdating}
-                  className="h-5 px-1.5 rounded-md inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer shadow-xs active:scale-95"
-                  title="Marquer comme vu"
-                >
-                  <Eye className="h-3 w-3" />
-                  <span>Vu</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMarkAsWatched(movieTitle);
+                    }}
+                    disabled={isUpdating}
+                    className="h-5 px-1.5 rounded-md inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer shadow-xs active:scale-95"
+                    title="Marquer comme vu"
+                  >
+                    <Eye className="h-3 w-3" />
+                    <span>Vu</span>
+                  </button>
+                  {userProfile?.watchlistSources?.[normalizeWatchlistSourceKey(movieTitle)] === '5amem' && (
+                    <span
+                      className="inline-flex items-center px-1.5 py-0 h-4 rounded-full border border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-blue-300 text-[9px] font-semibold shrink-0"
+                      title="Suggéré via 5amem"
+                    >
+                      Via 5amem
+                    </span>
+                  )}
+                </>
               )}
             </div>
 
@@ -1753,6 +1763,14 @@ function MovieListContent({
             </button>
           </div>
         )}
+        {(listType === 'moviesToWatch' || listType === 'seriesToWatch') &&
+          userProfile?.watchlistSources?.[normalizeWatchlistSourceKey(movieTitle)] === '5amem' && (
+            <div className="absolute bottom-1 left-1 z-20 pointer-events-none">
+              <span className="inline-flex items-center px-1 py-0 rounded bg-blue-950/85 border border-blue-400/40 text-blue-200 text-[7.5px] font-semibold leading-tight backdrop-blur-xs shadow-xs">
+                Via 5amem
+              </span>
+            </div>
+          )}
         {/* Saga badge in grid view */}
         {type === 'movie' && (() => {
           const saga = getMovieSaga(movieTitle, details, seenData);

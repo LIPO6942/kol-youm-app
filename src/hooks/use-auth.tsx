@@ -411,6 +411,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           ...(firestoreData?.movieCategories || {}),
           ...(localProfile?.movieCategories || {}),
         },
+        watchlistSources: {
+          ...(firestoreData?.watchlistSources || {}),
+          ...(localProfile?.watchlistSources || {}),
+        },
         seenMoviesData: (() => {
           const localList = localProfile?.seenMoviesData || [];
           const remoteList = firestoreData?.seenMoviesData || [];

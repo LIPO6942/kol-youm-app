@@ -20,6 +20,7 @@ import {
   Cloud,
   Layers,
   Wind,
+  Link2,
 } from 'lucide-react';
 import SpecialBadgePill from '@/components/5amem/special-badge-pill';
 import type {
@@ -112,6 +113,7 @@ import {
   saveLetterReserveToFirestore,
   saveCompletedCapsuleToFirestore,
   saveCineMindStateToFirestore,
+  normalizeWatchlistSourceKey,
 } from '@/lib/firebase/firestore';
 import { generateDailyCapsuleAction } from '@/app/actions/generate-daily-capsule';
 import { findUnplayedFallbackCapsule } from '@/lib/5amem/capsule-fallback-db';
@@ -1152,10 +1154,18 @@ export default function AmemPage() {
   const handleAddReserveToWatchlist = useCallback(
     async (workTitle: string, workKind: 'movie' | 'series' = 'movie') => {
       if (!user?.uid || user.uid === 'guest' || !workTitle.trim()) return;
+      const sourceKey = normalizeWatchlistSourceKey(workTitle);
+      const watchlistSources = sourceKey ? { [sourceKey]: '5amem' } : undefined;
       if (workKind === 'series') {
-        await updateUserProfile({ seriesToWatch: [workTitle] });
+        await updateUserProfile({
+          seriesToWatch: [workTitle],
+          ...(watchlistSources ? { watchlistSources } : {}),
+        });
       } else {
-        await updateUserProfile({ moviesToWatch: [workTitle] });
+        await updateUserProfile({
+          moviesToWatch: [workTitle],
+          ...(watchlistSources ? { watchlistSources } : {}),
+        });
       }
       const currentLatest = loadLocalLetterReserveState();
       if (currentLatest.pendingReward) {
@@ -1714,17 +1724,12 @@ export default function AmemPage() {
                     </p>
                   </div>
 
-                  {/* Parcours visuel compact dans l'ordre surprise de la session */}
-                  <div
-                    className={cn(
-                      'grid gap-1.5 pt-1',
-                      currentCapsule.wordRecall ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
-                    )}
-                  >
-                    {normalizeStepOrder(
-                      sessionVariants.stepOrder,
-                      Boolean(currentCapsule.wordRecall)
-                    ).map((stepId) => {
+                  {/* Parcours visuel compact : exactement 5 jeux tirés au sort */}
+                  <div className="grid grid-cols-5 gap-1.5 pt-1">
+                    {normalizeStepOrder(sessionVariants.stepOrder, {
+                      includeRecall: Boolean(currentCapsule.wordRecall),
+                      requireStep1: Boolean(currentCapsule.expressionReview),
+                    }).map((stepId) => {
                       const eff5 = resolveStep5VariantForLanguage(
                         sessionVariants.step5,
                         selectedLang
@@ -1814,6 +1819,12 @@ export default function AmemPage() {
                                 : 'Swipe',
                           color:
                             'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
+                        },
+                        7: {
+                          icon: Link2,
+                          label: isEn ? 'Pairs' : 'Paires',
+                          color:
+                            'text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
                         },
                         5: {
                           icon: Puzzle,

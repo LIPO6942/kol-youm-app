@@ -16,6 +16,16 @@ export const isTestMovieTitle = (title?: any): boolean => {
     return t === 'test00' || t === 'test000' || t === 'test0' || /^test\s*0+$/i.test(t);
 };
 
+/** Clé sûre pour Firestore (sans points/slashs) identifiant l'origine d'un film/série « À voir ». */
+export function normalizeWatchlistSourceKey(title?: string | null): string {
+    return String(title || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+}
+
 export type WardrobeItem = {
     id: string; // Unique ID, e.g., timestamp + random string
     type: 'haut' | 'bas' | 'chaussures' | 'accessoires';
@@ -294,6 +304,8 @@ export type UserProfile = {
     seenSeriesData?: SeenMovie[];
     rejectedSeriesTitles?: string[];
     seriesToWatch?: string[];
+    /** Origine des titres ajoutés dans « À voir » (clé normalisée sans point -> '5amem') */
+    watchlistSources?: Record<string, string>;
     seenKhroujSuggestions?: string[];
     momentyPassportCountries?: string[]; // Pays visités synchronisés depuis Passeport Momenty
     visitedCountries?: string[]; // Alias optionnel de pays visités
@@ -419,6 +431,12 @@ export async function updateUserProfile(uid: string, data: Partial<Omit<UserProf
         }
         if (data.seriesToWatch) {
             updatedProfile.seriesToWatch = Array.from(new Set([...(localProfile.seriesToWatch || []), ...data.seriesToWatch]));
+        }
+        if (data.watchlistSources) {
+            updatedProfile.watchlistSources = {
+                ...(localProfile.watchlistSources || {}),
+                ...data.watchlistSources,
+            };
         }
         if (data.seenKhroujSuggestions) {
             updatedProfile.seenKhroujSuggestions = Array.from(new Set([...(localProfile.seenKhroujSuggestions || []), ...data.seenKhroujSuggestions]));
@@ -604,6 +622,14 @@ export async function removeMovieFromList(
         const updatedProfile = { ...localProfile } as any;
         const current: string[] = Array.isArray(updatedProfile[listName]) ? updatedProfile[listName] : [];
         updatedProfile[listName] = current.filter((t: string) => !isMatch(t));
+        const sourceKey = (listName === 'moviesToWatch' || listName === 'seriesToWatch')
+            ? normalizeWatchlistSourceKey(movieTitle)
+            : '';
+        if (sourceKey && updatedProfile.watchlistSources?.[sourceKey]) {
+            const copy = { ...updatedProfile.watchlistSources };
+            delete copy[sourceKey];
+            updatedProfile.watchlistSources = copy;
+        }
 
         if (isSeenMovies) {
             if (updatedProfile.seenMoviesData) {
@@ -714,6 +740,9 @@ export async function removeMovieFromList(
                 const syncPayload: Record<string, any> = {
                     [listName]: updatedProfile[listName] || [],
                 };
+                if (sourceKey) {
+                    syncPayload.watchlistSources = { [sourceKey]: deleteField() };
+                }
                 if (isSeenMovies) {
                     syncPayload.seenMoviesData = updatedProfile.seenMoviesData || [];
                     if (updatedProfile.movieRankings) syncPayload.movieRankings = updatedProfile.movieRankings;
@@ -880,12 +909,17 @@ export async function moveItemFromWatchlistToSeen(uid: string, title: string, ty
     const watchlistField = type === 'movie' ? 'moviesToWatch' : 'seriesToWatch';
     const seenTitlesField = type === 'movie' ? 'seenMovieTitles' : 'seenSeriesTitles';
     const seenDataField = type === 'movie' ? 'seenMoviesData' : 'seenSeriesData';
+    const sourceKey = normalizeWatchlistSourceKey(title);
 
-    await setDoc(userRef, {
+    const payload: Record<string, any> = {
         [watchlistField]: arrayRemove(title),
         [seenTitlesField]: arrayUnion(title),
         [seenDataField]: arrayUnion(seenItem)
-    }, { merge: true });
+    };
+    if (sourceKey) {
+        payload.watchlistSources = { [sourceKey]: deleteField() };
+    }
+    await setDoc(userRef, payload, { merge: true });
 
     const localProfile = await getUserFromDb(uid);
     if (localProfile) {
@@ -893,6 +927,11 @@ export async function moveItemFromWatchlistToSeen(uid: string, title: string, ty
         updatedProfile[watchlistField] = (updatedProfile[watchlistField] || []).filter((t: string) => t !== title);
         updatedProfile[seenTitlesField] = Array.from(new Set([...(updatedProfile[seenTitlesField] || []), title]));
         updatedProfile[seenDataField] = [...(updatedProfile[seenDataField] || []).filter((m: any) => m.title !== title), seenItem];
+        if (sourceKey && updatedProfile.watchlistSources?.[sourceKey]) {
+            const copy = { ...updatedProfile.watchlistSources };
+            delete copy[sourceKey];
+            updatedProfile.watchlistSources = copy;
+        }
         await storeUserInDb(uid, updatedProfile);
     }
 }
@@ -1007,6 +1046,10 @@ export async function addSeenSeriesWithDate(
             }
         });
 
+        const seriesSourceKey = normalizeWatchlistSourceKey(series.title);
+        const updatedSources = localProfile.watchlistSources ? { ...localProfile.watchlistSources } : undefined;
+        if (updatedSources && seriesSourceKey) delete updatedSources[seriesSourceKey];
+
         const updatedProfile = {
             ...localProfile,
             seriesToWatch: (localProfile.seriesToWatch || []).filter((t: string) => cleanStr(t) !== norm),
@@ -1014,6 +1057,7 @@ export async function addSeenSeriesWithDate(
             seenSeriesData: [...(localProfile.seenSeriesData || []).filter(m => cleanStr(m.title) !== norm), seenSeries],
             seriesCategories: updatedCategories,
             seriesRankings: updatedRankings,
+            ...(updatedSources ? { watchlistSources: updatedSources } : {}),
             // Remove from rejected list so it reappears as a fresh entry
             rejectedSeriesTitles: (localProfile.rejectedSeriesTitles || []).filter((t: string) => cleanStr(t) !== norm),
         };
@@ -1106,6 +1150,10 @@ export async function addSeenSeriesWithDate(
             seenSeriesData: arrayUnion(seenSeries),
             rejectedSeriesTitles: arrayRemove(...seriesRejectedVariants),
         };
+        const seriesDelKey = normalizeWatchlistSourceKey(series.title);
+        if (seriesDelKey) {
+            firestorePayload.watchlistSources = { [seriesDelKey]: deleteField() };
+        }
         if (series.category) {
             firestorePayload[`seriesCategories.${norm}`] = series.category;
         }
@@ -1195,6 +1243,10 @@ export async function addSeenMovieWithDate(
             }
         });
 
+        const movieSourceKey = normalizeWatchlistSourceKey(movie.title);
+        const updatedSources = localProfile.watchlistSources ? { ...localProfile.watchlistSources } : undefined;
+        if (updatedSources && movieSourceKey) delete updatedSources[movieSourceKey];
+
         const updatedProfile = {
             ...localProfile,
             moviesToWatch: (localProfile.moviesToWatch || []).filter((t: string) => cleanStr(t) !== norm),
@@ -1203,6 +1255,7 @@ export async function addSeenMovieWithDate(
             movieCategories: updatedCategories,
             movieSagaLinks: updatedSagaLinks,
             movieRankings: updatedRankings,
+            ...(updatedSources ? { watchlistSources: updatedSources } : {}),
             // Remove from rejected list so it reappears as a fresh entry
             rejectedMovieTitles: (localProfile.rejectedMovieTitles || []).filter((t: string) => cleanStr(t) !== norm),
         };
@@ -1294,6 +1347,10 @@ export async function addSeenMovieWithDate(
             // Remove from rejected list on Firestore too
             rejectedMovieTitles: arrayRemove(...movieRejectedVariants),
         };
+        const movieDelKey = normalizeWatchlistSourceKey(movie.title);
+        if (movieDelKey) {
+            firestorePayload.watchlistSources = { [movieDelKey]: deleteField() };
+        }
         if (movie.category) {
             firestorePayload[`movieCategories.${norm}`] = movie.category;
         }

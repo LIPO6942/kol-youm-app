@@ -24,6 +24,7 @@ import {
   BookOpen,
   Compass,
   Layers,
+  Link2,
 } from 'lucide-react';
 import SpecialBadgePill from './special-badge-pill';
 import SchoolGradeStamp from './school-grade-stamp';
@@ -42,6 +43,7 @@ import StepWordRecall from './step-word-recall';
 import StepRareWordCard from './step-rareword-card';
 import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
+import StepMatchingPairs from './step-matching-pairs';
 import WordRevealText from './word-reveal-text';
 import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
 import { soundFX } from '@/lib/5amem/sound-fx';
@@ -76,6 +78,7 @@ const STEPS_META = [
   { id: 4, labelFr: 'Réflexe', labelEn: 'Reflex', icon: Zap, orb: 'bg-violet-500/20' },
   { id: 5, labelFr: 'Climax', labelEn: 'Climax', icon: Puzzle, orb: 'bg-emerald-400/20' },
   { id: 6, labelFr: 'Mémoire', labelEn: 'Recall', icon: Layers, orb: 'bg-amber-400/20' },
+  { id: 7, labelFr: 'Paires', labelEn: 'Match', icon: Link2, orb: 'bg-cyan-400/20' },
 ];
 
 export default function CapsuleTunnel({
@@ -100,8 +103,19 @@ export default function CapsuleTunnel({
   };
 
   const hasWordRecall = Boolean(capsule.wordRecall);
-  const orderedStepIds = normalizeStepOrder(variants.stepOrder, hasWordRecall);
+  const orderedStepIds = normalizeStepOrder(variants.stepOrder, {
+    includeRecall: hasWordRecall,
+    requireStep1: Boolean(capsule.expressionReview),
+  });
   const totalSteps = orderedStepIds.length;
+  const skippedStepIds = [1, 2, 3, 4, ...(hasWordRecall ? [6] : [])].filter(
+    (id) => !orderedStepIds.includes(id)
+  );
+  const step7Position = orderedStepIds.indexOf(7);
+  const priorBeforeStep7 =
+    step7Position > 0
+      ? orderedStepIds.slice(0, step7Position).filter((id) => id !== 5 && id !== 7)
+      : [];
   const getStepMeta = (id: number) => {
     const base = STEPS_META.find((s) => s.id === id) || STEPS_META[0];
     if (id === 1 && capsule.expressionReview) {
@@ -129,6 +143,7 @@ export default function CapsuleTunnel({
   const [step3Done, setStep3Done] = useState(false);
   const [step4Done, setStep4Done] = useState(false);
   const [step6Done, setStep6Done] = useState(false);
+  const [step7Done, setStep7Done] = useState(false);
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
   const [showWordExplanation, setShowWordExplanation] = useState(false);
@@ -144,6 +159,8 @@ export default function CapsuleTunnel({
     step3FiftyFiftyUsed: false,
     step6FirstTry: true,
     step6Mistakes: 0,
+    step7FirstTry: true,
+    step7Mistakes: 0,
     step4CorrectCount: 3,
     step4TotalCount: 3,
     scrabbleHintsUsed: 0,
@@ -182,7 +199,13 @@ export default function CapsuleTunnel({
   }, [capsule.expression.expression, isEn]);
 
   const registerStepSolved = (
-    stepKey: 'step1FirstTry' | 'step2FirstTry' | 'step3FirstTry' | 'step6FirstTry' | 'step4',
+    stepKey:
+      | 'step1FirstTry'
+      | 'step2FirstTry'
+      | 'step3FirstTry'
+      | 'step6FirstTry'
+      | 'step7FirstTry'
+      | 'step4',
     firstTry: boolean,
     setter: (v: boolean) => void,
     mistakesCount?: number
@@ -195,11 +218,13 @@ export default function CapsuleTunnel({
         if (stepKey === 'step2FirstTry') performanceRef.current.step2Mistakes = count;
         if (stepKey === 'step3FirstTry') performanceRef.current.step3Mistakes = count;
         if (stepKey === 'step6FirstTry') performanceRef.current.step6Mistakes = count;
+        if (stepKey === 'step7FirstTry') performanceRef.current.step7Mistakes = count;
       } else if (!firstTry) {
         if (stepKey === 'step1FirstTry') performanceRef.current.step1Mistakes = Math.max(1, performanceRef.current.step1Mistakes);
         if (stepKey === 'step2FirstTry') performanceRef.current.step2Mistakes = Math.max(1, performanceRef.current.step2Mistakes);
         if (stepKey === 'step3FirstTry') performanceRef.current.step3Mistakes = Math.max(1, performanceRef.current.step3Mistakes);
         if (stepKey === 'step6FirstTry') performanceRef.current.step6Mistakes = Math.max(1, performanceRef.current.step6Mistakes);
+        if (stepKey === 'step7FirstTry') performanceRef.current.step7Mistakes = Math.max(1, performanceRef.current.step7Mistakes);
       }
     }
     setter(true);
@@ -261,11 +286,15 @@ export default function CapsuleTunnel({
       step3OrderMistakes: perf.step3OrderMistakes,
       step3Mistakes: perf.step3Mistakes,
       step3FiftyFiftyUsed: perf.step3FiftyFiftyUsed,
+      hasFlashQuiz: orderedStepIds.includes(4),
       step4CorrectCount: perf.step4CorrectCount,
       step4TotalCount: perf.step4TotalCount,
-      hasWordRecall: Boolean(capsule.wordRecall),
+      hasWordRecall: orderedStepIds.includes(6) && Boolean(capsule.wordRecall),
       step6FirstTry: perf.step6FirstTry,
       step6Mistakes: perf.step6Mistakes,
+      hasMatchingPairs: orderedStepIds.includes(7),
+      step7FirstTry: perf.step7FirstTry,
+      step7Mistakes: perf.step7Mistakes,
       scrabbleHintsUsed: perf.scrabbleHintsUsed,
       scrabbleWrongAttempts: perf.scrabbleWrongAttempts,
       scrabbleRevealedSolution: perf.scrabbleRevealedSolution,
@@ -341,7 +370,8 @@ export default function CapsuleTunnel({
     (activeGameId === 2 && step2Done) ||
     (activeGameId === 3 && step3Done) ||
     (activeGameId === 4 && step4Done) ||
-    (activeGameId === 6 && step6Done);
+    (activeGameId === 6 && step6Done) ||
+    (activeGameId === 7 && step7Done);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/80 dark:bg-slate-950/85 backdrop-blur-2xl flex flex-col justify-between overflow-hidden">
@@ -565,6 +595,28 @@ export default function CapsuleTunnel({
                   bannerImageUrl={capsule.stepImages?.step2}
                   onSolved={(firstTry, mistakesCount) =>
                     registerStepSolved('step6FirstTry', firstTry, setStep6Done, mistakesCount)
+                  }
+                />
+              </motion.div>
+            )}
+
+            {activeGameId === 7 && (
+              <motion.div
+                key="step_7"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepMatchingPairs
+                  key={`${capsule.id}_match_${lang}`}
+                  capsule={capsule}
+                  skippedStepIds={skippedStepIds}
+                  priorStepIds={priorBeforeStep7}
+                  bannerImageUrl={capsule.stepImages?.step3}
+                  language={lang}
+                  onSolved={(firstTry, mistakesCount) =>
+                    registerStepSolved('step7FirstTry', firstTry, setStep7Done, mistakesCount)
                   }
                 />
               </motion.div>

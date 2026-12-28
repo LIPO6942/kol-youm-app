@@ -29,6 +29,7 @@ import {
   normalizeTfarrejTitleKey,
 } from '@/lib/5amem/tfarrej-memory';
 import { useAuth } from '@/hooks/use-auth';
+import { normalizeWatchlistSourceKey } from '@/lib/firebase/firestore';
 import { soundFX } from '@/lib/5amem/sound-fx';
 import { cn } from '@/lib/utils';
 
@@ -158,10 +159,18 @@ export default function WatchedMovieMemoryPanel({
     if (!suggestion || alreadyInWatchlist || isAddingWatchlist || !canAddWatchlist) return;
     setIsAddingWatchlist(true);
     try {
+      const sourceKey = normalizeWatchlistSourceKey(suggestion.title);
+      const watchlistSources = sourceKey ? { [sourceKey]: '5amem' } : undefined;
       if (suggestion.mediaType === 'tv') {
-        await updateUserProfile({ seriesToWatch: [suggestion.title] });
+        await updateUserProfile({
+          seriesToWatch: [suggestion.title],
+          ...(watchlistSources ? { watchlistSources } : {}),
+        });
       } else {
-        await updateUserProfile({ moviesToWatch: [suggestion.title] });
+        await updateUserProfile({
+          moviesToWatch: [suggestion.title],
+          ...(watchlistSources ? { watchlistSources } : {}),
+        });
       }
       const updatedSugg: SimilarUnseenSuggestion = {
         ...suggestion,

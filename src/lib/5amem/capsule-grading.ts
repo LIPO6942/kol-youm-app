@@ -19,12 +19,19 @@ export interface CapsuleGradingInput {
   step3Mistakes?: number;
   /** True si l'utilisateur a activé l'indice 50/50 à l'étape 3 (−0,5 pt) */
   step3FiftyFiftyUsed?: boolean;
+  /** True si le quiz réflexe (étape 4) était présent dans les 5 jeux tirés */
+  hasFlashQuiz?: boolean;
   step4CorrectCount: number;
   step4TotalCount: number;
   hasWordRecall: boolean;
   step6FirstTry?: boolean;
   /** Nombre total de tentatives incorrectes dans le jeu Rappel de mots (étape 6) */
   step6Mistakes?: number;
+  /** True si le jeu Associations Express (étape 7) était présent dans les 5 jeux tirés */
+  hasMatchingPairs?: boolean;
+  step7FirstTry?: boolean;
+  /** Nombre total de mauvaises paires dans Associations Express (étape 7) */
+  step7Mistakes?: number;
   scrabbleHintsUsed?: number;
   scrabbleWrongAttempts?: number;
   scrabbleRevealedSolution?: boolean;
@@ -443,11 +450,15 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     step3OrderMistakes,
     step3Mistakes,
     step3FiftyFiftyUsed = false,
+    hasFlashQuiz = true,
     step4CorrectCount,
     step4TotalCount,
     hasWordRecall,
     step6FirstTry = true,
     step6Mistakes,
+    hasMatchingPairs = false,
+    step7FirstTry = true,
+    step7Mistakes,
     scrabbleHintsUsed = 0,
     scrabbleWrongAttempts = 0,
     scrabbleRevealedSolution = false,
@@ -504,9 +515,24 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     }
   }
 
-  // Étape 4 (Swipe / Mythes / Dossiers) : chaque carte erronée retire 1 pt
-  const wrongCards = Math.max(0, (step4TotalCount || 0) - (step4CorrectCount || 0));
-  deduction += wrongCards * 1;
+  // Étape 7 (Associations Express) : chaque mauvaise paire retire 1 pt
+  if (hasMatchingPairs) {
+    const effectiveStep7Mistakes =
+      typeof step7Mistakes === 'number' && step7Mistakes > 0
+        ? Math.floor(step7Mistakes)
+        : !step7FirstTry
+          ? 1
+          : 0;
+    if (effectiveStep7Mistakes > 0) {
+      deduction += effectiveStep7Mistakes * 1;
+    }
+  }
+
+  // Étape 4 (Swipe / Mythes / Dossiers) : chaque carte erronée retire 1 pt (uniquement si tirée dans les 5 jeux)
+  if (hasFlashQuiz) {
+    const wrongCards = Math.max(0, (step4TotalCount || 0) - (step4CorrectCount || 0));
+    deduction += wrongCards * 1;
+  }
 
   // Étape 5 (Scrabble climax) : chaque indice et chaque tentative complète incorrecte sont pénalisés
   const hintPenalty = computeScrabbleHintPenalty(scrabbleHintsUsed);
