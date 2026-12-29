@@ -66,6 +66,8 @@ interface StoredDraftCapsuleEntry {
   ownerSeed: string;
   difficultyLevel: CapsuleDifficultyLevel;
   hasExpressionReview: boolean;
+  /** Les 5 étapes exactes tirées au sort lors de la génération IA sélective */
+  selectedStepIds?: number[];
   isAiGenerated: boolean;
   aiModelUsed?: string;
   savedAt: number;
@@ -100,7 +102,7 @@ export function getDraftCapsuleFromLocal(params: {
   difficultyLevel: CapsuleDifficultyLevel;
   hasExpressionReview: boolean;
   completedCapsules: CompletedCapsuleRecord[];
-}): { capsule: DailyCapsule; aiModelUsed?: string } | null {
+}): { capsule: DailyCapsule; aiModelUsed?: string; selectedStepIds?: number[] } | null {
   if (typeof window === 'undefined') return null;
   const store = readDraftStore();
   const key = getDraftMapKey(params.date, params.language, params.ownerSeed);
@@ -110,8 +112,14 @@ export function getDraftCapsuleFromLocal(params: {
   if (entry.ownerSeed !== (params.ownerSeed || 'anon')) return null;
   if (entry.difficultyLevel !== params.difficultyLevel) return null;
   if (Boolean(entry.hasExpressionReview) !== Boolean(params.hasExpressionReview)) return null;
+  const draftSteps = Array.isArray(entry.selectedStepIds)
+    ? entry.selectedStepIds
+    : Array.isArray(entry.capsule.generatedStepIds)
+      ? entry.capsule.generatedStepIds
+      : undefined;
+  const expectsRareWord = !draftSteps || draftSteps.includes(2);
   if (
-    isPlaceholderWord(entry.capsule.rareWord?.word) ||
+    (expectsRareWord && isPlaceholderWord(entry.capsule.rareWord?.word)) ||
     isPlaceholderWord(entry.capsule.climax?.targetWord) ||
     looksLikeForeignTargetWord({
       targetWord: entry.capsule.climax?.targetWord || '',
@@ -166,7 +174,7 @@ export function getDraftCapsuleFromLocal(params: {
     clearDraftCapsuleFromLocal(params.date, params.language, params.ownerSeed);
     return null;
   }
-  return { capsule: entry.capsule, aiModelUsed: entry.aiModelUsed };
+  return { capsule: entry.capsule, aiModelUsed: entry.aiModelUsed, selectedStepIds: draftSteps };
 }
 
 export function saveDraftCapsuleToLocal(params: {
@@ -174,6 +182,7 @@ export function saveDraftCapsuleToLocal(params: {
   language: ExpressionLanguage;
   ownerSeed: string;
   difficultyLevel: CapsuleDifficultyLevel;
+  selectedStepIds?: number[];
   capsule: DailyCapsule;
   isAiGenerated: boolean;
   aiModelUsed?: string;
@@ -194,6 +203,7 @@ export function saveDraftCapsuleToLocal(params: {
     ownerSeed: params.ownerSeed || 'anon',
     difficultyLevel: params.difficultyLevel,
     hasExpressionReview: Boolean(params.capsule.expressionReview),
+    selectedStepIds: params.selectedStepIds || params.capsule.generatedStepIds,
     isAiGenerated: true,
     aiModelUsed: params.aiModelUsed,
     savedAt: Date.now(),

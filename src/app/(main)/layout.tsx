@@ -51,7 +51,13 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         <NavigationEvents />
       </Suspense>
 
-      <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b">
+      <header
+        className={
+          pathname === '/5amem'
+            ? 'sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b'
+            : 'sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b'
+        }
+      >
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-2">

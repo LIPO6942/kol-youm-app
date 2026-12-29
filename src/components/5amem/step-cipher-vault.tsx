@@ -223,20 +223,37 @@ export function buildVaultLocksForCapsule(params: {
   const addWordTypeLock = () => {
     const rw = capsule.rareWord;
     if (!rw?.word || !rw.grammaticalType) return;
-    const g = rw.grammaticalType.trim();
+    let g = rw.grammaticalType.trim();
     const isVerb = /verb/i.test(g);
     const isAdj = /adj/i.test(g);
+    const isAdv = /adv/i.test(g);
+    // Normalise les libellés si une capsule en cache contenait la nature grammaticale dans l'autre langue
+    if (isEn) {
+      if (/^nom\b/i.test(g)) g = 'noun';
+      else if (/^verbe\b/i.test(g)) g = 'verb';
+      else if (/^adjectif\b/i.test(g)) g = 'adjective';
+      else if (/^adverbe\b/i.test(g)) g = 'adverb';
+    } else {
+      if (/^noun\b/i.test(g)) g = 'nom commun';
+      else if (/^verb\b/i.test(g)) g = 'verbe';
+      else if (/^adjective\b/i.test(g)) g = 'adjectif';
+      else if (/^adverb\b/i.test(g)) g = 'adverbe';
+    }
     const decoys = isEn
       ? isVerb
         ? ['noun', 'adjective']
         : isAdj
           ? ['verb', 'noun']
-          : ['verb', 'adverb']
+          : isAdv
+            ? ['noun', 'verb']
+            : ['verb', 'adverb']
       : isVerb
         ? ['nom commun', 'adjectif']
         : isAdj
           ? ['verbe', 'nom commun']
-          : ['verbe', 'adverbe'];
+          : isAdv
+            ? ['nom commun', 'verbe']
+            : ['verbe', 'adverbe'];
     pushLock({
       id: 'word_grammar_code',
       labelFr: 'Verrou Nature',
@@ -250,12 +267,55 @@ export function buildVaultLocksForCapsule(params: {
     });
   };
 
+  const addYearEraLock = () => {
+    const source = `${capsule.climax?.imageCaption || ''} ${capsule.climax?.storyContext || ''}`;
+    const yearMatch = source.match(/\b(1[4-9]\d{2}|20[0-2]\d)\b/);
+    const title = capsule.climax?.storyTitle?.trim();
+    if (!yearMatch || !title) return;
+    const realYear = parseInt(yearMatch[1], 10);
+    const candidates = [realYear - 17, realYear + 14, realYear - 31].filter(
+      (y) => y >= 1400 && y <= new Date().getFullYear() && y !== realYear
+    );
+    if (candidates.length < 2) return;
+    pushLock({
+      id: 'story_year_lock',
+      labelFr: 'Verrou Époque',
+      labelEn: 'Era Lock',
+      prompt: isEn
+        ? `Which year belongs to the case "${compactText(title, 52)}"?`
+        : `Quelle année correspond au dossier « ${compactText(title, 52)} » ?`,
+      options: [String(realYear), String(candidates[0]), String(candidates[1])],
+      correctOption: String(realYear),
+      explanation: isEn ? `Recorded year: ${realYear}.` : `Année repère : ${realYear}.`,
+    });
+  };
+
+  const addStoryThemeLock = () => {
+    const tagline = capsule.tagline?.trim();
+    const title = capsule.climax?.storyTitle?.trim();
+    if (!tagline || !title || tagline.length < 8) return;
+    const decoys = isEn
+      ? ['A forgotten recipe invented for royal winter banquets.', 'Two rival sailors racing silently across a frozen canal.']
+      : ['Une recette oubliée conçue pour les banquets d’hiver.', 'Deux marins rivaux traversant un canal gelé en silence.'];
+    pushLock({
+      id: 'story_tagline_lock',
+      labelFr: 'Verrou Fil Rouge',
+      labelEn: 'Thread Lock',
+      prompt: isEn
+        ? `Which headline echoes the story "${compactText(title, 48)}"?`
+        : `Quelle accroche résume le fil rouge de « ${compactText(title, 48)} » ?`,
+      options: [tagline, ...decoys],
+      correctOption: tagline,
+      explanation: isEn ? `Thread clue: "${compactText(tagline, 80)}"` : `Fil rouge : « ${compactText(tagline, 80)} »`,
+    });
+  };
+
   // 1. Priorité aux étapes NON tirées dans la session pour maximiser la nouveauté
   if (skipped.has(2)) addRareNuanceLock();
   if (skipped.has(3)) addBrainGymLock();
   if (skipped.has(4)) addFlashQuizLock();
 
-  // 2. Compléter avec les verrous complémentaires propres à la capsule
+  // 2. Compléter avec les verrous complémentaires propres à la capsule (0 token IA supplémentaire)
   if (locks.length < 3) addCaptionLock();
   if (locks.length < 3) addWordTypeLock();
   if (locks.length < 3) addRareWordLock();
@@ -263,6 +323,8 @@ export function buildVaultLocksForCapsule(params: {
   if (locks.length < 3) addBrainGymLock();
   if (locks.length < 3) addFlashQuizLock();
   if (locks.length < 3) addRareNuanceLock();
+  if (locks.length < 3) addYearEraLock();
+  if (locks.length < 3) addStoryThemeLock();
 
   return locks.slice(0, 3);
 }

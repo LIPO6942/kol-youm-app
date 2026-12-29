@@ -89,8 +89,7 @@ export default function CapsuleCompletedView({
   const handleShareText = async () => {
     const shareText = `Capsule 5amem (${lang.toUpperCase()}) • Kol Youm
 Série : ${record.streak} jour${record.streak > 1 ? 's' : ''}
-Thème : ${record.theme}${quoteText ? `\n« ${quoteText} »` : ''}
-Mot : "${record.rareWord.word}"
+Thème : ${record.theme}${quoteText ? `\n« ${quoteText} »` : ''}${record.rareWord?.word ? `\nMot : "${record.rareWord.word}"` : ''}
 Expression : "${record.expression.phrase}"
 Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatSchoolGradeScore(record.schoolGrade.score, lang)}/20` : ''}${record.revealedReward ? `\nRévélation Réserve : ${record.revealedReward.title}` : ''}`;
 
@@ -132,7 +131,7 @@ Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatScho
 
       if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: `Capsule 5amem • ${record.rareWord.word}`,
+          title: `Capsule 5amem • ${record.rareWord?.word || record.scrabbleWord || record.theme}`,
           files: [file],
         });
       } else {
@@ -239,10 +238,17 @@ Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatScho
               </div>
 
               <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-200 pt-2 border-t border-slate-900/10 dark:border-white/10">
-                <span className="inline-flex items-center gap-1.5 font-bold text-blue-700 dark:text-blue-300 min-w-0 truncate">
-                  <Gem className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{record.rareWord.word}</span>
-                </span>
+                {record.rareWord?.word ? (
+                  <span className="inline-flex items-center gap-1.5 font-bold text-blue-700 dark:text-blue-300 min-w-0 truncate">
+                    <Gem className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{record.rareWord.word}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{record.theme}</span>
+                  </span>
+                )}
                 <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider shrink-0 inline-flex items-center gap-1">
                   <Puzzle className="h-3 w-3" />
                   <span>{record.scrabbleWord}</span>
@@ -382,7 +388,7 @@ Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatScho
             </div>
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-headline font-bold text-blue-700 dark:text-blue-300">
-                {bonusRecord.rareWord.word}
+                {bonusRecord.rareWord?.word || bonusRecord.scrabbleWord}
               </span>
               <span className="text-slate-600 dark:text-slate-300 truncate">
                 « {bonusRecord.expression.phrase} »

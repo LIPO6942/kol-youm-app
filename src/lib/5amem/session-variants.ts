@@ -68,6 +68,15 @@ export function pickRotatedLocalImage(seed: string, pool: string[] = HERO_LOCAL_
 
 const OPTIONAL_MINIGAME_POOL = [2, 3, 4, 7, 8, 9] as const;
 
+// Empêche d'avoir deux jeux Vrai/Piège trop proches (4 = Réflexe/Swipe, 8 = Chrono-Flash) dans la même capsule
+const MUTUALLY_EXCLUSIVE_STEP_PAIRS: ReadonlyArray<readonly [number, number]> = [[4, 8]];
+
+function conflictsWithChosenSteps(candidateId: number, chosen: Set<number>): boolean {
+  return MUTUALLY_EXCLUSIVE_STEP_PAIRS.some(
+    ([a, b]) => (candidateId === a && chosen.has(b)) || (candidateId === b && chosen.has(a))
+  );
+}
+
 function shuffleStepOrder(randomFn: () => number): number[] {
   // L'étape 1 (Expression du jour) est toujours présente dans une position aléatoire ;
   // les autres mini-jeux sont mélangés dans le pool avant le Climax (5).
@@ -89,7 +98,7 @@ export interface StepOrderOptions {
  * Retourne EXACTEMENT 5 jeux par capsule :
  * - L'étape 1 (Expression du jour / révision) TOUJOURS incluse à une position aléatoire,
  * - L'étape 6 (Rappel de mots) incluse si présente,
- * - Le reste tiré aléatoirement parmi [2 Mot rare, 3 Cerveau, 4 Réflexe, 7 Coffre à Indices, 8 Chrono-Flash, 9 Mot-Mêlé],
+ * - Le reste tiré aléatoirement parmi [2 Mot rare, 3 Cerveau, 4 Réflexe, 7 Coffre à Indices, 8 Chrono-Flash, 9 Swap Chronologique],
  * - Et l'étape 5 (Climax Scrabble) toujours en final.
  */
 export function normalizeStepOrder(
@@ -134,6 +143,7 @@ export function normalizeStepOrder(
   const standardQuota = MAX_PRE_CLIMAX - (includeRecall ? 1 : 0);
   for (const id of candidates) {
     if (chosen.size >= standardQuota) break;
+    if (conflictsWithChosenSteps(id, chosen)) continue;
     chosen.add(id);
   }
 
@@ -278,7 +288,7 @@ export function describeSessionVariants(
       return isEn ? 'Speed Blitz' : 'Chrono';
     }
     if (stepId === 9) {
-      return isEn ? 'Word Radar' : 'Mot-Mêlé';
+      return isEn ? 'Timeline Swap' : 'Frise Swap';
     }
     if (stepId === 1) {
       if (options?.isExpressionReview) {

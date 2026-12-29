@@ -136,19 +136,21 @@ export default function CapsuleDetailModal({
             </p>
           </div>
 
-          {/* Mot rare */}
-          <div className="p-3 rounded-2xl bg-blue-500/[0.07] border border-blue-500/20 space-y-1">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-              <Gem className="h-3.5 w-3.5" />
-              <span>{isEn ? 'Key Word' : 'Mot du jour'}</span>
+          {/* Mot rare (affiché uniquement s'il faisait partie des 5 jeux tirés) */}
+          {record.rareWord?.word && (
+            <div className="p-3 rounded-2xl bg-blue-500/[0.07] border border-blue-500/20 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                <Gem className="h-3.5 w-3.5" />
+                <span>{isEn ? 'Key Word' : 'Mot du jour'}</span>
+              </div>
+              <p className="text-sm font-headline font-black text-slate-900 dark:text-white">
+                {record.rareWord.word}
+              </p>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {record.rareWord.definition}
+              </p>
             </div>
-            <p className="text-sm font-headline font-black text-slate-900 dark:text-white">
-              {record.rareWord?.word}
-            </p>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              {record.rareWord?.definition}
-            </p>
-          </div>
+          )}
 
           {/* Climax Scrabble & Histoire */}
           <div className="p-3 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 space-y-1.5">

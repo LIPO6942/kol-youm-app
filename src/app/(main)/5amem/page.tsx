@@ -22,7 +22,7 @@ import {
   Wind,
   KeyRound,
   Timer,
-  Grid3X3,
+  History,
 } from 'lucide-react';
 import SpecialBadgePill from '@/components/5amem/special-badge-pill';
 import type {
@@ -205,6 +205,7 @@ export default function AmemPage() {
   );
   const [isGeneratingCineMind, setIsGeneratingCineMind] = useState(false);
   const cineMindGeneratingTriggerRef = useRef<string | null>(null);
+  const [variantsReady, setVariantsReady] = useState(false);
   const [sessionVariants, setSessionVariants] = useState<CapsuleSessionVariants>({
     step1: 'fill_blank',
     step2: 'guess_nuance',
@@ -213,6 +214,8 @@ export default function AmemPage() {
     step5: 'classic_scrabble',
     stepOrder: [1, 2, 3, 4, 5],
   });
+  const sessionVariantsRef = useRef(sessionVariants);
+  sessionVariantsRef.current = sessionVariants;
   const tmdbFetchedCycleKeyRef = useRef<string | null>(null);
   const userProfileRef = useRef(userProfile);
   userProfileRef.current = userProfile;
@@ -277,7 +280,10 @@ export default function AmemPage() {
     };
 
     syncLocalState();
-    setSessionVariants(loadAndRotateSessionVariants());
+    const rotated = loadAndRotateSessionVariants();
+    sessionVariantsRef.current = rotated;
+    setSessionVariants(rotated);
+    setVariantsReady(true);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') syncLocalState();
@@ -601,7 +607,7 @@ export default function AmemPage() {
 
   // Charger la capsule de la langue sélectionnée (jamais si déjà jouée aujourd'hui ou proche d'une ancienne capsule)
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || !variantsReady) return;
     if (user?.uid && user.uid !== 'guest' && !hasLoadedProfile && !profileWaitExpired) {
       setLoadingLang(selectedLang);
       return;
@@ -674,6 +680,12 @@ export default function AmemPage() {
       if (cachedDraft) {
         inFlightLangRef.current[lang] = false;
         if (pageAliveRef.current) {
+          if (Array.isArray(cachedDraft.selectedStepIds) && cachedDraft.selectedStepIds.length > 0) {
+            setSessionVariants((prev) => ({
+              ...prev,
+              stepOrder: cachedDraft.selectedStepIds!,
+            }));
+          }
           setCapsulesByLang((prev) => ({ ...prev, [lang]: cachedDraft.capsule }));
           setCapsuleMetaByLang((prev) => ({
             ...prev,
@@ -692,8 +704,12 @@ export default function AmemPage() {
       const wordRecallContext = selectWordRecallContext({
         completedCapsules: allCompleted,
         language: lang,
-        preferredMode: sessionVariants.wordRecallMode,
+        preferredMode: sessionVariantsRef.current.wordRecallMode,
         isExpressionReview: Boolean(expressionReviewContext),
+      });
+      const plannedStepIds = normalizeStepOrder(sessionVariantsRef.current.stepOrder, {
+        includeRecall: Boolean(wordRecallContext),
+        requireStep1: true,
       });
 
       const baseReserve = mergeLetterReserveStates(
@@ -794,7 +810,8 @@ export default function AmemPage() {
           wordRecallContext,
           excludedSignatures,
           difficultyLevel,
-          playerSeed
+          playerSeed,
+          plannedStepIds
         );
         if (!pageAliveRef.current) return;
 
@@ -823,6 +840,7 @@ export default function AmemPage() {
               language: lang,
               ownerSeed: playerSeed,
               difficultyLevel,
+              selectedStepIds: loaded.generatedStepIds || plannedStepIds,
               capsule: loaded,
               isAiGenerated: true,
               aiModelUsed: res.aiModelUsed,
@@ -899,7 +917,7 @@ export default function AmemPage() {
     }
 
     loadCapsuleForLang(selectedLang);
-  }, [authLoading, user?.uid, hasLoadedProfile, profileWaitExpired, todayDate, selectedLang, capsulesByLang, completedByLang, generationErrorByLang, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
+  }, [authLoading, variantsReady, user?.uid, hasLoadedProfile, profileWaitExpired, todayDate, selectedLang, capsulesByLang, completedByLang, generationErrorByLang, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
 
   const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
     const allCompleted = mergeCompletedCapsules(
@@ -1325,6 +1343,10 @@ export default function AmemPage() {
           ? localStorage.getItem('kolyoum_groq_api_key') || undefined
           : undefined;
 
+      const bonusStepIds = normalizeStepOrder(sessionVariantsRef.current.stepOrder, {
+        includeRecall: Boolean(wordRecallContext),
+        requireStep1: true,
+      });
       const res = await generateDailyCapsuleAction(
         bonusKey,
         excludedVocabulary,
@@ -1337,7 +1359,8 @@ export default function AmemPage() {
         wordRecallContext,
         excludedSignatures,
         difficultyLevel,
-        playerSeed
+        playerSeed,
+        bonusStepIds
       );
       if (
         res.success &&
@@ -1758,19 +1781,30 @@ export default function AmemPage() {
                     )}
                     <p className="text-[10px] font-medium text-indigo-700 dark:text-indigo-300 pt-0.5">
                       {isEn ? 'Session mix: ' : 'Variante de cette session : '}
-                      {describeSessionVariants(sessionVariants, selectedLang, {
-                        isExpressionReview: Boolean(currentCapsule.expressionReview),
-                        wordRecallMode: currentCapsule.wordRecall?.mode,
-                      })}
+                      {describeSessionVariants(
+                        currentCapsule.generatedStepIds?.length
+                          ? { ...sessionVariants, stepOrder: currentCapsule.generatedStepIds }
+                          : sessionVariants,
+                        selectedLang,
+                        {
+                          isExpressionReview: Boolean(currentCapsule.expressionReview),
+                          wordRecallMode: currentCapsule.wordRecall?.mode,
+                        }
+                      )}
                     </p>
                   </div>
 
                   {/* Parcours visuel compact : exactement 5 jeux (Expression garantie + 3 aléatoires + Climax) */}
                   <div className="grid grid-cols-5 gap-1.5 pt-1">
-                    {normalizeStepOrder(sessionVariants.stepOrder, {
-                      includeRecall: Boolean(currentCapsule.wordRecall),
-                      requireStep1: true,
-                    }).map((stepId) => {
+                    {normalizeStepOrder(
+                      currentCapsule.generatedStepIds?.length
+                        ? currentCapsule.generatedStepIds
+                        : sessionVariants.stepOrder,
+                      {
+                        includeRecall: Boolean(currentCapsule.wordRecall),
+                        requireStep1: true,
+                      }
+                    ).map((stepId) => {
                       const eff5 = resolveStep5VariantForLanguage(
                         sessionVariants.step5,
                         selectedLang
@@ -1874,8 +1908,8 @@ export default function AmemPage() {
                             'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
                         },
                         9: {
-                          icon: Grid3X3,
-                          label: isEn ? 'Radar' : 'Mêlé',
+                          icon: History,
+                          label: isEn ? 'Swap' : 'Frise',
                           color:
                             'text-fuchsia-600 dark:text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20',
                         },

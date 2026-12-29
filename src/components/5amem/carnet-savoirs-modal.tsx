@@ -118,7 +118,7 @@ export default function CarnetSavoirsModal({
             ) : (
               <>
                 <TabsContent value="words" className="mt-0 space-y-2.5">
-                  {filteredRecords.map((r, idx) => {
+                  {filteredRecords.filter((r) => Boolean(r.rareWord?.word?.trim())).map((r, idx) => {
                     const lang = getRecordLanguage(r);
                     return (
                       <div
@@ -235,7 +235,7 @@ export default function CarnetSavoirsModal({
                           </p>
                         ) : (
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {r.rareWord?.word} • {r.scrabbleWord}
+                            {r.rareWord?.word ? `${r.rareWord.word} • ${r.scrabbleWord}` : r.scrabbleWord}
                           </p>
                         )}
 

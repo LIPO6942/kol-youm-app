@@ -238,6 +238,39 @@ export interface CapsuleDifficultyState {
   en: CapsuleDifficultyProfileEntry;
 }
 
+export type TimelineSwapIcon =
+  | 'compass'
+  | 'sparkles'
+  | 'book'
+  | 'landmark'
+  | 'flame'
+  | 'clock'
+  | 'award'
+  | 'globe'
+  | 'lightbulb'
+  | 'rocket';
+
+export interface TimelineSwapCard {
+  id: string;
+  /** Moment raconté au recto sans révéler la date */
+  label: string;
+  /** Date / époque révélée uniquement après verrouillage au verso (ex: "1941", "1997+") */
+  dateLabel: string;
+  /** Courte note de savoir vérifiée révélée au verso (10-16 mots) */
+  revealNote: string;
+  /** Icône thématique de la vignette polaroïd */
+  stageIcon?: TimelineSwapIcon;
+  /** Position chronologique vraie : 0 = Origine, 1 = Étape, 2 = Tournant, 3 = Conséquence */
+  trueOrder: number;
+}
+
+export interface DailyTimelineSwap {
+  title?: string;
+  /** 1 courte phrase affichée après résolution complète (4/4) */
+  summary?: string;
+  cards: TimelineSwapCard[];
+}
+
 export interface DailyCapsule {
   id: string; // 'YYYY-MM-DD-fr' | 'YYYY-MM-DD-en'
   date: string; // 'YYYY-MM-DD'
@@ -254,6 +287,8 @@ export interface DailyCapsule {
     step3?: string;
     step4?: string;
   };
+  /** Liste exacte des 5 étapes générées pour cette capsule (génération IA sélective) */
+  generatedStepIds?: number[];
   specialBadge?: CapsuleSpecialBadge;
   watchedMemory?: WatchedWorkMemory;
   expression: DailyExpression;
@@ -261,6 +296,8 @@ export interface DailyCapsule {
   expressionReview?: DailyExpressionReview;
   /** Nouveau jeu unique par capsule : réactiver un ou plusieurs anciens mots appris (hors capsule révision #10) */
   wordRecall?: DailyWordRecall;
+  /** Jeu Swap Chronologique (étape 9) généré uniquement lorsque l'étape 9 est tirée */
+  timelineSwap?: DailyTimelineSwap;
   rareWord: DailyRareWord;
   brainGym: DailyBrainGym;
   flashQuiz: DailyFlashQuiz;

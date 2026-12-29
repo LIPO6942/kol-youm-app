@@ -1277,3 +1277,168 @@ export function resolveSafeDisplayWord(
   if (fallback && !isPlaceholderWord(fallback)) return fallback.trim();
   return '';
 }
+
+const GENERIC_FILLER_TARGET_WORDS = new Set([
+  // Français
+  'QUOTIDIEN', 'QUOTIDIENNE', 'TOUJOURS', 'JAMAIS', 'SOUVENT', 'CHOSE', 'CHOSES',
+  'MOMENT', 'MOMENTS', 'MONDE', 'TEMPS', 'GRAND', 'GRANDE', 'PETIT', 'PETITE',
+  'AUTRE', 'AUTRES', 'AUSSI', 'ENCORE', 'APRES', 'AVANT', 'COMME', 'PARCE',
+  'FAIRE', 'ETRE', 'AVOIR', 'BONJOUR', 'MERCI', 'TRES', 'BIEN', 'MALGRE',
+  'VRAIMENT', 'SIMPLEMENT', 'SEULEMENT', 'EXEMPLE', 'NORMAL', 'NORMALE', 'SIMPLE',
+  'GENERAL', 'GENERALE', 'DIFFERENT', 'NOUVEAU', 'NOUVELLE', 'ANCIEN', 'ANCIENNE',
+  'PREMIER', 'PREMIERE', 'DERNIER', 'DERNIERE', 'GENS', 'HOMME', 'FEMME', 'VIE',
+  // Anglais
+  'EVERYDAY', 'ALWAYS', 'NEVER', 'OFTEN', 'THING', 'THINGS', 'WORLD', 'PEOPLE',
+  'TIME', 'TIMES', 'GREAT', 'SMALL', 'OTHER', 'ALSO', 'STILL', 'AFTER', 'BEFORE',
+  'BECAUSE', 'ABOUT', 'REALLY', 'SIMPLY', 'ONLY', 'EXAMPLE', 'NORMAL', 'GENERAL',
+  'DIFFERENT', 'FIRST', 'LAST', 'STUFF', 'PLACE', 'VERY', 'GOOD', 'MAKE', 'MADE',
+  'LIFE', 'DAILY',
+]);
+
+/**
+ * Détecte un mot cible générique/fourre-tout (ex: "QUOTIDIEN", "EVERYDAY", "MONDE")
+ * impropre à un climax de capsule culturelle.
+ */
+export function isGenericFillerTargetWord(raw?: string | null): boolean {
+  const clean = normalizeWordASCII(raw || '');
+  if (!clean) return true;
+  return GENERIC_FILLER_TARGET_WORDS.has(clean);
+}
+
+const QUOTED_SPAN_RX = /«[^»]{1,90}»|"[^"]{1,90}"|“[^”]{1,90}”|'[^']{2,60}'/g;
+const FR_DIACRITIC_WORD_RX = /\b[a-zàâäéèêëîïôöùûüÿçœæ]*[àâäéèêëîïôöùûüÿçœæ][a-zàâäéèêëîïôöùûüÿçœæ]*\b/gi;
+const FR_ELISION_RX = /(?:^|[\s(])(?:l|d|qu|n|m|t|s|c|j)['’][a-zàâäéèêëîïôöùûüÿçœæ]{2,}/i;
+
+/**
+ * Détecte de manière plus fine un mélange FR/EN dans une question, une option ou un récit,
+ * en ignorant les titres/expressions entre guillemets pour éviter les faux positifs.
+ */
+export function hasMixedLanguageLeak(
+  text: string | undefined | null,
+  expectedLanguage: 'fr' | 'en'
+): boolean {
+  if (!text || typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (trimmed.length < 6) return false;
+
+  const unquoted = trimmed.replace(QUOTED_SPAN_RX, ' ').replace(/\s+/g, ' ').trim();
+  if (unquoted.length < 5) return false;
+
+  const frHits = (unquoted.match(FR_MARKERS_RX) || []).length;
+  const enHits = (unquoted.match(EN_MARKERS_RX) || []).length;
+
+  if (expectedLanguage === 'en') {
+    if (FR_ELISION_RX.test(unquoted)) return true;
+    const diacriticWords = new Set(
+      (unquoted.match(FR_DIACRITIC_WORD_RX) || []).map((w) => w.toLowerCase())
+    );
+    if (diacriticWords.size >= 2) return true;
+    if (frHits >= 2 && frHits > enHits) return true;
+    return false;
+  }
+
+  // expectedLanguage === 'fr'
+  // Attrape même si un seul accent français est présent (ex: "Choose the best réponse")
+  if (enHits >= 2 && enHits >= frHits) return true;
+  if (enHits >= 3) return true;
+  return false;
+}
+
+export interface ClimaxCoherenceResult {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * Vérifie la cohérence interne du puzzle Climax :
+ * - mot cible non générique,
+ * - storyText se terminant par "..." / "…" pour appeler le mot cible,
+ * - indices présent(s) et non révélateurs du mot cible,
+ * - wordExplanation mentionnant le mot cible (ou sa racine) pour bloquer les dérives type QUOTIDIEN / rivière.
+ */
+export function checkClimaxCoherence(params: {
+  targetWord: string;
+  storyText?: string | null;
+  mysteryClue?: string | null;
+  secondaryClue?: string | null;
+  wordExplanation?: string | null;
+  language: 'fr' | 'en';
+}): ClimaxCoherenceResult {
+  const { targetWord, storyText, mysteryClue, secondaryClue, wordExplanation, language } = params;
+  const cleanTarget = normalizeWordASCII(targetWord || '');
+
+  if (!cleanTarget || cleanTarget.length < 4) {
+    return { ok: false, reason: 'targetWord missing or shorter than 4 letters.' };
+  }
+  if (isGenericFillerTargetWord(cleanTarget)) {
+    return {
+      ok: false,
+      reason: `targetWord "${cleanTarget}" is too generic/filler. Pick a concrete, evocative word directly demanded by the story ending and clues.`,
+    };
+  }
+
+  const storyTrimmed = String(storyText || '').trim();
+  if (storyTrimmed.length < 30 || !/(?:\.{3}|…)\s*[»"”']?$/.test(storyTrimmed)) {
+    return {
+      ok: false,
+      reason: `storyText MUST end with "..." right where "${cleanTarget}" fits grammatically — never end with a closed sentence period.`,
+    };
+  }
+
+  const clue1 = String(mysteryClue || '').trim();
+  const clue2 = String(secondaryClue || '').trim();
+  if (clue1.length < 8) {
+    return { ok: false, reason: 'mysteryClue must be at least 8 characters.' };
+  }
+  if (clue2.length < 8) {
+    return { ok: false, reason: 'secondaryClue must be at least 8 characters and describe the exact same targetWord.' };
+  }
+
+  const targetInText = (txt: string): boolean => {
+    if (!txt) return false;
+    return extractAlphaTokens(txt, 4).some((tok) => areWordsRelated(tok, cleanTarget));
+  };
+
+  if (targetInText(storyTrimmed)) {
+    return { ok: false, reason: `storyText must NOT reveal targetWord "${cleanTarget}".` };
+  }
+  if (targetInText(clue1) || targetInText(clue2)) {
+    return { ok: false, reason: `mysteryClue/secondaryClue must NOT contain targetWord "${cleanTarget}" or its root.` };
+  }
+
+  const explTrimmed = String(wordExplanation || '').trim();
+  if (explTrimmed.length < 15) {
+    return {
+      ok: false,
+      reason: `wordExplanation must be at least 15 characters and explicitly define "${cleanTarget}".`,
+    };
+  }
+  const stem4 = cleanTarget.slice(0, Math.min(cleanTarget.length, 5));
+  const explNorm = normalizeWordASCII(explTrimmed);
+  const explTokens = extractAlphaTokens(explTrimmed, 4);
+  const explMentionsTarget =
+    explNorm.includes(cleanTarget) ||
+    explTokens.some((tok) => areWordsRelated(tok, cleanTarget)) ||
+    (stem4.length >= 4 && explNorm.includes(stem4));
+
+  if (!explMentionsTarget) {
+    return {
+      ok: false,
+      reason: `wordExplanation MUST explicitly define and match targetWord "${cleanTarget}" (same concept as mysteryClue & secondaryClue).`,
+    };
+  }
+
+  if (
+    hasMixedLanguageLeak(storyTrimmed, language) ||
+    hasMixedLanguageLeak(clue1, language) ||
+    hasMixedLanguageLeak(clue2, language) ||
+    hasMixedLanguageLeak(explTrimmed, language)
+  ) {
+    return {
+      ok: false,
+      reason: `All climax text fields (storyText, mysteryClue, secondaryClue, wordExplanation) must be strictly in ${language === 'en' ? 'English' : 'French'}.`,
+    };
+  }
+
+  return { ok: true };
+}

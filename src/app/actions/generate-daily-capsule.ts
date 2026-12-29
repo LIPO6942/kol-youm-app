@@ -5,6 +5,8 @@ import type {
   DailyBrainGym,
   DailyRareWord,
   DailyExpression,
+  DailyTimelineSwap,
+  TimelineSwapIcon,
   ExpressionLanguage,
   CapsuleSpecialBadge,
   CapsuleUniverse,
@@ -23,6 +25,7 @@ import {
 import {
   HERO_LOCAL_POOL,
   STEP_BANNER_POOL,
+  normalizeStepOrder,
   pickRotatedLocalImage,
 } from '@/lib/5amem/session-variants';
 import {
@@ -36,7 +39,12 @@ import {
   type WordRecallContext,
 } from '@/lib/5amem/word-recall';
 import {
+  areWordsRelated,
+  checkClimaxCoherence,
+  extractAlphaTokens,
   findCapsuleWordCollisions,
+  hasMixedLanguageLeak,
+  isGenericFillerTargetWord,
   isHardReplayCollision,
   isPlaceholderWord,
   looksLikeForeignTargetWord,
@@ -400,6 +408,53 @@ function sanitizeExplanationText(text?: string): string {
     .replace(/\s*\[\s*[0-3]\s*\]/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
+}
+
+const ALLOWED_TIMELINE_ICONS = new Set<TimelineSwapIcon>([
+  'compass',
+  'sparkles',
+  'book',
+  'landmark',
+  'flame',
+  'clock',
+  'award',
+  'globe',
+  'lightbulb',
+  'rocket',
+]);
+const DEFAULT_TIMELINE_ICONS: TimelineSwapIcon[] = ['compass', 'lightbulb', 'flame', 'award'];
+
+function normalizeTimelineSwap(raw: any): DailyTimelineSwap | null {
+  if (!raw || !Array.isArray(raw.cards) || raw.cards.length < 4) return null;
+  const normalizedCards = raw.cards.slice(0, 4).map((c: any, idx: number) => {
+    const label = String(c?.label || '').trim();
+    const dateLabel = String(c?.dateLabel || '').trim();
+    const revealNote = String(c?.revealNote || '').trim();
+    const rawIcon = String(c?.stageIcon || '').trim().toLowerCase() as TimelineSwapIcon;
+    const stageIcon = ALLOWED_TIMELINE_ICONS.has(rawIcon)
+      ? rawIcon
+      : DEFAULT_TIMELINE_ICONS[idx % DEFAULT_TIMELINE_ICONS.length];
+    return {
+      id: `tl_${idx}`,
+      label,
+      dateLabel,
+      revealNote,
+      stageIcon,
+      trueOrder: idx,
+    };
+  });
+
+  if (normalizedCards.some((c: { label: string; dateLabel: string; revealNote: string }) => c.label.length < 8 || !c.dateLabel || c.revealNote.length < 8)) {
+    return null;
+  }
+  const uniqueLabels = new Set(normalizedCards.map((c: { label: string }) => c.label.toLowerCase()));
+  if (uniqueLabels.size < 4) return null;
+
+  return {
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : undefined,
+    summary: typeof raw.summary === 'string' && raw.summary.trim() ? raw.summary.trim() : undefined,
+    cards: normalizedCards,
+  };
 }
 
 function normalizeNuanceQuestion(raw: any): DailyRareWord['nuanceQuestion'] | undefined {
@@ -958,7 +1013,8 @@ export async function generateDailyCapsuleAction(
   wordRecallContext?: WordRecallContext,
   excludeSignatures?: FallbackExclusionSignatures,
   difficultyLevel: CapsuleDifficultyLevel = DEFAULT_CAPSULE_DIFFICULTY_LEVEL,
-  playerSeed = ''
+  playerSeed = '',
+  selectedStepIds?: number[]
 ): Promise<{
   success: boolean;
   capsule: DailyCapsule | null;
@@ -988,15 +1044,33 @@ export async function generateDailyCapsuleAction(
     wordRecallContext.targetWords.length >= 1
       ? wordRecallContext
       : undefined;
+  // Génération IA sélective : ne demander au modèle que les 5 jeux tirés pour cette session
+  const isSelectiveMode = Array.isArray(selectedStepIds) && selectedStepIds.length > 0;
+  const effectiveSelectedSteps = isSelectiveMode
+    ? normalizeStepOrder(selectedStepIds, {
+        includeRecall: Boolean(activeWordRecallContext),
+        requireStep1: true,
+      })
+    : [1, 2, 3, 4, ...(activeWordRecallContext ? [6] : []), 5];
+  const needsExpression = !activeReviewContext;
+  const needsRareWord = !isSelectiveMode || effectiveSelectedSteps.includes(2);
+  const needsBrainGym = !isSelectiveMode || effectiveSelectedSteps.includes(3);
+  const needsFlashQuizFull = !isSelectiveMode || effectiveSelectedSteps.includes(4);
+  const needsSwipeCardsOnly =
+    isSelectiveMode && !needsFlashQuizFull && effectiveSelectedSteps.includes(8);
+  const needsWordRecall =
+    Boolean(activeWordRecallContext) &&
+    (!isSelectiveMode || effectiveSelectedSteps.includes(6));
+  const needsTimelineSwap = isSelectiveMode && effectiveSelectedSteps.includes(9);
+
   const initialSpecialMeta = buildSpecialCapsuleMeta(specialContext, language);
   const reserveBridgeInstruction = !specialContext
     ? buildReserveBridgeInstruction(reserveBridge, language)
     : '';
   const reviewPromptInstruction = buildReviewPromptInstruction(activeReviewContext, language);
-  const wordRecallPromptInstruction = buildWordRecallPromptInstruction(
-    activeWordRecallContext,
-    language
-  );
+  const wordRecallPromptInstruction = needsWordRecall
+    ? buildWordRecallPromptInstruction(activeWordRecallContext, language)
+    : '';
 
   const pickUniverseConfig = (): UniverseConfig => {
     if (specialContext?.kind === 'visited_country') {
@@ -1195,7 +1269,8 @@ export async function generateDailyCapsuleAction(
     !initialSpecialMeta.themeOverride
       ? `\n${language === 'en' ? chosenUniverseCfg.directiveEn : chosenUniverseCfg.directiveFr}`
       : '';
-  const preferOrderMechanic = Math.random() < 0.45;
+  // Si Swap Chronologique (9) est tiré, forcer Brain Gym (3) en grille pour éviter deux jeux d'ordre
+  const preferOrderMechanic = !needsTimelineSwap && Math.random() < 0.45;
   // Listes compactes dans le prompt pour rester largement sous le plafond 8 000 TPM de Groq.
   // L'historique COMPLET reste contrôlé côté serveur par findCapsuleWordCollisions.
   const recentExclusions = excludeWords.slice(0, 20).join(', ');
@@ -1243,34 +1318,126 @@ export async function generateDailyCapsuleAction(
           ? 'N4 érudit, indice métaphorique'
           : 'N2 cultivé standard';
 
+  const extraRuleLinesEn = [
+    needsExpression
+      ? '- Exact grammar & tense match: beforeBlank+dialogueTarget+afterBlank=speakerB.text; both distractorExpressions match tense/person/case.'
+      : '',
+    needsRareWord
+      ? '- rareWord.word: strictly standard English dictionary word (NO foreign/Aztec/Latin/placeholders), DIFFERENT word & root from climax.targetWord.'
+      : '',
+    needsBrainGym
+      ? `- brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps in TRUE order 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges in [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], no index (0)/(1) in explanation.`
+      : '',
+    needsFlashQuizFull
+      ? '- flashQuiz:3 swipeCards {statement,isTrue,feedback} with 12-22w WHY feedback + question/options/correctIndex/explanation.'
+      : needsSwipeCardsOnly
+        ? '- flashQuiz:ONLY 3 swipeCards {statement,isTrue,feedback} with 12-22w WHY feedback (no question/options needed).'
+        : '',
+    needsTimelineSwap
+      ? '- timelineSwap: 4 REAL chronological beats of the same true story in TRUE order 1->4 (Origin->Step->Twist->Legacy). Each card: label (8-14w moment, NO dates/years, NO targetWord), dateLabel (verified short year/era shown only after locking), revealNote (10-16w verified fact, NO targetWord), stageIcon in [compass,sparkles,book,landmark,flame,clock,award,globe,lightbulb,rocket].'
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const extraRuleLinesFr = [
+    needsExpression
+      ? '- Accords & conjugaison parfaits: beforeBlank+dialogueTarget+afterBlank=speakerB.text; 2 distractorExpressions au même temps/personne/casse.'
+      : '',
+    needsRareWord
+      ? '- rareWord.word: vrai mot français du dictionnaire uniquement (pas de mot étranger/aztèque/latin/placeholder), MOT & RACINE DIFFÉRENTS de climax.targetWord.'
+      : '',
+    needsBrainGym
+      ? `- brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes dans le VRAI ordre 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], sans index (0)/(1).`
+      : '',
+    needsFlashQuizFull
+      ? '- flashQuiz:3 swipeCards {statement,isTrue,feedback} avec explication POURQUOI (15-25 mots) + question/options/correctIndex/explanation.'
+      : needsSwipeCardsOnly
+        ? '- flashQuiz:UNIQUEMENT 3 swipeCards {statement,isTrue,feedback} avec explication POURQUOI (15-25 mots) (inutile de générer question/options).'
+        : '',
+    needsTimelineSwap
+      ? '- timelineSwap: 4 VRAIS jalons chronologiques de la même histoire dans le VRAI ordre 1->4 (Origine->Étape->Tournant->Héritage). Chaque carte: label (moment 8-14 mots, SANS date/année ni targetWord), dateLabel (année/époque vérifiée courte, révélée après verrouillage), revealNote (fait vérifié 10-16 mots, SANS targetWord), stageIcon dans [compass,sparkles,book,landmark,flame,clock,award,globe,lightbulb,rocket].'
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const jsonFieldsEn = [
+    `"theme":"${chosenTheme}"`,
+    `"tagline":"max 10w quote"`,
+    `"heroSearchTerm":"EN Wiki title"`,
+    needsExpression
+      ? `"expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}}`
+      : '',
+    needsRareWord
+      ? `"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}}`
+      : '',
+    needsBrainGym
+      ? `"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""}`
+      : '',
+    needsFlashQuizFull
+      ? `"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""}`
+      : needsSwipeCardsOnly
+        ? `"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}]}`
+        : '',
+    needsTimelineSwap
+      ? `"timelineSwap":{"title":"","summary":"","cards":[{"label":"","dateLabel":"","revealNote":"","stageIcon":"compass"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"lightbulb"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"flame"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"award"}]}`
+      : '',
+    `"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wiki title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}`,
+  ]
+    .filter(Boolean)
+    .join(',');
+
+  const jsonFieldsFr = [
+    `"theme":"${chosenTheme}"`,
+    `"tagline":"citation max 10 mots"`,
+    `"heroSearchTerm":"titre Wiki FR"`,
+    needsExpression
+      ? `"expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}}`
+      : '',
+    needsRareWord
+      ? `"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}}`
+      : '',
+    needsBrainGym
+      ? `"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""}`
+      : '',
+    needsFlashQuizFull
+      ? `"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""}`
+      : needsSwipeCardsOnly
+        ? `"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}]}`
+        : '',
+    needsTimelineSwap
+      ? `"timelineSwap":{"title":"","summary":"","cards":[{"label":"","dateLabel":"","revealNote":"","stageIcon":"compass"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"lightbulb"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"flame"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"award"}]}`
+      : '',
+    `"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wiki FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}`,
+  ]
+    .filter(Boolean)
+    .join(',');
+
   const systemPrompt =
     language === 'en'
-      ? `Kol Youm game designer. Reply ONLY valid JSON for a unique ${diffSpec.cefrEn} English capsule.
+      ? `Kol Youm game designer. Reply ONLY valid JSON for a unique ${diffSpec.cefrEn} English capsule containing ONLY the requested keys (5-game selective mode).
 Theme:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 Level:${levelShortEn}. NEVER repeat/paraphrase:${banSummaryEn || 'none'}.
 Rules:
-- One true surprising non-cliché story across all 5 steps (never cite Tunisia as traveled).
-- SELF-CONTAINED CONTEXT: climax.storyContext MUST clearly introduce who/where/when and the twist in 1-2 crisp non-spoiler sentences (never leak targetWord); every brainGym prompt & flashQuiz card MUST name its subject explicitly so it makes sense on its own.
+- One true surprising non-cliché story linking the capsule (never cite Tunisia as traveled).
+- SELF-CONTAINED CONTEXT: climax.storyContext MUST clearly introduce who/where/when and the twist in 1-2 crisp non-spoiler sentences (never leak targetWord); every prompt/card MUST name its subject explicitly so it makes sense on its own.
 - NEVER fabricate scenes, dishes, quotes, awards, or country ties in a real film, series, or historical event; state only 100% verified real facts (and NEVER claim an unrelated dish appears in a movie).
-- Strictly standard English dictionary words (NO foreign/Aztec/Latin/placeholders for rareWord.word or targetWord).
-- Exact grammar & tense match: beforeBlank+dialogueTarget+afterBlank=speakerB.text; both distractorExpressions match tense/person/case.
-- brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 steps in TRUE order 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges in [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], no index (0)/(1) in explanation.
-- flashQuiz:3 swipeCards {statement,isTrue,feedback} with 12-22w WHY feedback.
-- climax:storyContext+storyText(ending "...")+targetWord(UPPERCASE A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,MUST be a DIFFERENT word & root from rareWord.word, e.g. rareWord="Astute" & targetWord="LANTERN"; absent from clues/story)+mysteryClue&secondaryClue(expressive, NEVER "starts/ends with" or letter count)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} common A-Z)+storyResolution.
-JSON:{"theme":"${chosenTheme}","tagline":"max 10w quote","heroSearchTerm":"EN Wiki title","expression":{"expression":"","dialogueTarget":"","language":"en","pronunciation":"/IPA/","meaningFR":"","meaningEN":"","equivalentFR":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/IPA/","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","meaningFR":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wiki title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`
-      : `Game designer Kol Youm. Réponds UNIQUEMENT JSON valide pour une capsule 100 % FRANÇAISE unique.
+- Strictly standard English dictionary words (NO foreign/Aztec/Latin/placeholders). NEVER mix French and English inside any prompt, option, card, story, or clue (except inside meaningFR).
+${extraRuleLinesEn}
+- climax COHERENCE CONTRACT: storyContext+storyText(MUST end with "..." right where targetWord fits grammatically)+targetWord(UPPERCASE A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,CONCRETE evocative word, NEVER generic filler like EVERYDAY/WORLD/THING/ALWAYS; absent from clues/story)+mysteryClue&secondaryClue(expressive, BOTH strictly describing THAT EXACT targetWord — NEVER unrelated objects, NEVER "starts/ends with" or letter count)+wordExplanation(MUST explicitly name and explain THAT exact targetWord)+extraLetters(${diffSpec.extraLetterCount} common A-Z)+storyResolution.
+JSON:{${jsonFieldsEn}}`
+      : `Game designer Kol Youm. Réponds UNIQUEMENT JSON valide pour une capsule 100 % FRANÇAISE unique contenant UNIQUEMENT les clés demandées (mode sélectif 5 jeux).
 Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.${universeDirective}${initialSpecialMeta.promptInstruction}${reserveBridgeInstruction}${reviewPromptInstruction}${wordRecallPromptInstruction}
 Niveau:${levelShortFr}. INTERDIT (répéter/sujet proche):${banSummaryFr || 'aucun'}.
 Règles:
-- Une histoire vraie insolite et vérifiable en fil rouge sur les 5 étapes (jamais la Tunisie comme pays visité).
-- CONTEXTE CLAIR & JEUX AUTONOMES : climax.storyContext doit poser clairement qui/où/quand et le fait insolite en 1-2 phrases sans spoiler ni targetWord ; chaque énoncé brainGym et carte flashQuiz doit nommer explicitement son sujet pour être compris même hors ordre.
+- Une histoire vraie insolite et vérifiable en fil rouge (jamais la Tunisie comme pays visité).
+- CONTEXTE CLAIR & JEUX AUTONOMES : climax.storyContext doit poser clairement qui/où/quand et le fait insolite en 1-2 phrases sans spoiler ni targetWord ; chaque énoncé/carte doit nommer explicitement son sujet pour être compris même hors ordre.
 - N'INVENTE JAMAIS de scène, plat, citation, récompense ou lien avec un pays dans un vrai film, une série ou un fait historique ; reste strictement factuel et vérifié.
-- Mots français purs du dictionnaire uniquement (pas de mot étranger/aztèque/latin/placeholder pour rareWord.word ni targetWord).
-- Accords & conjugaison parfaits: beforeBlank+dialogueTarget+afterBlank=speakerB.text; 2 distractorExpressions au même temps/personne/casse.
-- brainGym:${preferOrderMechanic ? 'mechanic="order", orderedSteps=4 étapes dans le VRAI ordre 1->4' : 'mechanic="grid", correctOption+3 wrongOptions'}, badges dans [search,zap,compass,gem,shield,clock,sparkles,award,puzzle,landmark,target], sans index (0)/(1).
-- flashQuiz:3 swipeCards {statement,isTrue,feedback} avec explication POURQUOI (15-25 mots).
-- climax:storyContext+storyText(fin "...")+targetWord(MAJ A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,DOIT être un MOT & RACINE DIFFÉRENTS de rareWord.word, ex: rareWord="Perspicace" et targetWord="HORIZON"; absent des indices/récit)+mysteryClue&secondaryClue(imagés, JAMAIS "commence/finit par" ni nb lettres)+wordExplanation+extraLetters(${diffSpec.extraLetterCount} lettres fréquentes)+storyResolution.
-JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm":"titre Wiki FR","expression":{"expression":"","dialogueTarget":"","language":"fr","pronunciation":"/.../","meaningFR":"","equivalentEN":"","categoryLabel":"","distractorExpressions":["",""],"meaningDistractors":["",""],"howToUse":{"context":"","dialogue":{"speakerA":{"name":"","text":""},"speakerB":{"name":"","text":"","beforeBlank":"","afterBlank":""}},"tip":""}},"rareWord":{"word":"","phonetic":"/.../","grammaticalType":"","definition":"","etymology":"","usageExample":"","whyItsCool":"","distractorWords":["",""],"nuanceQuestion":{"prompt":"","correctChoice":"","wrongChoices":["",""]}},"brainGym":{"title":"","challengeType":"${preferOrderMechanic ? 'order' : 'intrus'}","mechanic":"${preferOrderMechanic ? 'order' : 'grid'}","optionBadges":["search","compass","zap","award"],"prompt":"",${preferOrderMechanic ? '"orderedSteps":["","","",""]' : '"correctOption":"","wrongOptions":["","",""]'},"explanation":""},"flashQuiz":{"swipeCards":[{"statement":"","isTrue":true,"feedback":""},{"statement":"","isTrue":false,"feedback":""},{"statement":"","isTrue":true,"feedback":""}],"question":"","options":["","","",""],"correctIndex":0,"explanation":""},"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wiki FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}}`;
+- Mots français purs du dictionnaire uniquement (pas de mot étranger/aztèque/latin/placeholder). INTERDICTION ABSOLUE de mélanger anglais et français dans les questions, options, cartes, récits ou indices (sauf equivalentEN).
+${extraRuleLinesFr}
+- climax CONTRAT DE COHÉRENCE: storyContext+storyText(DOIT finir par "..." juste avant targetWord pour l'appeler grammaticalement)+targetWord(MAJ A-Z,${diffSpec.targetWordMin}-${diffSpec.targetWordMax}L,mot CONCRET évocateur, JAMAIS un mot vague comme QUOTIDIEN/MONDE/CHOSE/TOUJOURS; absent des indices/récit)+mysteryClue&secondaryClue(imagés, TOUS DEUX décrivant CE MÊME targetWord exact — JAMAIS un autre objet sans rapport, JAMAIS "commence/finit par" ni nb lettres)+wordExplanation(DOIT nommer et expliquer CE targetWord exact)+extraLetters(${diffSpec.extraLetterCount} lettres fréquentes)+storyResolution.
+JSON:{${jsonFieldsFr}}`;
 
   // Modèles ordonnés ; un circuit breaker 403/404 (6h) et 429 (Retry-After/60s) coupe immédiatement tout modèle bloqué ou saturé.
   const primaryModel = 'qwen/qwen3.8-27b';
@@ -1316,6 +1483,17 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
 
     const isQwenModel = model.startsWith('qwen/');
     const isGptOssModel = model.startsWith('openai/gpt-oss');
+    const estimatedBudget =
+      1050 +
+      (needsExpression ? 260 : 180) +
+      (needsRareWord ? 300 : 0) +
+      (needsBrainGym ? 280 : 0) +
+      (needsFlashQuizFull ? 320 : needsSwipeCardsOnly ? 200 : 0) +
+      (needsWordRecall ? 280 : 0) +
+      (needsTimelineSwap ? 240 : 0);
+    const completionBudget = isGptOssModel
+      ? Math.min(3200, Math.max(1700, estimatedBudget + 650))
+      : Math.min(2400, Math.max(1300, estimatedBudget));
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20000);
     try {
@@ -1335,8 +1513,8 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          // max_completion_tokens inclut les jetons de raisonnement (critique pour openai/gpt-oss-*)
-          max_completion_tokens: isGptOssModel ? 3400 : 2600,
+          // max_completion_tokens ajusté dynamiquement aux seuls jeux demandés (inclut le raisonnement gpt-oss)
+          max_completion_tokens: completionBudget,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1389,7 +1567,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
             : 'INVALID JSON: return strictly valid JSON only.',
       };
     }
-    const normalizedBrainGym = normalizeBrainGym(parsed?.brainGym);
+    const normalizedBrainGym = needsBrainGym ? normalizeBrainGym(parsed?.brainGym) : null;
 
     const parsedReview = activeReviewContext
       ? parseGeneratedExpressionReview({
@@ -1413,28 +1591,34 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
           ...parsed.expression,
           language,
         }
-      : parsedReview
+      : parsedReview || activeReviewContext
         ? buildSyntheticExpressionPlaceholder(language)
         : null;
 
+    const hasRequiredRareWord = !needsRareWord || Boolean(parsed?.rareWord?.word);
+    const hasRequiredBrainGym = !needsBrainGym || Boolean(normalizedBrainGym);
+
     if (
       !effectiveExpression ||
-      !parsed?.rareWord?.word ||
-      !normalizedBrainGym ||
+      !hasRequiredRareWord ||
+      !hasRequiredBrainGym ||
       !parsed?.climax?.targetWord
     ) {
+      const missingList = [
+        !effectiveExpression ? 'expression' : '',
+        !hasRequiredRareWord ? 'rareWord.word' : '',
+        !hasRequiredBrainGym ? 'brainGym' : '',
+        !parsed?.climax?.targetWord ? 'climax.targetWord' : '',
+      ].filter(Boolean);
       console.warn('[generateDailyCapsuleAction] Missing required capsule fields:', {
         lang: language,
         model,
-        hasExpr: Boolean(effectiveExpression),
-        hasRareWord: Boolean(parsed?.rareWord?.word),
-        hasBrainGym: Boolean(normalizedBrainGym),
-        hasTarget: Boolean(parsed?.climax?.targetWord),
+        missingList,
+        selectedSteps: effectiveSelectedSteps,
       });
       return {
         capsule: null,
-        rejectionReason:
-          'MISSING FIELDS: include expression, rareWord.word, brainGym, and climax.targetWord.',
+        rejectionReason: `MISSING FIELDS: include ${missingList.join(', ')}.`,
       };
     }
 
@@ -1455,7 +1639,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       };
     }
 
-    if (isPlaceholderWord(parsed.rareWord.word)) {
+    if (needsRareWord && isPlaceholderWord(parsed.rareWord.word)) {
       return {
         capsule: null,
         rejectionReason: `CORRECTION REQUIRED: rareWord.word ("${parsed.rareWord.word}") is a placeholder. Provide a genuine ${language === 'en' ? 'English' : 'French'} dictionary word.`,
@@ -1469,9 +1653,17 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       };
     }
 
+    if (isGenericFillerTargetWord(cleanTarget)) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED: climax.targetWord ("${cleanTarget}") is a generic filler word. Replace it with a concrete, story-defining ${language === 'en' ? 'English' : 'French'} noun/concept that fits right after storyText's "..." and matches mysteryClue, secondaryClue, and wordExplanation.`,
+      };
+    }
+
     if (
-      looksLikeWrongLanguage(parsed.rareWord.word, language) ||
-      looksLikeWrongLanguage(parsed.rareWord.definition, language)
+      needsRareWord &&
+      (looksLikeWrongLanguage(parsed.rareWord.word, language) ||
+        looksLikeWrongLanguage(parsed.rareWord.definition, language))
     ) {
       return {
         capsule: null,
@@ -1487,6 +1679,27 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       };
     }
 
+    const climaxCoherence = checkClimaxCoherence({
+      targetWord: cleanTarget,
+      storyText: parsed.climax?.storyText,
+      mysteryClue: clueRaw,
+      secondaryClue: parsed.climax?.secondaryClue,
+      wordExplanation: parsed.climax?.wordExplanation,
+      language,
+    });
+    if (!climaxCoherence.ok) {
+      console.warn('[generateDailyCapsuleAction] Climax coherence rejected:', {
+        lang: language,
+        model,
+        targetWord: cleanTarget,
+        reason: climaxCoherence.reason,
+      });
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED (CLIMAX COHERENCE): ${climaxCoherence.reason}`,
+      };
+    }
+
     if (
       looksLikeForeignTargetWord({
         targetWord: cleanTarget,
@@ -1499,6 +1712,160 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       return {
         capsule: null,
         rejectionReason: `CORRECTION REQUIRED: climax.targetWord ("${cleanTarget}") must be a genuine standard ${language === 'en' ? 'English (Oxford/Merriam-Webster)' : 'French (Larousse/Robert)'} word — NEVER a foreign/Aztec/Nahuatl/Japanese/Latin word! Replace targetWord and write matching mysteryClue/secondaryClue/wordExplanation in ${language === 'en' ? 'English' : 'French'}.`,
+      };
+    }
+
+    // Anti-mélange FR/EN strict uniquement sur les jeux réellement demandés pour cette session
+    const normalizedNuanceQuestion = needsRareWord
+      ? normalizeNuanceQuestion(parsed.rareWord?.nuanceQuestion)
+      : undefined;
+    const shouldNormalizeFlash = needsFlashQuizFull || needsSwipeCardsOnly;
+    const normalizedFlashQuizPreview = shouldNormalizeFlash
+      ? normalizeFlashQuiz(parsed.flashQuiz, language)
+      : { swipeCards: [], question: '', options: [], correctIndex: 0, explanation: '' };
+    const normalizedTimelineSwap = needsTimelineSwap
+      ? normalizeTimelineSwap(parsed?.timelineSwap)
+      : null;
+    if (needsTimelineSwap && !normalizedTimelineSwap && !allowLocalReviewFallback) {
+      return {
+        capsule: null,
+        rejectionReason:
+          'CORRECTION REQUIRED (TIMELINE SWAP): Provide exactly 4 distinct chronological cards in "timelineSwap.cards", each with label (8-14 words, no year), dateLabel, revealNote (10-16 words), and stageIcon.',
+      };
+    }
+    const timelineLeaksTarget =
+      Boolean(normalizedTimelineSwap) &&
+      normalizedTimelineSwap!.cards.some((c) =>
+        extractAlphaTokens(`${c.label} ${c.revealNote}`, 4).some((tok) =>
+          areWordsRelated(tok, cleanTarget)
+        )
+      );
+    if (timelineLeaksTarget && !allowLocalReviewFallback) {
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED (TIMELINE SWAP): Never mention climax.targetWord ("${cleanTarget}") or its root inside timelineSwap cards!`,
+      };
+    }
+    const safeTimelineSwap =
+      normalizedTimelineSwap && !timelineLeaksTarget ? normalizedTimelineSwap : undefined;
+    const safeBrainGym: DailyBrainGym = normalizedBrainGym || {
+      title: '',
+      challengeType: 'intrus',
+      mechanic: 'grid',
+      prompt: '',
+      options: [],
+      correctIndex: 0,
+      explanation: '',
+    };
+    const safeRareWord: DailyRareWord = needsRareWord
+      ? {
+          ...parsed.rareWord,
+          nuanceQuestion: normalizedNuanceQuestion,
+        }
+      : {
+          word: '',
+          grammaticalType: '',
+          definition: '',
+          usageExample: '',
+          whyItsCool: '',
+        };
+    const languageCheckEntries: Array<{ field: string; text?: string | null }> = [
+      { field: 'theme', text: parsed.theme },
+      { field: 'tagline', text: parsed.tagline },
+      ...(needsExpression
+        ? [
+            {
+              field: language === 'en' ? 'expression.meaningEN' : 'expression.meaningFR',
+              text:
+                language === 'en' ? effectiveExpression.meaningEN : effectiveExpression.meaningFR,
+            },
+            { field: 'expression.howToUse.context', text: effectiveExpression.howToUse?.context },
+            {
+              field: 'expression.dialogue.speakerA',
+              text: effectiveExpression.howToUse?.dialogue?.speakerA?.text,
+            },
+            {
+              field: 'expression.dialogue.speakerB',
+              text: effectiveExpression.howToUse?.dialogue?.speakerB?.text,
+            },
+            ...(Array.isArray(effectiveExpression.meaningDistractors)
+              ? effectiveExpression.meaningDistractors.map((t, i) => ({
+                  field: `expression.meaningDistractors[${i}]`,
+                  text: t,
+                }))
+              : []),
+          ]
+        : []),
+      ...(needsRareWord
+        ? [
+            { field: 'rareWord.usageExample', text: parsed.rareWord?.usageExample },
+            { field: 'rareWord.etymology', text: parsed.rareWord?.etymology },
+            { field: 'rareWord.whyItsCool', text: parsed.rareWord?.whyItsCool },
+            ...(normalizedNuanceQuestion
+              ? [
+                  { field: 'rareWord.nuanceQuestion.prompt', text: normalizedNuanceQuestion.prompt },
+                  ...normalizedNuanceQuestion.choices.map((t, i) => ({
+                    field: `rareWord.nuanceQuestion.choices[${i}]`,
+                    text: t,
+                  })),
+                ]
+              : []),
+          ]
+        : []),
+      ...(needsBrainGym
+        ? [
+            { field: 'brainGym.title', text: safeBrainGym.title },
+            { field: 'brainGym.prompt', text: safeBrainGym.prompt },
+            { field: 'brainGym.explanation', text: safeBrainGym.explanation },
+            ...safeBrainGym.options.map((t, i) => ({
+              field: `brainGym.options[${i}]`,
+              text: t,
+            })),
+          ]
+        : []),
+      ...(needsFlashQuizFull
+        ? [
+            { field: 'flashQuiz.question', text: normalizedFlashQuizPreview.question },
+            { field: 'flashQuiz.explanation', text: normalizedFlashQuizPreview.explanation },
+            ...normalizedFlashQuizPreview.options.map((t, i) => ({
+              field: `flashQuiz.options[${i}]`,
+              text: t,
+            })),
+          ]
+        : []),
+      ...(shouldNormalizeFlash && Array.isArray(normalizedFlashQuizPreview.swipeCards)
+        ? normalizedFlashQuizPreview.swipeCards.flatMap((c, i) => [
+            { field: `flashQuiz.swipeCards[${i}].statement`, text: c.statement },
+            { field: `flashQuiz.swipeCards[${i}].feedback`, text: c.feedback },
+          ])
+        : []),
+      ...(safeTimelineSwap
+        ? [
+            { field: 'timelineSwap.title', text: safeTimelineSwap.title },
+            { field: 'timelineSwap.summary', text: safeTimelineSwap.summary },
+            ...safeTimelineSwap.cards.flatMap((c, i) => [
+              { field: `timelineSwap.cards[${i}].label`, text: c.label },
+              { field: `timelineSwap.cards[${i}].revealNote`, text: c.revealNote },
+            ]),
+          ]
+        : []),
+      { field: 'climax.storyTitle', text: parsed.climax?.storyTitle },
+      { field: 'climax.storyContext', text: parsed.climax?.storyContext },
+      { field: 'climax.storyResolution', text: parsed.climax?.storyResolution },
+    ];
+    const mixedEntry = languageCheckEntries.find(
+      (entry) => entry.text && hasMixedLanguageLeak(entry.text, language)
+    );
+    if (mixedEntry) {
+      console.warn('[generateDailyCapsuleAction] Mixed language leak rejected:', {
+        lang: language,
+        model,
+        field: mixedEntry.field,
+        snippet: String(mixedEntry.text).slice(0, 140),
+      });
+      return {
+        capsule: null,
+        rejectionReason: `CORRECTION REQUIRED (LANGUAGE MIX): Field "${mixedEntry.field}" mixed French and English! Rewrite EVERY single field strictly in ${language === 'en' ? 'English (except meaningFR)' : 'French (except equivalentEN)'}.`,
       };
     }
 
@@ -1523,7 +1890,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
         )
       : undefined;
 
-    const parsedWordRecall = activeWordRecallContext
+    const parsedWordRecall = needsWordRecall && activeWordRecallContext
       ? parseGeneratedWordRecall({
           raw: parsed?.wordRecall,
           context: activeWordRecallContext,
@@ -1532,7 +1899,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
 
     // Ne pas jeter une capsule IA inédite si seul le formatage du rappel de mots a dévié :
     // le fallback déterministe wordRecall garantit 100 % des mots dans la bonne langue.
-    const resolvedWordRecall = activeWordRecallContext
+    const resolvedWordRecall = needsWordRecall && activeWordRecallContext
       ? parsedWordRecall || buildLocalFallbackWordRecall(activeWordRecallContext)
       : undefined;
 
@@ -1571,15 +1938,14 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       ...(specialContext?.watchedMemory
         ? { watchedMemory: specialContext.watchedMemory }
         : {}),
+      ...(isSelectiveMode ? { generatedStepIds: effectiveSelectedSteps } : {}),
       expression: effectiveExpression,
       ...(resolvedReview ? { expressionReview: resolvedReview } : {}),
       ...(resolvedWordRecall ? { wordRecall: resolvedWordRecall } : {}),
-      rareWord: {
-        ...parsed.rareWord,
-        nuanceQuestion: normalizeNuanceQuestion(parsed.rareWord.nuanceQuestion),
-      },
-      brainGym: normalizedBrainGym,
-      flashQuiz: normalizeFlashQuiz(parsed.flashQuiz, language),
+      ...(safeTimelineSwap ? { timelineSwap: safeTimelineSwap } : {}),
+      rareWord: safeRareWord,
+      brainGym: safeBrainGym,
+      flashQuiz: normalizedFlashQuizPreview,
       climax: {
         ...parsed.climax,
         targetWord: cleanTarget,
