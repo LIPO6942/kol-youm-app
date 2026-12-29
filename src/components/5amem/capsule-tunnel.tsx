@@ -108,39 +108,104 @@ function normPrologueCmp(raw?: string | null): string {
 }
 
 /**
- * Construit une petite suite / accroche de l'histoire pour le Prologue du tunnel,
- * afin de ne jamais répéter mot pour mot le contexte déjà affiché sur la carte de lancement
- * (sans jamais dévoiler le mot final ni le dénouement).
+ * Découpe proprement `climax.storyText` en deux moitiés complémentaires :
+ * - `prologueLead` : début du récit affiché dans le Prologue (Slide 2)
+ * - `climaxTail` : uniquement la suite NON divulguée affichée au Climax (Étape 5)
+ * Évite toute répétition entre la carte de lancement, le Prologue et l'étape finale.
  */
-function buildPrologueContinuation(params: {
+function splitStoryForPrologueAndClimax(params: {
   storyText?: string | null;
   storyContext?: string | null;
   expressionContext?: string | null;
   targetWord?: string | null;
-}): string {
+}): {
+  prologueBody: string;
+  isShowingContinuation: boolean;
+  climaxStoryText: string;
+  wasSplitFromStory: boolean;
+} {
   const { storyText, storyContext, expressionContext, targetWord } = params;
   const contextCmp = normPrologueCmp(storyContext);
+  const fullStory = sanitizePrologueContext(storyText, targetWord);
 
-  const maskAndTrim = (raw?: string | null, maxLen = 210): string => {
-    const clean = sanitizePrologueContext(raw, targetWord);
-    if (!clean) return '';
-    if (clean.length <= maxLen) return clean;
-    const cut = clean.slice(0, maxLen - 1);
-    const lastSpace = cut.lastIndexOf(' ');
-    return `${(lastSpace > maxLen * 0.6 ? cut.slice(0, lastSpace) : cut).trim()}…`;
-  };
+  if (fullStory && fullStory.length >= 65 && normPrologueCmp(fullStory) !== contextCmp) {
+    const len = fullStory.length;
+    const minIdx = Math.floor(len * 0.30);
+    const maxIdx = Math.floor(len * 0.70);
+    let splitAt = -1;
 
-  const storyHook = maskAndTrim(storyText, 215);
-  if (storyHook && storyHook.length >= 24 && normPrologueCmp(storyHook) !== contextCmp) {
-    return storyHook;
+    // 1. Priorité à une fin de phrase (. ! ?)
+    const sentenceMatches = Array.from(fullStory.matchAll(/[.!?]\s+/g));
+    for (const m of sentenceMatches) {
+      const idx = (m.index ?? -1) + m[0].length;
+      if (idx >= minIdx && idx <= maxIdx) {
+        splitAt = idx;
+        break;
+      }
+    }
+
+    // 2. Sinon une coupure naturelle de proposition (, ; : —)
+    if (splitAt === -1) {
+      const clauseMatches = Array.from(fullStory.matchAll(/[,;:—–]\s+/g));
+      const mid = Math.floor(len * 0.48);
+      let bestDist = Infinity;
+      for (const m of clauseMatches) {
+        const idx = (m.index ?? -1) + m[0].length;
+        if (idx >= Math.floor(len * 0.32) && idx <= Math.floor(len * 0.68)) {
+          const dist = Math.abs(idx - mid);
+          if (dist < bestDist) {
+            bestDist = dist;
+            splitAt = idx;
+          }
+        }
+      }
+    }
+
+    // 3. Sinon sur un espace près du milieu
+    if (splitAt === -1) {
+      const mid = Math.floor(len * 0.48);
+      const nextSpace = fullStory.indexOf(' ', mid);
+      const prevSpace = fullStory.lastIndexOf(' ', mid);
+      splitAt =
+        nextSpace !== -1 && nextSpace < maxIdx
+          ? nextSpace + 1
+          : prevSpace > minIdx
+            ? prevSpace + 1
+            : -1;
+    }
+
+    if (splitAt !== -1) {
+      const leadRaw = fullStory.slice(0, splitAt).trim().replace(/[,;:—–]+$/, '');
+      const tailRaw = fullStory.slice(splitAt).trim();
+      if (leadRaw.length >= 24 && tailRaw.length >= 24) {
+        const leadEndsSentence = /[.!?…]$/.test(leadRaw);
+        return {
+          prologueBody: leadEndsSentence ? leadRaw : `${leadRaw}…`,
+          isShowingContinuation: true,
+          climaxStoryText: leadEndsSentence ? tailRaw : `… ${tailRaw}`,
+          wasSplitFromStory: true,
+        };
+      }
+    }
   }
 
-  const exprHook = maskAndTrim(expressionContext, 190);
+  // Repli si storyText est trop court pour être coupé proprement : Prologue = contexte d'usage, Climax = storyText intégral
+  const exprHook = sanitizePrologueContext(expressionContext, targetWord);
   if (exprHook && exprHook.length >= 18 && normPrologueCmp(exprHook) !== contextCmp) {
-    return exprHook;
+    return {
+      prologueBody: exprHook,
+      isShowingContinuation: true,
+      climaxStoryText: fullStory || sanitizePrologueContext(storyText, targetWord),
+      wasSplitFromStory: false,
+    };
   }
 
-  return '';
+  return {
+    prologueBody: String(storyContext || '').trim(),
+    isShowingContinuation: false,
+    climaxStoryText: fullStory || sanitizePrologueContext(storyText, targetWord),
+    wasSplitFromStory: false,
+  };
 }
 
 export default function CapsuleTunnel({
@@ -181,14 +246,17 @@ export default function CapsuleTunnel({
     capsule.climax.storyContext || capsule.expression?.howToUse?.context || capsule.tagline,
     capsule.climax.targetWord
   );
-  const prologueContinuation = buildPrologueContinuation({
+  const {
+    prologueBody,
+    isShowingContinuation,
+    climaxStoryText,
+    wasSplitFromStory,
+  } = splitStoryForPrologueAndClimax({
     storyText: capsule.climax.storyText,
     storyContext: prologueContext,
     expressionContext: capsule.expression?.howToUse?.context,
     targetWord: capsule.climax.targetWord,
   });
-  const prologueBody = prologueContinuation || prologueContext;
-  const isShowingContinuation = Boolean(prologueContinuation);
   const prologueTitle =
     capsule.climax.storyTitle &&
     (!capsule.climax.targetWord ||
@@ -916,16 +984,18 @@ export default function CapsuleTunnel({
                   </div>
 
                   <div className="p-4 pt-2 space-y-3.5">
-                    {/* Cadre contextuel pour ne jamais parachuter le récit */}
-                    {capsule.climax.storyContext && (
-                      <div className="p-2.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 flex items-start gap-2 text-[11px] leading-snug text-slate-700 dark:text-slate-200 backdrop-blur-md">
-                        <Compass className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                        <span>{capsule.climax.storyContext}</span>
-                      </div>
-                    )}
-
+                    {/* Affiche uniquement la suite non divulguée dans les deux premiers écrans */}
                     <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
-                      <WordRevealText text={capsule.climax.storyText} wordDelayMs={34} />{' '}
+                      <span className="inline-flex items-center gap-1 mr-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/25 text-[9.5px] font-sans font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 align-baseline">
+                        {wasSplitFromStory
+                          ? isEn
+                            ? 'Continuation'
+                            : 'La suite'
+                          : isEn
+                            ? 'Final twist'
+                            : 'Dénouement'}
+                      </span>
+                      <WordRevealText text={climaxStoryText} wordDelayMs={34} />{' '}
                       {isScrabbleSolved ? (
                         <motion.button
                           type="button"

@@ -8,8 +8,10 @@ import type {
 } from './capsule-types';
 import {
   canonicalizeExpressionPhraseKey,
+  checkClimaxCoherence,
   extractWikiEntityFromUrl,
   isCapsuleAlreadyPlayed,
+  isGenericFillerTargetWord,
   isPlaceholderWord,
   looksLikeForeignTargetWord,
   looksLikeWrongLanguage,
@@ -18,7 +20,8 @@ import {
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
-const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v1';
+// v2 : purge immédiatement tout ancien brouillon mis en cache avant le contrôle de cohérence Climax (ex: QUOTIDIEN)
+const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v2';
 const AI_COOLDOWN_KEY = 'kolyoum_5amem_ai_cooldown_v1';
 
 export function getTodayDateString(): string {
@@ -121,6 +124,15 @@ export function getDraftCapsuleFromLocal(params: {
   if (
     (expectsRareWord && isPlaceholderWord(entry.capsule.rareWord?.word)) ||
     isPlaceholderWord(entry.capsule.climax?.targetWord) ||
+    isGenericFillerTargetWord(entry.capsule.climax?.targetWord) ||
+    !checkClimaxCoherence({
+      targetWord: entry.capsule.climax?.targetWord || '',
+      storyText: entry.capsule.climax?.storyText,
+      mysteryClue: entry.capsule.climax?.mysteryClue,
+      secondaryClue: entry.capsule.climax?.secondaryClue,
+      wordExplanation: entry.capsule.climax?.wordExplanation,
+      language: params.language,
+    }).ok ||
     looksLikeForeignTargetWord({
       targetWord: entry.capsule.climax?.targetWord || '',
       mysteryClue: entry.capsule.climax?.mysteryClue,
