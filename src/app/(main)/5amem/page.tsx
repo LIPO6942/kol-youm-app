@@ -1702,7 +1702,7 @@ export default function AmemPage() {
                       « {currentCapsule.tagline} »
                     </p>
                     {currentCapsule.climax?.storyContext && (
-                      <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug line-clamp-2 bg-emerald-500/[0.07] border border-emerald-500/20 rounded-xl px-3 py-1.5 mt-1 text-left">
+                      <p className="text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-relaxed bg-emerald-500/[0.07] border border-emerald-500/20 rounded-xl px-3.5 py-2.5 mt-1.5 text-left whitespace-normal break-words">
                         {currentCapsule.climax.targetWord && currentCapsule.climax.targetWord.length >= 4
                           ? currentCapsule.climax.storyContext.replace(
                               new RegExp(`\\b${currentCapsule.climax.targetWord.replace(/[^a-zA-Z]/g, '')}\\b`, 'gi'),
@@ -1711,6 +1711,35 @@ export default function AmemPage() {
                           : currentCapsule.climax.storyContext}
                       </p>
                     )}
+                    {capsuleMetaByLang[selectedLang] && !capsuleMetaByLang[selectedLang]?.isAiGenerated && capsuleMetaByLang[selectedLang]?.fallbackReason && (() => {
+                      const rawReason = String(capsuleMetaByLang[selectedLang]?.fallbackReason || '');
+                      const readable =
+                        rawReason.includes('missing_api_key')
+                          ? isEn ? 'Groq API key missing' : 'clé API Groq manquante'
+                          : rawReason.includes('auth_401')
+                            ? isEn ? 'Groq key rejected (401)' : 'clé Groq refusée (401)'
+                            : rawReason.includes('rate_limited_429')
+                              ? isEn ? 'Groq rate limit (429)' : 'quota Groq atteint (429)'
+                              : rawReason.includes('all_models_cooldown') || rawReason.startsWith('cooldown_')
+                                ? isEn ? 'AI cooling down' : 'pause quota IA'
+                                : rawReason.includes('timeout')
+                                  ? isEn ? 'AI timeout' : 'délai IA dépassé'
+                                  : rawReason.includes('http_400')
+                                    ? isEn ? 'model rejected payload (400)' : 'paramètre refusé (400)'
+                                    : rawReason.includes('not_found_404')
+                                      ? isEn ? 'model unavailable (404)' : 'modèle indisponible (404)'
+                                      : rawReason.includes('collision_rejected')
+                                        ? isEn ? 'topic already played' : 'sujet déjà joué'
+                                        : rawReason.includes('validation_error')
+                                          ? isEn ? 'invalid AI format' : 'format IA incomplet'
+                                          : rawReason.slice(0, 48);
+                      return (
+                        <p className="text-[9.5px] font-mono text-amber-700/90 dark:text-amber-300/90 pt-0.5 break-all">
+                          {isEn ? `Fallback reason: ${readable}` : `Mode standard : ${readable}`}
+                          {rawReason && !rawReason.startsWith('cooldown_') ? ` (${rawReason.slice(0, 56)})` : ''}
+                        </p>
+                      );
+                    })()}
                     {lastGradedForSelected?.schoolGrade && (
                       <div className="flex items-center justify-center gap-1.5 pt-1">
                         <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
@@ -1755,14 +1784,14 @@ export default function AmemPage() {
                           label:
                             currentCapsule.wordRecall?.mode === 'find_definition'
                               ? isEn
-                                ? 'Meaning'
-                                : 'Définition'
+                                ? 'Sense'
+                                : 'Déf.'
                               : currentCapsule.wordRecall?.mode === 'find_word_from_definition'
                                 ? isEn
                                   ? 'Recall'
-                                  : 'Mot appris'
+                                  : 'Rappel'
                                 : isEn
-                                  ? 'Word Slot'
+                                  ? 'Slot'
                                   : 'Placer',
                           color:
                             'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
@@ -1772,17 +1801,17 @@ export default function AmemPage() {
                           label: currentCapsule.expressionReview
                             ? isEn
                               ? 'Review'
-                              : 'Révision'
+                              : 'Révis.'
                             : sessionVariants.step1 === 'word_order'
                               ? isEn
                                 ? 'Order'
                                 : 'Ordre'
                               : sessionVariants.step1 === 'decode_situation'
                                 ? isEn
-                                  ? 'Meaning'
+                                  ? 'Sense'
                                   : 'Sens'
                                 : isEn
-                                  ? 'Dialogue'
+                                  ? 'Chat'
                                   : 'Chat',
                           color:
                             'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
@@ -1796,11 +1825,11 @@ export default function AmemPage() {
                                 : 'Lettres'
                               : sessionVariants.step2 === 'guess_word_from_clue'
                                 ? isEn
-                                  ? 'Word Hunt'
-                                  : 'Mot caché'
+                                  ? 'Hunt'
+                                  : 'Caché'
                                 : isEn
-                                  ? '3D Card'
-                                  : 'Carte 3D',
+                                  ? 'Card'
+                                  : 'Carte',
                           color:
                             'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
                         },
@@ -1811,8 +1840,8 @@ export default function AmemPage() {
                               ? '50/50'
                               : sessionVariants.step3 === 'reverse_eliminate'
                                 ? isEn
-                                  ? 'Eliminate'
-                                  : 'Élimin.'
+                                  ? 'Drop'
+                                  : 'Élim.'
                                 : 'Puzzle',
                           color:
                             'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
@@ -1827,7 +1856,7 @@ export default function AmemPage() {
                               : sessionVariants.step4 === 'dossier_verdict'
                                 ? isEn
                                   ? 'Files'
-                                  : 'Dossiers'
+                                  : 'Doss.'
                                 : 'Swipe',
                           color:
                             'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
@@ -1846,7 +1875,7 @@ export default function AmemPage() {
                         },
                         9: {
                           icon: Grid3X3,
-                          label: isEn ? 'Radar' : 'Mot-Mêlé',
+                          label: isEn ? 'Radar' : 'Mêlé',
                           color:
                             'text-fuchsia-600 dark:text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20',
                         },
@@ -1875,10 +1904,10 @@ export default function AmemPage() {
                       return (
                         <div
                           key={`${stepId}_${step.label}`}
-                          className={`rounded-2xl border backdrop-blur-md p-2 flex flex-col items-center justify-center gap-1 ${step.color}`}
+                          className={`rounded-2xl border backdrop-blur-md px-1 py-2 flex flex-col items-center justify-center gap-1 ${step.color}`}
                         >
                           <Icon className="h-4 w-4" />
-                          <span className="text-[10px] font-bold text-slate-800 dark:text-slate-100 leading-none truncate max-w-full">
+                          <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-800 dark:text-slate-100 leading-tight whitespace-nowrap">
                             {step.label}
                           </span>
                         </div>

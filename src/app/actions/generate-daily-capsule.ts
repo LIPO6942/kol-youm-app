@@ -1317,7 +1317,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
     const isQwenModel = model.startsWith('qwen/');
     const isGptOssModel = model.startsWith('openai/gpt-oss');
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 14500);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
     try {
       return await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -1335,7 +1335,8 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
             },
           ],
           temperature: retryCorrection ? 0.92 : 0.85,
-          max_tokens: 2200,
+          // max_completion_tokens inclut les jetons de raisonnement (critique pour openai/gpt-oss-*)
+          max_completion_tokens: isGptOssModel ? 3400 : 2600,
           ...(isQwenModel && !options?.disableReasoningParam ? { reasoning_effort: 'none' } : {}),
           ...(isGptOssModel && !options?.disableReasoningParam ? { reasoning_effort: 'low' } : {}),
           ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
@@ -1635,6 +1636,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
 
   const failureTrace: string[] = [];
   let lastFailureReason = 'unknown';
+  const availableModels = allCandidateModels.filter((m) => isGroqModelAvailable(m));
   try {
     // Jusqu'à 2 appels max sur les modèles actifs non bloqués par le circuit breaker.
     const runSingleAttempt = async (
@@ -1710,16 +1712,15 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
       }
     };
 
-    // Budget STRICT : MAX 2 appels HTTP Groq par génération de capsule + circuit breaker 403/404 (6h) et 429 (Retry-After/60s).
-    const MAX_CALLS_PER_CAPSULE = 2;
+    // Budget maîtrisé : jusqu'à 3 appels max (1 par modèle actif distinct : Qwen 3.8 -> GPT-OSS 120B -> GPT-OSS 20B)
+    // avec circuit breaker 403/404 (6h) et 429 (Retry-After/60s).
+    const MAX_CALLS_PER_CAPSULE = 3;
     let callsUsed = 0;
     let combinedRetryNote = '';
 
-    for (let idx = 0; idx < allCandidateModels.length && callsUsed < MAX_CALLS_PER_CAPSULE; idx++) {
-      const model = allCandidateModels[idx];
-      if (!isGroqModelAvailable(model)) {
-        continue;
-      }
+    for (let idx = 0; idx < availableModels.length && callsUsed < MAX_CALLS_PER_CAPSULE; idx++) {
+      const model = availableModels[idx];
+      const hasMoreDistinctModels = idx + 1 < availableModels.length;
 
       callsUsed += 1;
       const attempt = await runSingleAttempt(
@@ -1728,7 +1729,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
         combinedRetryNote,
         idx,
         true,
-        callsUsed >= MAX_CALLS_PER_CAPSULE
+        !hasMoreDistinctModels || callsUsed >= MAX_CALLS_PER_CAPSULE
       );
       if (attempt.capsule) {
         return {
@@ -1745,8 +1746,8 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
         lastFailureReason = attempt.errorTag;
       }
 
-      // Retry sans response_format/reasoning_effort UNIQUEMENT si ce modèle a renvoyé HTTP 400 et qu'il reste du budget
-      if (attempt.status === 400 && callsUsed < MAX_CALLS_PER_CAPSULE) {
+      // Retry sans response_format/reasoning_effort UNIQUEMENT si HTTP 400 et qu'aucun autre modèle n'est disponible en priorité
+      if (attempt.status === 400 && !hasMoreDistinctModels && callsUsed < MAX_CALLS_PER_CAPSULE) {
         callsUsed += 1;
         const rawAttempt = await runSingleAttempt(
           model,
@@ -1754,7 +1755,7 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
           combinedRetryNote,
           idx,
           true,
-          callsUsed >= MAX_CALLS_PER_CAPSULE,
+          true,
           true
         );
         if (rawAttempt.capsule) {
@@ -1791,8 +1792,12 @@ JSON:{"theme":"${chosenTheme}","tagline":"citation max 10 mots","heroSearchTerm"
     allCandidateModels,
     failureTrace
   );
-  const finalReason =
-    failureTrace.length > 0 ? failureTrace.join('|') : lastFailureReason;
-  return tryBuildSafeFallback(finalReason, retryAfterSeconds);
+    const finalReason =
+      failureTrace.length > 0
+        ? failureTrace.join('|')
+        : availableModels.length === 0
+          ? 'all_models_cooldown'
+          : lastFailureReason;
+    return tryBuildSafeFallback(finalReason, retryAfterSeconds);
   });
 }

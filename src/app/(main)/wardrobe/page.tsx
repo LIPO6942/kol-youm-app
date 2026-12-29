@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
 import { deleteWardrobeItem } from '@/lib/firebase/firestore';
@@ -9,7 +9,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Shirt, Milestone, Footprints, Gem, Trash2, Loader2 } from 'lucide-react';
+import { Shirt, Milestone, Footprints, Gem, Trash2, Loader2, Sparkles } from 'lucide-react';
+import { ProductImageTransformDialog } from '@/components/stylek/product-image-transform-dialog';
 import type { WardrobeItem } from '@/lib/firebase/firestore';
 
 const categoryConfig = {
@@ -50,8 +51,23 @@ export default function WardrobePage() {
     const { toast } = useToast();
     const [isDeleting, setIsDeleting] = useState<string | null>(null);
     const [activeStyle, setActiveStyle] = useState('Tout');
+    const [transformTargetId, setTransformTargetId] = useState<string | null>(null);
+    const [transformingIds, setTransformingIds] = useState<Record<string, boolean>>({});
+
+    const handleTransformLockChange = useCallback((itemId: string, locked: boolean) => {
+        setTransformingIds((prev) => {
+            if (Boolean(prev[itemId]) === locked) return prev;
+            const next = { ...prev };
+            if (locked) next[itemId] = true;
+            else delete next[itemId];
+            return next;
+        });
+    }, []);
 
     const wardrobeItems = userProfile?.wardrobe || [];
+    const activeTransformItem = transformTargetId
+        ? wardrobeItems.find((w) => w.id === transformTargetId) || null
+        : null;
 
     const filteredItems = wardrobeItems.filter(item => {
         if (activeStyle === 'Tout') return true;
@@ -123,32 +139,55 @@ export default function WardrobePage() {
                                     <h3 className="text-lg font-semibold font-headline">{config.label}</h3>
                                 </div>
                                 <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-3">
-                                    {items.map(item => (
+                                    {items.map(item => {
+                                        // Ne modifier l'affichage de la garde-robe QU'APRÈS validation explicite du rendu
+                                        const isTransformApproved = Boolean(
+                                            item.productImageTransform?.status === 'ready' &&
+                                            item.productImageTransform.approved &&
+                                            item.productImageTransform.transformedImageUrl
+                                        );
+                                        const displaySrc = isTransformApproved
+                                            ? item.productImageTransform!.transformedImageUrl!
+                                            : item.photoDataUri;
+                                        const isItemBusy = Boolean(transformingIds[item.id]);
+
+                                        return (
                                         <div key={item.id} className="group relative aspect-square">
                                             <Dialog>
                                                 <DialogTrigger asChild>
                                                     <div className="relative h-full w-full rounded-md overflow-hidden border bg-secondary cursor-pointer hover:ring-2 hover:ring-primary hover:ring-offset-2 transition-all">
-                                                        {isDeleting === item.id ? (
+                                                        {isDeleting === item.id || isItemBusy ? (
                                                             <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10">
                                                                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
                                                             </div>
                                                         ) : (
-                                                            <Image src={item.photoDataUri} alt={`${item.style} ${item.type}`} width={80} height={80} className="object-cover h-full w-full" />
+                                                            <Image
+                                                                src={displaySrc}
+                                                                alt={`${item.style} ${item.type}`}
+                                                                width={160}
+                                                                height={160}
+                                                                className={isTransformApproved ? 'object-contain bg-white h-full w-full p-1' : 'object-cover h-full w-full'}
+                                                            />
+                                                        )}
+                                                        {isTransformApproved && (
+                                                            <span
+                                                                title="Rendu studio validé (photo originale conservée)"
+                                                                className="absolute top-1 left-1 px-1.5 py-0.5 rounded-full bg-emerald-600/90 text-white text-[8px] font-bold leading-none z-10"
+                                                            >
+                                                                IA
+                                                            </span>
                                                         )}
                                                         {item.matchingColors && item.matchingColors.length > 0 && (
-                                                            <>
-                                                                {console.log("Item with colors:", item.id, item.matchingColors)}
-                                                                <div className="absolute bottom-1 right-1 flex space-x-1 z-10 bg-background/50 p-1 rounded-full backdrop-blur-sm">
-                                                                    {item.matchingColors.map((color, idx) => (
-                                                                        <div
-                                                                            key={idx}
-                                                                            title={color.name}
-                                                                            className="w-3 h-3 rounded-full border border-white shadow-sm"
-                                                                            style={{ backgroundColor: color.hex }}
-                                                                        />
-                                                                    ))}
-                                                                </div>
-                                                            </>
+                                                            <div className="absolute bottom-1 right-1 flex space-x-1 z-10 bg-background/50 p-1 rounded-full backdrop-blur-sm">
+                                                                {item.matchingColors.map((color, idx) => (
+                                                                    <div
+                                                                        key={idx}
+                                                                        title={color.name}
+                                                                        className="w-3 h-3 rounded-full border border-white shadow-sm"
+                                                                        style={{ backgroundColor: color.hex }}
+                                                                    />
+                                                                ))}
+                                                            </div>
                                                         )}
                                                     </div>
                                                 </DialogTrigger>
@@ -158,7 +197,26 @@ export default function WardrobePage() {
                                                         <DialogTitle className="sr-only">Aperçu de la pièce: {item.style} {item.type}</DialogTitle>
                                                     </DialogHeader>
                                                     <div className="relative group">
-                                                        <Image src={item.photoDataUri} alt={`Aperçu de ${item.style} ${item.type}`} width={1024} height={1024} className="object-contain rounded-lg w-full h-auto shadow-2xl" />
+                                                        <Image
+                                                            src={displaySrc}
+                                                            alt={`Aperçu de ${item.style} ${item.type}`}
+                                                            width={1024}
+                                                            height={1024}
+                                                            className={isTransformApproved ? 'object-contain bg-white rounded-lg w-full h-auto shadow-2xl' : 'object-contain rounded-lg w-full h-auto shadow-2xl'}
+                                                        />
+
+                                                        <div className="absolute top-3 left-3 z-20">
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                disabled={isItemBusy}
+                                                                onClick={() => setTransformTargetId(item.id)}
+                                                                className="rounded-full gap-1.5 text-xs font-bold shadow-lg bg-primary/95 hover:bg-primary text-primary-foreground cursor-pointer"
+                                                            >
+                                                                <Sparkles className="h-3.5 w-3.5" />
+                                                                <span>Transformer avec l’IA</span>
+                                                            </Button>
+                                                        </div>
 
                                                         {item.matchingColors && item.matchingColors.length > 0 && (
                                                             <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 flex gap-3 p-3 bg-black/40 rounded-2xl backdrop-blur-md border border-white/20">
@@ -171,13 +229,29 @@ export default function WardrobePage() {
                                                 </DialogContent>
                                             </Dialog>
 
+                                            {/* Action expérimentale directe sur chaque carte */}
+                                            <button
+                                                type="button"
+                                                disabled={isItemBusy || !!isDeleting}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setTransformTargetId(item.id);
+                                                }}
+                                                title="Transformer avec l'IA (mode expérimental)"
+                                                aria-label="Transformer avec l'IA"
+                                                className="absolute bottom-1 left-1 h-6 px-1.5 rounded-full bg-background/90 hover:bg-primary hover:text-primary-foreground text-primary border border-primary/35 shadow-sm backdrop-blur-sm inline-flex items-center gap-0.5 text-[10px] font-bold transition-colors z-10 cursor-pointer disabled:opacity-50"
+                                            >
+                                                <Sparkles className="h-2.5 w-2.5" />
+                                                <span className="hidden sm:inline">IA</span>
+                                            </button>
+
                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild>
                                                     <Button
                                                         variant="destructive"
                                                         size="icon"
                                                         className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                                                        disabled={!!isDeleting}
+                                                        disabled={!!isDeleting || isItemBusy}
                                                     >
                                                         <Trash2 className="h-3 w-3" />
                                                     </Button>
@@ -196,12 +270,27 @@ export default function WardrobePage() {
                                                 </AlertDialogContent>
                                             </AlertDialog>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             </div>
                         );
                     })}
                 </div>
+            )}
+
+            {user?.uid && (
+                <ProductImageTransformDialog
+                    item={activeTransformItem}
+                    userId={user.uid}
+                    isOpen={Boolean(activeTransformItem)}
+                    onOpenChange={(open) => {
+                        if (!open) setTransformTargetId(null);
+                    }}
+                    isItemLocked={Boolean(activeTransformItem && transformingIds[activeTransformItem.id])}
+                    onLockChange={handleTransformLockChange}
+                    onTransformUpdated={forceProfileRefresh}
+                />
             )}
         </div>
     );

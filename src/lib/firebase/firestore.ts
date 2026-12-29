@@ -5,6 +5,7 @@ import { getUserFromDb, storeUserInDb } from "@/lib/indexeddb";
 import { mergeVisits, validateVisitsMutation } from "@/lib/khrouj-visits-manager";
 import { withOfflineFallback } from "@/lib/offline-sync-queue";
 import type { CompletedCapsuleRecord, LetterReserveState, CineMindState } from "@/lib/5amem/capsule-types";
+import type { WardrobeProductTransform } from "@/lib/stylek/product-image-transform";
 import { mergeCompletedCapsules, mergeFavoritesSavoir, type SavedSavoirItem } from "@/lib/5amem/capsule-storage";
 import { mergeCineMindStates, saveLocalCineMindState } from "@/lib/5amem/cinemind-challenge";
 import { mergeLetterReserveStates, saveLocalLetterReserveState } from "@/lib/5amem/letter-reserve";
@@ -36,6 +37,8 @@ export type WardrobeItem = {
         name: string;
         hex: string;
     }[];
+    /** Métadonnées expérimentales AI Product Image Transformation (photoDataUri original JAMAIS écrasé). */
+    productImageTransform?: WardrobeProductTransform;
 };
 
 export type PlaceItem = {
@@ -781,7 +784,7 @@ export async function addWardrobeItem(uid: string, item: Omit<WardrobeItem, 'id'
 }
 
 export async function deleteWardrobeItem(uid: string, itemToDelete: WardrobeItem) {
-    // First, try to delete the image from Cloudinary
+    // First, try to delete the original image from Cloudinary
     try {
         const response = await fetch('/api/delete-image', {
             method: 'POST',
@@ -798,12 +801,82 @@ export async function deleteWardrobeItem(uid: string, itemToDelete: WardrobeItem
         console.error("Error calling delete-image API route:", error);
     }
 
+    // Nettoyer aussi l'éventuelle version studio transformée distincte (sans bloquer la suppression)
+    const transformed = itemToDelete.productImageTransform;
+    if (transformed?.transformedImageUrl && transformed.transformedImageUrl !== itemToDelete.photoDataUri) {
+        try {
+            await fetch('/api/wardrobe/delete-transformed-image', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    transformedImageUrl: transformed.transformedImageUrl,
+                    transformedPublicId: transformed.transformedPublicId,
+                    originalImageUrl: itemToDelete.photoDataUri,
+                }),
+            });
+        } catch (err) {
+            console.warn('Could not delete transformed studio image:', err);
+        }
+    }
+
     // Then, delete the item from Firestore.
     // The onSnapshot listener in useAuth will handle updating the local state and IndexedDB.
     const userRef = doc(firestoreDb, 'users', uid);
     await setDoc(userRef, {
         wardrobe: arrayRemove(itemToDelete)
     }, { merge: true });
+}
+
+/**
+ * Enregistre de façon non destructive le résultat expérimental `productImageTransform`
+ * sur UN article existant, en préservant strictement `photoDataUri` et tous les autres champs.
+ */
+export async function updateWardrobeItemTransform(
+    uid: string,
+    itemId: string,
+    transform: WardrobeProductTransform | null
+): Promise<WardrobeItem | null> {
+    if (!uid || uid === 'guest' || !itemId) {
+        throw new Error('Utilisateur authentifié et article requis.');
+    }
+
+    const userRef = doc(firestoreDb, 'users', uid);
+    let currentWardrobe: WardrobeItem[] = [];
+    const snap = await getDoc(userRef);
+    if (snap.exists()) {
+        const data = snap.data() as UserProfile;
+        currentWardrobe = Array.isArray(data?.wardrobe) ? data.wardrobe : [];
+    } else {
+        const localProfile = await getUserFromDb(uid);
+        currentWardrobe = Array.isArray(localProfile?.wardrobe) ? localProfile.wardrobe : [];
+    }
+
+    const idx = currentWardrobe.findIndex((item) => item.id === itemId);
+    if (idx === -1) {
+        throw new Error('Article introuvable dans votre garde-robe.');
+    }
+
+    const existing = currentWardrobe[idx];
+    // Clone pur sans jamais muter photoDataUri, id, type, style, createdAt ou matchingColors
+    const updatedItem: WardrobeItem = { ...existing };
+    if (transform === null) {
+        delete updatedItem.productImageTransform;
+    } else {
+        updatedItem.productImageTransform = transform;
+    }
+
+    const updatedWardrobe = currentWardrobe.map((it, i) => (i === idx ? updatedItem : it));
+    await setDoc(userRef, { wardrobe: updatedWardrobe }, { merge: true });
+
+    const localProfile = await getUserFromDb(uid);
+    if (localProfile) {
+        await storeUserInDb(uid, {
+            ...localProfile,
+            wardrobe: updatedWardrobe,
+        });
+    }
+
+    return updatedItem;
 }
 
 export async function addPlace(uid: string, place: Omit<PlaceItem, 'id' | 'createdAt'>) {

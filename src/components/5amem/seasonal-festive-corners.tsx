@@ -425,7 +425,7 @@ export default function SeasonalFestiveCorners({
           'absolute',
           compact
             ? '-top-2 -left-2 w-[62px] h-[36px] sm:w-28 sm:h-16 opacity-75'
-            : 'top-0 left-0 w-32 h-24 sm:w-44 sm:h-32 opacity-95'
+            : '-top-1 -left-1 w-24 h-16 sm:w-44 sm:h-32 opacity-90 sm:opacity-95'
         )}
       >
         <CornerPineGarland idPrefix={`${uid}-tl`} compact={compact} />
@@ -459,7 +459,7 @@ export default function SeasonalFestiveCorners({
           'absolute',
           compact
             ? '-top-2 -right-2 w-[62px] h-[36px] sm:w-28 sm:h-16 opacity-75'
-            : 'top-0 right-0 w-32 h-24 sm:w-44 sm:h-32 opacity-95'
+            : '-top-1 -right-1 w-24 h-16 sm:w-44 sm:h-32 opacity-90 sm:opacity-95'
         )}
       >
         <CornerPineGarland flipX idPrefix={`${uid}-tr`} compact={compact} />
