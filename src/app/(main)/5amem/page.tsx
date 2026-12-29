@@ -20,7 +20,9 @@ import {
   Cloud,
   Layers,
   Wind,
-  Link2,
+  KeyRound,
+  Timer,
+  Grid3X3,
 } from 'lucide-react';
 import SpecialBadgePill from '@/components/5amem/special-badge-pill';
 import type {
@@ -1699,6 +1701,16 @@ export default function AmemPage() {
                     <p className="text-xs text-slate-500 dark:text-slate-300 italic font-serif">
                       « {currentCapsule.tagline} »
                     </p>
+                    {currentCapsule.climax?.storyContext && (
+                      <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug line-clamp-2 bg-emerald-500/[0.07] border border-emerald-500/20 rounded-xl px-3 py-1.5 mt-1 text-left">
+                        {currentCapsule.climax.targetWord && currentCapsule.climax.targetWord.length >= 4
+                          ? currentCapsule.climax.storyContext.replace(
+                              new RegExp(`\\b${currentCapsule.climax.targetWord.replace(/[^a-zA-Z]/g, '')}\\b`, 'gi'),
+                              '•••'
+                            )
+                          : currentCapsule.climax.storyContext}
+                      </p>
+                    )}
                     {lastGradedForSelected?.schoolGrade && (
                       <div className="flex items-center justify-center gap-1.5 pt-1">
                         <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
@@ -1724,11 +1736,11 @@ export default function AmemPage() {
                     </p>
                   </div>
 
-                  {/* Parcours visuel compact : exactement 5 jeux tirés au sort */}
+                  {/* Parcours visuel compact : exactement 5 jeux (Expression garantie + 3 aléatoires + Climax) */}
                   <div className="grid grid-cols-5 gap-1.5 pt-1">
                     {normalizeStepOrder(sessionVariants.stepOrder, {
                       includeRecall: Boolean(currentCapsule.wordRecall),
-                      requireStep1: Boolean(currentCapsule.expressionReview),
+                      requireStep1: true,
                     }).map((stepId) => {
                       const eff5 = resolveStep5VariantForLanguage(
                         sessionVariants.step5,
@@ -1821,10 +1833,22 @@ export default function AmemPage() {
                             'text-violet-600 dark:text-violet-400 bg-violet-500/10 border-violet-500/20',
                         },
                         7: {
-                          icon: Link2,
-                          label: isEn ? 'Pairs' : 'Paires',
+                          icon: KeyRound,
+                          label: isEn ? 'Vault' : 'Coffre',
                           color:
                             'text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
+                        },
+                        8: {
+                          icon: Timer,
+                          label: isEn ? 'Blitz' : 'Chrono',
+                          color:
+                            'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+                        },
+                        9: {
+                          icon: Grid3X3,
+                          label: isEn ? 'Radar' : 'Mot-Mêlé',
+                          color:
+                            'text-fuchsia-600 dark:text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20',
                         },
                         5: {
                           icon: Puzzle,

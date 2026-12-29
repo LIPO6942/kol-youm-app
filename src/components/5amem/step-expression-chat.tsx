@@ -8,12 +8,12 @@ import { Button } from '@/components/ui/button';
 import {
   Volume2,
   CheckCircle2,
-  ChevronDown,
   Sparkles,
   MessageCircle,
   Globe,
   Lightbulb,
   RotateCcw,
+  Quote,
 } from 'lucide-react';
 import type { DailyExpression, Step1Variant } from '@/lib/5amem/capsule-types';
 import { soundFX } from '@/lib/5amem/sound-fx';
@@ -39,7 +39,6 @@ export default function StepExpressionChat({
 }: StepExpressionChatProps) {
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [wrongAttempts, setWrongAttempts] = useState<string[]>([]);
-  const [showDetails, setShowDetails] = useState(false);
   const [showFrenchHint, setShowFrenchHint] = useState(false);
   const [bannerSrc, setBannerSrc] = useState(bannerImageUrl || '/images/5amem/step1-expression.jpg');
 
@@ -381,76 +380,78 @@ export default function StepExpressionChat({
           ) : (
             <AnimatePresence>
               <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="pt-3 border-t border-emerald-500/25 space-y-2.5"
+                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                className="pt-3 border-t border-emerald-500/25 space-y-3"
               >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>{expression.expression}</span>
-                  </div>
-                  {expression.pronunciation && (
-                    <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                      {expression.pronunciation}
+                {/* Carte vedette de l'expression du jour (style enrichi inspiré des fallbacks) */}
+                <div className="relative rounded-2xl p-4 bg-gradient-to-br from-sky-500/12 via-blue-500/[0.06] to-emerald-500/10 dark:from-sky-500/18 dark:via-slate-900/50 dark:to-emerald-500/15 border border-sky-500/35 shadow-sm overflow-hidden space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/18 border border-emerald-500/35 text-emerald-800 dark:text-emerald-200 text-[10px] font-black uppercase tracking-wider">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>{isEn ? 'Expression of the Day' : 'Expression du Jour'}</span>
                     </span>
-                  )}
-                </div>
-
-                <div className="p-3 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/10 text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
-                  <WordRevealText text={revealedMeaning} wordDelayMs={38} />
-                </div>
-
-                {(expression.howToUse.tip || expression.equivalentFR || (isEn && expression.meaningFR)) && (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setShowDetails((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      <span>
-                        {showDetails
-                          ? isEn
-                            ? 'Hide notes'
-                            : 'Masquer les détails'
-                          : isEn
-                          ? 'Origin & FR meaning'
-                          : 'Origine & équivalent'}
-                      </span>
-                      <ChevronDown
-                        className={cn('h-3 w-3 transition-transform', showDetails && 'rotate-180')}
-                      />
-                    </button>
-
-                    {showDetails && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        className="mt-2 p-2.5 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.06] dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-300 space-y-1"
+                    <div className="flex items-center gap-1.5">
+                      {expression.categoryLabel && (
+                        <span className="px-2 py-0.5 rounded-full bg-white/75 dark:bg-white/10 border border-sky-500/25 text-[10px] font-bold text-sky-800 dark:text-sky-200">
+                          {expression.categoryLabel}
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onPronounce}
+                        className="h-6 px-2 text-[10px] font-bold rounded-full bg-white/85 dark:bg-white/10 border-sky-500/30 text-sky-700 dark:text-sky-200 hover:bg-sky-500/15 gap-1 cursor-pointer"
                       >
-                        {isEn && expression.meaningFR && (
-                          <p>
-                            <strong className="text-slate-900 dark:text-white">FR :</strong>{' '}
-                            {expression.meaningFR}
-                          </p>
-                        )}
-                        {!isEn && expression.equivalentEN && (
-                          <p>
-                            <strong className="text-slate-900 dark:text-white">EN :</strong>{' '}
-                            {expression.equivalentEN}
-                          </p>
-                        )}
-                        {expression.howToUse.tip && (
-                          <p className="flex items-start gap-1.5">
-                            <Lightbulb className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-                            <span>{expression.howToUse.tip}</span>
-                          </p>
-                        )}
-                      </motion.div>
+                        <Volume2 className="h-3 w-3" />
+                        <span>{isEn ? 'Listen' : 'Écouter'}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 text-center py-0.5">
+                    <h4 className="text-base sm:text-lg font-headline font-black text-slate-900 dark:text-white leading-snug inline-flex items-center justify-center gap-1.5 flex-wrap">
+                      <Quote className="h-3.5 w-3.5 text-sky-500/60 rotate-180 shrink-0" />
+                      <span>{expression.expression}</span>
+                      <Quote className="h-3.5 w-3.5 text-sky-500/60 shrink-0" />
+                    </h4>
+                    {expression.pronunciation && (
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {expression.pronunciation}
+                      </p>
                     )}
                   </div>
-                )}
+
+                  <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-950/45 border border-white/80 dark:border-white/10 text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed text-center font-medium">
+                    <WordRevealText text={revealedMeaning} wordDelayMs={30} />
+                  </div>
+
+                  {(isEn ? expression.meaningFR : expression.equivalentEN) && (
+                    <p className="text-center text-[11px] text-slate-700 dark:text-slate-200">
+                      <span className="font-semibold text-sky-700 dark:text-sky-300">
+                        ≈ {isEn ? 'FR' : 'EN'} :
+                      </span>{' '}
+                      <span className="italic font-semibold">
+                        {isEn ? expression.meaningFR : expression.equivalentEN}
+                      </span>
+                    </p>
+                  )}
+
+                  {expression.howToUse.tip && (
+                    <div className="p-2.5 rounded-xl bg-amber-500/[0.08] border border-amber-500/25 text-[11px] text-slate-700 dark:text-slate-200 flex items-start gap-2 leading-snug">
+                      <Lightbulb className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <span>{expression.howToUse.tip}</span>
+                    </div>
+                  )}
+
+                  {expression.howToUse.context && (
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1 text-center">
+                      <Sparkles className="h-3 w-3 text-sky-500 shrink-0" />
+                      <span>{expression.howToUse.context}</span>
+                    </p>
+                  )}
+                </div>
               </motion.div>
             </AnimatePresence>
           )}

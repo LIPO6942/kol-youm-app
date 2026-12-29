@@ -9,7 +9,7 @@ import type {
   WordRecallMode,
 } from '@/lib/5amem/capsule-types';
 
-const LAST_VARIANTS_KEY = 'kolyoum_5amem_last_session_variants_v3';
+const LAST_VARIANTS_KEY = 'kolyoum_5amem_last_session_variants_v4';
 
 const STEP1_OPTIONS: Step1Variant[] = ['fill_blank', 'decode_situation', 'word_order'];
 const STEP2_OPTIONS: Step2Variant[] = ['guess_nuance', 'guess_word_from_clue', 'missing_letters'];
@@ -66,25 +66,31 @@ export function pickRotatedLocalImage(seed: string, pool: string[] = HERO_LOCAL_
   return pool[Math.abs(hash) % pool.length];
 }
 
+const OPTIONAL_MINIGAME_POOL = [2, 3, 4, 7, 8, 9] as const;
+
 function shuffleStepOrder(randomFn: () => number): number[] {
-  const base = [1, 2, 3, 4, 7];
-  for (let i = base.length - 1; i > 0; i--) {
+  // L'étape 1 (Expression du jour) est toujours présente dans une position aléatoire ;
+  // les autres mini-jeux sont mélangés dans le pool avant le Climax (5).
+  const pool = [1, ...OPTIONAL_MINIGAME_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(randomFn() * (i + 1));
-    [base[i], base[j]] = [base[j], base[i]];
+    [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return [...base, 5];
+  return [...pool, 5];
 }
 
 export interface StepOrderOptions {
   includeRecall?: boolean;
-  /** Garantit l'inclusion de l'étape 1 (ex: révision spéciale toutes les 10 capsules) */
+  /** Garantit l'inclusion de l'étape 1 (par défaut true : l'expression du jour n'est jamais sautée) */
   requireStep1?: boolean;
 }
 
 /**
- * Retourne EXACTEMENT 5 jeux par capsule : 4 mini-jeux tirés aléatoirement
- * (parmi 1 Expression, 2 Mot rare, 3 Cerveau, 4 Réflexe, 7 Associations Express,
- * et 6 Rappel de mots si présent) suivis du Climax Scrabble (5) toujours en dernier.
+ * Retourne EXACTEMENT 5 jeux par capsule :
+ * - L'étape 1 (Expression du jour / révision) TOUJOURS incluse à une position aléatoire,
+ * - L'étape 6 (Rappel de mots) incluse si présente,
+ * - Le reste tiré aléatoirement parmi [2 Mot rare, 3 Cerveau, 4 Réflexe, 7 Coffre à Indices, 8 Chrono-Flash, 9 Mot-Mêlé],
+ * - Et l'étape 5 (Climax Scrabble) toujours en final.
  */
 export function normalizeStepOrder(
   stepOrder?: number[],
@@ -92,62 +98,58 @@ export function normalizeStepOrder(
 ): number[] {
   const opts: StepOrderOptions =
     typeof includeRecallOrOptions === 'boolean'
-      ? { includeRecall: includeRecallOrOptions }
-      : includeRecallOrOptions || {};
+      ? { includeRecall: includeRecallOrOptions, requireStep1: true }
+      : {
+          includeRecall: Boolean(includeRecallOrOptions?.includeRecall),
+          requireStep1: includeRecallOrOptions?.requireStep1 ?? true,
+        };
   const includeRecall = Boolean(opts.includeRecall);
   const requireStep1 = Boolean(opts.requireStep1);
 
-  const STANDARD_POOL = [1, 2, 3, 4, 7];
-  const rawPreClimax = Array.isArray(stepOrder)
-    ? Array.from(
-        new Set(stepOrder.filter((n) => n === 1 || n === 2 || n === 3 || n === 4 || n === 7))
-      )
+  const ALL_OPTIONAL: number[] = [...OPTIONAL_MINIGAME_POOL];
+  const validIds = new Set([1, ...ALL_OPTIONAL]);
+  const rawOrder = Array.isArray(stepOrder)
+    ? Array.from(new Set(stepOrder.filter((n) => validIds.has(n))))
     : [];
 
-  let candidates: number[];
-  if (rawPreClimax.length >= 4) {
-    candidates = [...rawPreClimax];
-    for (const id of STANDARD_POOL) {
-      if (!candidates.includes(id)) {
-        // Ancien stepOrder sans le jeu 7 : insérer 7 à une position déterministe
-        const insertAt = candidates[0] % (candidates.length + 1);
-        candidates.splice(insertAt, 0, id);
-      }
+  // Compléter le pool avec tout jeu absent (compatibilité avec d'anciens stepOrder stockés)
+  const candidates = [...rawOrder];
+  const missing = ALL_OPTIONAL.filter((id) => !candidates.includes(id));
+  if (missing.length > 0) {
+    const seed = candidates[0] || 3;
+    for (let i = 0; i < missing.length; i++) {
+      const insertAt = (seed + i * 2) % (candidates.length + 1);
+      candidates.splice(insertAt, 0, missing[i]);
     }
-  } else {
-    candidates = [...STANDARD_POOL];
+  }
+  if (!candidates.includes(1)) {
+    const insertAt = (candidates[0] || 1) % (candidates.length + 1);
+    candidates.splice(insertAt, 0, 1);
   }
 
   const MAX_PRE_CLIMAX = 4;
-  const required = new Set<number>();
-  if (requireStep1) required.add(1);
-
-  const chosenStandard = new Set<number>();
-  if (requireStep1) chosenStandard.add(1);
+  const chosen = new Set<number>();
+  if (requireStep1) chosen.add(1);
 
   const standardQuota = MAX_PRE_CLIMAX - (includeRecall ? 1 : 0);
   for (const id of candidates) {
-    if (chosenStandard.size >= standardQuota) break;
-    chosenStandard.add(id);
+    if (chosen.size >= standardQuota) break;
+    chosen.add(id);
   }
 
-  // Conserver l'ordre aléatoire initial des jeux retenus
-  const preClimax = candidates.filter((id) => chosenStandard.has(id)).slice(0, standardQuota);
+  // Respecter l'ordre aléatoire tiré pour la session
+  const preClimax = candidates.filter((id) => chosen.has(id)).slice(0, standardQuota);
 
   if (includeRecall) {
     const posSeed = (preClimax[0] || 1) + (preClimax[1] || 2);
-    const insertPos = Math.max(
-      0,
-      Math.min(preClimax.length, posSeed % (preClimax.length + 1))
-    );
+    const insertPos = Math.max(0, Math.min(preClimax.length, posSeed % (preClimax.length + 1)));
     preClimax.splice(insertPos, 0, 6);
   }
 
-  // Sécurité finale : si un required manquait malgré tout, s'assurer qu'il soit présent
-  for (const reqId of required) {
-    if (!preClimax.includes(reqId)) {
-      preClimax[preClimax.length - 1] = reqId;
-    }
+  // Sécurité finale : étape 1 garantie si demandée
+  if (requireStep1 && !preClimax.includes(1)) {
+    const replaceIdx = preClimax.findIndex((id) => id !== 6);
+    preClimax[replaceIdx !== -1 ? replaceIdx : preClimax.length - 1] = 1;
   }
 
   return [...preClimax.slice(0, MAX_PRE_CLIMAX), 5];
@@ -220,7 +222,7 @@ export function loadAndRotateSessionVariants(): CapsuleSessionVariants {
       step3: 'classic',
       step4: 'swipe_cards',
       step5: 'classic_scrabble',
-      stepOrder: [1, 2, 3, 4, 7, 5],
+      stepOrder: [1, 2, 3, 4, 7, 8, 9, 5],
       wordRecallMode: 'place_in_context',
     };
   }
@@ -270,7 +272,13 @@ export function describeSessionVariants(
       return isEn ? 'Place old words' : 'Mots en contexte';
     }
     if (stepId === 7) {
-      return isEn ? 'Quick Match' : 'Associations';
+      return isEn ? 'Clue Vault' : 'Coffre';
+    }
+    if (stepId === 8) {
+      return isEn ? 'Speed Blitz' : 'Chrono';
+    }
+    if (stepId === 9) {
+      return isEn ? 'Word Radar' : 'Mot-Mêlé';
     }
     if (stepId === 1) {
       if (options?.isExpressionReview) {
@@ -343,7 +351,7 @@ export function describeSessionVariants(
   };
   const order = normalizeStepOrder(variants.stepOrder, {
     includeRecall: Boolean(options?.wordRecallMode),
-    requireStep1: Boolean(options?.isExpressionReview),
+    requireStep1: true,
   });
   return order.map(labelForStep).join(' • ');
 }

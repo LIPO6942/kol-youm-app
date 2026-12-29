@@ -9,9 +9,13 @@ export interface CapsuleGradingInput {
   step1FirstTry: boolean;
   /** Nombre total de tentatives incorrectes à l'étape 1 (expression / révision 10e capsule) */
   step1Mistakes?: number;
+  /** True si l'étape 2 (mot rare) était présente dans les 5 jeux tirés */
+  hasRareWord?: boolean;
   step2FirstTry: boolean;
   /** Nombre total de tentatives incorrectes / lettres erronées / retournement direct à l'étape 2 */
   step2Mistakes?: number;
+  /** True si l'étape 3 (Brain Gym) était présente dans les 5 jeux tirés */
+  hasBrainGym?: boolean;
   step3FirstTry: boolean;
   /** Nombre d'erreurs sur une séquence logique complète (pénalité progressive : -0,5, -1, -2, -3...) */
   step3OrderMistakes?: number;
@@ -27,11 +31,19 @@ export interface CapsuleGradingInput {
   step6FirstTry?: boolean;
   /** Nombre total de tentatives incorrectes dans le jeu Rappel de mots (étape 6) */
   step6Mistakes?: number;
-  /** True si le jeu Associations Express (étape 7) était présent dans les 5 jeux tirés */
+  /** True si le jeu Coffre à Indices (étape 7) était présent dans les 5 jeux tirés */
   hasMatchingPairs?: boolean;
   step7FirstTry?: boolean;
-  /** Nombre total de mauvaises paires dans Associations Express (étape 7) */
+  /** Nombre total d'erreurs dans Coffre à Indices (étape 7) */
   step7Mistakes?: number;
+  /** True si le jeu Chrono-Flash (étape 8) était présent dans les 5 jeux tirés */
+  hasSpeedBlitz?: boolean;
+  step8FirstTry?: boolean;
+  step8Mistakes?: number;
+  /** True si le jeu Mot-Mêlé Express (étape 9) était présent dans les 5 jeux tirés */
+  hasWordSearch?: boolean;
+  step9FirstTry?: boolean;
+  step9Mistakes?: number;
   scrabbleHintsUsed?: number;
   scrabbleWrongAttempts?: number;
   scrabbleRevealedSolution?: boolean;
@@ -198,6 +210,11 @@ export function getGradeMentionAndAppreciation(
               'Perfect 20/20! Every clue, idiom, and letter clicked.',
               'Masterclass! Zero hesitation, pure precision.',
               'Textbook perfection — ready for a tougher challenge!',
+              'Pure brilliance! Even the red pen stayed in its cap.',
+              'Not a scratch! You sailed through every single trap.',
+              'Gold-standard run — crisp logic and killer vocabulary.',
+              'Unstoppable today! That capsule didn’t stand a chance.',
+              'Smooth, spotless, effortless. Take a bow!',
             ]
           : [
               'Copie parfaite ! Zéro faute du début à la fin.',
@@ -205,6 +222,11 @@ export function getGradeMentionAndAppreciation(
               '20/20 mérité ! Une maîtrise impressionnante à chaque étape.',
               'Chapeau bas : finesse d’analyse et précision absolue.',
               'Perfection totale ! Prêt(e) pour le palier supérieur.',
+              'Éblouissant ! Le stylo rouge n’a même pas eu à sortir.',
+              'Aucune hésitation, que du chirurgical du premier au dernier jeu.',
+              'Du grand art ! La culture générale te va comme un gant.',
+              'Propre, net, impérial : une copie à encadrer.',
+              'Tu as déjoué chaque piège avec une élégance rare !',
             ],
         playfulWithName: (name) =>
           isEn
@@ -212,11 +234,17 @@ export function getGradeMentionAndAppreciation(
                 `Easy ${name}, leave some brains for the rest of us!`,
                 `Flawless ${name}! Frame this one on the fridge.`,
                 `20/20, ${name} — did you peek at the answers?`,
+                `Calm down ${name}, Wikipedia might hire you next!`,
+                `Zero mistakes, ${name}? Are you secretly a dictionary?`,
+                `Show-off alert: ${name} just aced everything!`,
               ]
             : [
                 `Doucement ${name}, tu vas faire jalouser le dictionnaire !`,
                 `Parfait ${name} ! On encadre cette copie ?`,
                 `Zéro faute, ${name}… même pas un soupçon de bluff !`,
+                `Tranquille ${name}, Wikipédia va finir par t’embaucher !`,
+                `On appelle un médecin pour le quiz, ${name} l’a pulvérisé !`,
+                `20/20, ${name} ! Tu carbures au génie pur ou au café double ?`,
               ],
       }),
     };
@@ -234,6 +262,11 @@ export function getGradeMentionAndAppreciation(
               'Impressive command of nuance and vocabulary.',
               'Top-tier effort! Just a hair away from perfection.',
               'Superb focus and quick reasoning throughout.',
+              'Laser-sharp! Only a tiny wobble on the whole course.',
+              'High-flying performance — elegance and wit in action.',
+              'Very slick work; your memory game is elite.',
+              'Almost untouchable today — seriously well played!',
+              'Crisp thinking from the prologue to the final letter.',
             ]
           : [
               'Excellent travail ! Belle rigueur et intuition.',
@@ -241,6 +274,11 @@ export function getGradeMentionAndAppreciation(
               'Une aisance remarquable sur le fond comme sur la forme.',
               'Bravo ! Votre culture et votre flair font la différence.',
               'Magnifique régularité, continuez sur cette belle lancée !',
+              'Un niveau olympique ! À un détail près du sans-faute.',
+              'Tête bien faite et réflexes d’acier — superbe parcours.',
+              'Une copie brillante qui respire la curiosité.',
+              'Quelle maîtrise ! Les pièges n’ont presque rien pu faire.',
+              'Vivement la suite avec un tel élan !',
             ],
         playfulWithName: (name) =>
           isEn
@@ -248,11 +286,17 @@ export function getGradeMentionAndAppreciation(
                 `Sharp as ever, ${name} — pure brainpower!`,
                 `Almost flawless, ${name}! Save some glory for tomorrow.`,
                 `Nice flex, ${name} — barely a single wobble!`,
+                `Whoa ${name}, your neurons woke up choosing greatness!`,
+                `Top shelf, ${name}! That single slip was just for suspense.`,
+                `Respect, ${name} — even the traps clapped on the way out.`,
               ]
             : [
                 `Chapeau ${name}, ton cerveau avait mis le turbo !`,
                 `Presque parfait ${name} — le dictionnaire applaudit.`,
                 `Joli coup ${name}, tu frôles la légende !`,
+                `La petite erreur, ${name}, c’était pour laisser du suspense ?`,
+                `Classe internationale, ${name} ! Les neurones sont en feu.`,
+                `Très fort ${name} — encore un poil et tu détrônais Larousse !`,
               ],
       }),
     };
@@ -270,6 +314,11 @@ export function getGradeMentionAndAppreciation(
               'Solid command of today’s idioms and story clues.',
               'Great instincts! A couple of slips won’t hold you back.',
               'Well done — confident, thoughtful, and consistent.',
+              'Very sharp! The tough twists barely slowed you down.',
+              'Clever work throughout — curiosity clearly pays off.',
+              'Impressive rhythm; you’re cruising right near the top.',
+              'Smooth performance with plenty of smart reads.',
+              'Quality run! One tiny tweak and you’re in 18+ territory.',
             ]
           : [
               'Très bien ! Ensemble solide et maîtrisé.',
@@ -277,6 +326,11 @@ export function getGradeMentionAndAppreciation(
               'Belle intuition sur l’ensemble des défis du jour.',
               'Très bon niveau, seulement quelques légères hésitations.',
               'Travail sérieux et fluide — très encourageant !',
+              'De très beaux réflexes, les subtilités ne t’échappent pas.',
+              'Copie très convaincante, le plaisir d’apprendre se voit.',
+              'Beau tempo ! Quelques détails en moins et tu touches les sommets.',
+              'Solide et inspiré — tu gères comme un chef !',
+              'Une belle performance tout en finesse.',
             ],
         playfulWithName: (name) =>
           isEn
@@ -284,11 +338,17 @@ export function getGradeMentionAndAppreciation(
                 `Nice one, ${name} — your instincts are on point!`,
                 `Strong run, ${name}! That brain’s wide awake today.`,
                 `Smooth sailing, ${name} — dodged almost every trap!`,
+                `Bravo ${name}! Officially smarter than before coffee.`,
+                `Pretty slick, ${name} — detective badge earned!`,
+                `Look at you, ${name}, turning tricky clues into snacks.`,
               ]
             : [
                 `Bien joué ${name}, la mémoire chauffe déjà !`,
                 `Très solide ${name} — un vrai flair de détective !`,
                 `Joli score ${name}, on sent le talent !`,
+                `Pas mal du tout ${name}, même avant le deuxième café !`,
+                `Bien visé ${name} — les pièges commencent à te craindre.`,
+                `Propre ${name}, le bouton « facile » va bientôt te réclamer !`,
               ],
       }),
     };
@@ -306,6 +366,11 @@ export function getGradeMentionAndAppreciation(
               'Respectable score — watch the trickier clues next time.',
               'Good instincts overall, keep sharpening the details.',
               'Balanced run — every capsule strengthens your memory.',
+              'Solid groundwork! A calmer second read unlocks even more.',
+              'Well played! You navigated most twists with poise.',
+              'Nice curiosity today — a few more clues locked in for good.',
+              'Consistent focus; the jump to Very Good is right there.',
+              'Honest, smart work — keep stacking those daily wins.',
             ]
           : [
               'Bien ! Travail sérieux et régulier.',
@@ -313,6 +378,11 @@ export function getGradeMentionAndAppreciation(
               'Jolis réflexes, continuez à affiner les nuances.',
               'Ensemble satisfaisant : vos acquis s’ancrent solidement.',
               'Beau parcours ! Encore un peu d’attention sur les pièges.',
+              'Bien joué ! Tu avances à un rythme très sûr.',
+              'Une bonne dose d’intuition malgré une ou deux feintes.',
+              'Solide ! Le Très Bien est vraiment à portée de main.',
+              'Copie équilibrée et plaisante — bravo pour la constance.',
+              'Bon cap ! La curiosité finit toujours par payer.',
             ],
         playfulWithName: (name) =>
           isEn
@@ -320,11 +390,17 @@ export function getGradeMentionAndAppreciation(
                 `Solid, ${name}! One more coffee and that’s an 18.`,
                 `Good hustle, ${name} — nice dodge on the twists!`,
                 `Respectable, ${name}! Curious mind at work.`,
+                `Cruising along, ${name} — just watch the sneaky traps!`,
+                `Good vibes, ${name}! Your trivia radar is warming up.`,
+                `Nice haul, ${name} — new idioms bagged and tagged!`,
               ]
             : [
                 `Propre ${name} ! Un café de plus et c’était 18 !`,
                 `Bien vu ${name}, jolis réflexes sur les pièges.`,
                 `Joli parcours ${name}, ton radar chauffe !`,
+                `Ça roule ${name} ! Juste deux-trois feintes bien vicieuses.`,
+                `Honnête et futé, ${name} — on valide avec le sourire.`,
+                `Bien défendu ${name}, le mot de demain va trembler !`,
               ],
       }),
     };
@@ -342,6 +418,11 @@ export function getGradeMentionAndAppreciation(
               'You’ve got the core idea; review the idioms once more.',
               'Fair run — curiosity beats haste every time.',
               'Promising base! The next capsule is yours to nail.',
+              'Good fight! Today’s traps were dressed up nicely.',
+              'You kept your footing — a bit more patience will skyrocket this.',
+              'Fair copy! The key story details are already sticking.',
+              'Nice persistence; double-checking clues will win extra points.',
+              'Halfway to mastery — tomorrow’s run will feel smoother.',
             ]
           : [
               'Assez bien ! Attention aux petits pièges.',
@@ -349,6 +430,11 @@ export function getGradeMentionAndAppreciation(
               'Les bases sont là, quelques nuances restent à apprivoiser.',
               'Copie honnête ! Un peu plus de calme paiera vite.',
               'Encourageant — la prochaine sera nettement plus fluide !',
+              'De bonnes idées ! Quelques feintes t’ont pris de vitesse.',
+              'Tu tiens le fil — avec deux secondes de recul, ça décolle.',
+              'Correct ! L’essentiel de l’histoire est bien retenu.',
+              'Persévérant et curieux : exactement le bon état d’esprit.',
+              'Un petit échauffement réussi avant le grand décollage !',
             ],
         playfulWithName: (name) =>
           isEn
@@ -356,11 +442,17 @@ export function getGradeMentionAndAppreciation(
                 `Not bad, ${name}! Those traps played dirty today.`,
                 `Decent run, ${name} — brains need warm-ups too!`,
                 `Fair play, ${name}! Almost outsmarted the twist.`,
+                `Plot twist won a round, ${name} — rematch tomorrow!`,
+                `Chill, ${name}, still sharper than a Monday alarm clock.`,
+                `Respectable, ${name}! Two seconds slower and it’s a 16.`,
               ]
             : [
                 `Pas mal ${name}, les pièges étaient fourbes aujourd’hui !`,
                 `Honnête ${name} ! Le mot final t’a donné du fil à retordre ?`,
                 `Correct ${name} — ton flair est juste en mode sieste.`,
+                `Petite bagarre serrée, ${name} — revanche au prochain tour !`,
+                `Tranquille ${name}, même les détectives vérifient deux fois.`,
+                `Pas grave ${name}, le cerveau faisait juste son échauffement !`,
               ],
       }),
     };
@@ -378,6 +470,11 @@ export function getGradeMentionAndAppreciation(
               'Tough round, good grit finishing it all the way.',
               'Take a quick glance at your Notebook and bounce back!',
               'Every stumble teaches something memorable for next time.',
+              'Above average! That alone counts on a spicy capsule.',
+              'You held the line! Tomorrow’s pace will feel lighter.',
+              'Brave run — tricky wording couldn’t stop you finishing.',
+              'Passed! Revisit today’s idiom once and it’ll stick forever.',
+              'Solid stubbornness — the best learners keep showing up.',
             ]
           : [
               'Moyenne atteinte ! Relisez les explications pour ancrer ces acquis.',
@@ -385,6 +482,11 @@ export function getGradeMentionAndAppreciation(
               'C’est en trébuchant qu’on mémorise vraiment les expressions rares !',
               'Persévérez : le déclic arrive très vite au fil des capsules.',
               'Un petit coup d’œil au Carnet et la prochaine brillera !',
+              'Validé ! Sur une capsule aussi épicée, ça compte déjà.',
+              'Tu n’as rien lâché, et c’est ça qui fait la différence.',
+              'Moyenne en poche ! Un mini-rappel suffira pour tout ancrer.',
+              'Belle ténacité malgré des indices bien malicieux.',
+              'C’est le métier qui rentre — la courbe va vite remonter !',
             ],
         playfulWithName: (name) =>
           isEn
@@ -392,11 +494,17 @@ export function getGradeMentionAndAppreciation(
                 `Phew, ${name} — passed with style and suspense!`,
                 `Tough one, ${name}! Feels like a Monday quiz.`,
                 `You made it, ${name}! Comeback arc starts now.`,
+                `Photo finish, ${name} — still counts as a win!`,
+                `Barely escaped the trap dungeon, ${name}. Respect!`,
+                `Okay ${name}, that one clearly wrote its own rules.`,
               ]
             : [
                 `Ça passe ${name} ! Ambiance capsule du lundi matin.`,
                 `Ouf ${name}, sauvée de justesse — mais c’est validé !`,
                 `Bien battu(e) ${name}, la revanche arrive vite !`,
+                `Arrivée à la photo-finish, ${name} — et ça compte !`,
+                `Celle-là était pimentée, ${name}, respect d’avoir fini !`,
+                `Bon, ${name}, on va dire que c’était un tour de chauffe !`,
               ],
       }),
     };
@@ -412,12 +520,24 @@ export function getGradeMentionAndAppreciation(
             'Don’t mind the score! What matters is every new word you unlocked.',
             'Rough ride today, but finishing strong shows real persistence.',
             'Save these tricky idioms in mind — your comeback starts tomorrow.',
+            'Bumpy road, bright horizon — every expert had days like this.',
+            'The puzzles played hardball today! You still added great lore.',
+            'Reset, breathe, and watch the next capsule click effortlessly.',
+            'No stress — curious minds bounce back stronger every single time.',
+            'You stayed until the end, and that already beats skipping it.',
+            'Consider this your plot-twist origin story before the comeback!',
           ]
         : [
             'Séance difficile — la prochaine sera adaptée pour vous relancer en douceur.',
             'Ne vous arrêtez pas au chiffre : vous venez d’ajouter de vraies pépites !',
             'Courage ! Finir une capsule exigeante forge la mémoire durable.',
             'Peut mieux faire, persévère : le rebond est tout proche !',
+            'Les énigmes avaient la main lourde aujourd’hui — rien de grave.',
+            'Une petite tempête passagère, le beau temps revient vite !',
+            'Le plus dur est fait : tu as découvert l’histoire et l’expression.',
+            'Pas de panique, même les champions ratent un virage de temps en temps.',
+            'Tu es allé(e) jusqu’au bout, et ça vaut déjà une médaille d’endurance.',
+            'Ce score n’est qu’un tremplin pour la belle remontée de demain !',
           ],
       playfulWithName: (name) =>
         isEn
@@ -425,11 +545,17 @@ export function getGradeMentionAndAppreciation(
               `Ouch, ${name} — rough twist, comeback tomorrow!`,
               `Chin up, ${name}! Even geniuses whiff a round.`,
               `Forget the score, ${name} — cool words unlocked!`,
+              `Okay ${name}, let’s blame the algorithm and blame-free reset!`,
+              `Plot armor took a nap, ${name}. Tomorrow we strike back!`,
+              `Official diagnosis, ${name}: acute case of sneaky-capsule-itis.`,
             ]
           : [
               `Aïe ${name}, celle-là était piégée — revanche demain !`,
               `Courage ${name}, même les génies ont un jour sans !`,
               `Oublie le chiffre ${name}, garde les pépites !`,
+              `Chut ${name}, on dira que c’était un test secret de l’appli.`,
+              `Ton cerveau était clairement en mode week-end, ${name} !`,
+              `Pas grave ${name} — demain on débarque avec un café triple !`,
             ],
     }),
   };
@@ -444,8 +570,10 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     language,
     step1FirstTry,
     step1Mistakes,
+    hasRareWord = true,
     step2FirstTry,
     step2Mistakes,
+    hasBrainGym = true,
     step3FirstTry,
     step3OrderMistakes,
     step3Mistakes,
@@ -459,6 +587,12 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     hasMatchingPairs = false,
     step7FirstTry = true,
     step7Mistakes,
+    hasSpeedBlitz = false,
+    step8FirstTry = true,
+    step8Mistakes,
+    hasWordSearch = false,
+    step9FirstTry = true,
+    step9Mistakes,
     scrabbleHintsUsed = 0,
     scrabbleWrongAttempts = 0,
     scrabbleRevealedSolution = false,
@@ -479,27 +613,31 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     deduction += effectiveStep1Mistakes * 1;
   }
 
-  // Étape 2 : chaque lettre/choix erroné ou retournement direct sans répondre retire 1 pt
-  const effectiveStep2Mistakes =
-    typeof step2Mistakes === 'number' && step2Mistakes > 0
-      ? Math.floor(step2Mistakes)
-      : !step2FirstTry
-        ? 1
-        : 0;
-  if (effectiveStep2Mistakes > 0) {
-    deduction += effectiveStep2Mistakes * 1;
+  // Étape 2 : chaque lettre/choix erroné ou retournement direct sans répondre retire 1 pt (uniquement si tirée)
+  if (hasRareWord) {
+    const effectiveStep2Mistakes =
+      typeof step2Mistakes === 'number' && step2Mistakes > 0
+        ? Math.floor(step2Mistakes)
+        : !step2FirstTry
+          ? 1
+          : 0;
+    if (effectiveStep2Mistakes > 0) {
+      deduction += effectiveStep2Mistakes * 1;
+    }
   }
 
   // Étape 3 : séquence logique (pénalité progressive) OU élimination/grille (1 pt par erreur) + indice 50/50 (−0,5 pt)
-  if (typeof step3OrderMistakes === 'number' && step3OrderMistakes > 0) {
-    deduction += computeOrderSequencePenalty(step3OrderMistakes);
-  } else if (typeof step3Mistakes === 'number' && step3Mistakes > 0) {
-    deduction += Math.floor(step3Mistakes) * 1;
-  } else if (!step3FirstTry) {
-    deduction += 1;
-  }
-  if (step3FiftyFiftyUsed) {
-    deduction += 0.5;
+  if (hasBrainGym) {
+    if (typeof step3OrderMistakes === 'number' && step3OrderMistakes > 0) {
+      deduction += computeOrderSequencePenalty(step3OrderMistakes);
+    } else if (typeof step3Mistakes === 'number' && step3Mistakes > 0) {
+      deduction += Math.floor(step3Mistakes) * 1;
+    } else if (!step3FirstTry) {
+      deduction += 1;
+    }
+    if (step3FiftyFiftyUsed) {
+      deduction += 0.5;
+    }
   }
 
   // Étape 6 (Rappel de mots) : chaque tentative incorrecte retire 1 pt
@@ -515,7 +653,7 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
     }
   }
 
-  // Étape 7 (Associations Express) : chaque mauvaise paire retire 1 pt
+  // Étape 7 (Coffre à Indices) : chaque code erroné retire 1 pt
   if (hasMatchingPairs) {
     const effectiveStep7Mistakes =
       typeof step7Mistakes === 'number' && step7Mistakes > 0
@@ -525,6 +663,32 @@ export function computeCapsuleSchoolGrade(input: CapsuleGradingInput): CapsuleSc
           : 0;
     if (effectiveStep7Mistakes > 0) {
       deduction += effectiveStep7Mistakes * 1;
+    }
+  }
+
+  // Étape 8 (Chrono-Flash) : chaque erreur ou délai expiré retire 1 pt
+  if (hasSpeedBlitz) {
+    const effectiveStep8Mistakes =
+      typeof step8Mistakes === 'number' && step8Mistakes > 0
+        ? Math.floor(step8Mistakes)
+        : !step8FirstTry
+          ? 1
+          : 0;
+    if (effectiveStep8Mistakes > 0) {
+      deduction += effectiveStep8Mistakes * 1;
+    }
+  }
+
+  // Étape 9 (Mot-Mêlé Express) : chaque mauvaise ligne ou indice retire 1 pt
+  if (hasWordSearch) {
+    const effectiveStep9Mistakes =
+      typeof step9Mistakes === 'number' && step9Mistakes > 0
+        ? Math.floor(step9Mistakes)
+        : !step9FirstTry
+          ? 1
+          : 0;
+    if (effectiveStep9Mistakes > 0) {
+      deduction += effectiveStep9Mistakes * 1;
     }
   }
 

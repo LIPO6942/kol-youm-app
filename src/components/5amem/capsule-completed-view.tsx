@@ -214,23 +214,34 @@ Mot clé : "${record.scrabbleWord}"${record.schoolGrade ? `\nNote : ${formatScho
             <button
               type="button"
               onClick={() => setDetailModalRecord(record)}
-              className="w-full text-left p-3.5 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.05] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.08] border border-slate-900/[0.08] dark:border-white/10 space-y-2 relative z-10 backdrop-blur-md transition-colors cursor-pointer group"
+              className="w-full text-left p-4 rounded-2xl bg-gradient-to-br from-sky-500/[0.09] via-white/60 to-blue-500/[0.08] dark:from-sky-500/[0.14] dark:via-slate-900/60 dark:to-blue-500/[0.12] hover:brightness-[1.03] border border-sky-500/25 space-y-2.5 relative z-10 backdrop-blur-md transition-all cursor-pointer group"
             >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-2 font-headline font-black text-blue-700 dark:text-blue-300 min-w-0 truncate">
-                  <Gem className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{record.rareWord.word}</span>
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 group-hover:text-blue-600 dark:group-hover:text-blue-300">
-                  <span>{isEn ? 'Details' : 'Voir détails'}</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </span>
+              {/* Expression du jour mise en vedette */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isEn ? 'Expression of the Day' : 'Expression du Jour'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 group-hover:text-sky-600 dark:group-hover:text-sky-300">
+                    <span>{isEn ? 'Details' : 'Voir détails'}</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <p className="text-sm sm:text-base font-headline font-black text-slate-900 dark:text-white leading-snug">
+                  « {record.expression.phrase} »
+                </p>
+                {record.expression.meaning && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                    {record.expression.meaning}
+                  </p>
+                )}
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-200 pt-1.5 border-t border-slate-900/10 dark:border-white/10">
-                <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                  <MessageCircle className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0" />
-                  <span className="truncate">« {record.expression.phrase} »</span>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-200 pt-2 border-t border-slate-900/10 dark:border-white/10">
+                <span className="inline-flex items-center gap-1.5 font-bold text-blue-700 dark:text-blue-300 min-w-0 truncate">
+                  <Gem className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{record.rareWord.word}</span>
                 </span>
                 <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tracking-wider shrink-0 inline-flex items-center gap-1">
                   <Puzzle className="h-3 w-3" />

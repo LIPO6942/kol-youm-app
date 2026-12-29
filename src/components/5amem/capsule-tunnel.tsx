@@ -24,7 +24,9 @@ import {
   BookOpen,
   Compass,
   Layers,
-  Link2,
+  KeyRound,
+  Timer,
+  Grid3X3,
 } from 'lucide-react';
 import SpecialBadgePill from './special-badge-pill';
 import SchoolGradeStamp from './school-grade-stamp';
@@ -43,7 +45,9 @@ import StepWordRecall from './step-word-recall';
 import StepRareWordCard from './step-rareword-card';
 import StepBrainGymPuzzle from './step-braingym-puzzle';
 import StepSwipeQuiz from './step-swipe-quiz';
-import StepMatchingPairs from './step-matching-pairs';
+import StepCipherVault from './step-cipher-vault';
+import StepSpeedBlitz from './step-speed-blitz';
+import StepWordSearch from './step-word-search';
 import WordRevealText from './word-reveal-text';
 import WatchedMovieMemoryPanel from './watched-movie-memory-panel';
 import { soundFX } from '@/lib/5amem/sound-fx';
@@ -78,8 +82,22 @@ const STEPS_META = [
   { id: 4, labelFr: 'Réflexe', labelEn: 'Reflex', icon: Zap, orb: 'bg-violet-500/20' },
   { id: 5, labelFr: 'Climax', labelEn: 'Climax', icon: Puzzle, orb: 'bg-emerald-400/20' },
   { id: 6, labelFr: 'Mémoire', labelEn: 'Recall', icon: Layers, orb: 'bg-amber-400/20' },
-  { id: 7, labelFr: 'Paires', labelEn: 'Match', icon: Link2, orb: 'bg-cyan-400/20' },
+  { id: 7, labelFr: 'Coffre', labelEn: 'Vault', icon: KeyRound, orb: 'bg-cyan-400/20' },
+  { id: 8, labelFr: 'Chrono', labelEn: 'Blitz', icon: Timer, orb: 'bg-amber-400/20' },
+  { id: 9, labelFr: 'Mot-Mêlé', labelEn: 'Radar', icon: Grid3X3, orb: 'bg-fuchsia-400/20' },
 ];
+
+function sanitizePrologueContext(rawContext?: string | null, targetWord?: string | null): string {
+  const clean = String(rawContext || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const target = String(targetWord || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z]/g, '');
+  if (target.length < 4) return clean;
+  const rx = new RegExp(`\\b${target}\\b`, 'gi');
+  return clean.replace(rx, '•••');
+}
 
 export default function CapsuleTunnel({
   capsule,
@@ -105,17 +123,23 @@ export default function CapsuleTunnel({
   const hasWordRecall = Boolean(capsule.wordRecall);
   const orderedStepIds = normalizeStepOrder(variants.stepOrder, {
     includeRecall: hasWordRecall,
-    requireStep1: Boolean(capsule.expressionReview),
+    requireStep1: true,
   });
   const totalSteps = orderedStepIds.length;
   const skippedStepIds = [1, 2, 3, 4, ...(hasWordRecall ? [6] : [])].filter(
     (id) => !orderedStepIds.includes(id)
   );
-  const step7Position = orderedStepIds.indexOf(7);
-  const priorBeforeStep7 =
-    step7Position > 0
-      ? orderedStepIds.slice(0, step7Position).filter((id) => id !== 5 && id !== 7)
-      : [];
+  const prologueContext = sanitizePrologueContext(
+    capsule.climax.storyContext || capsule.expression?.howToUse?.context || capsule.tagline,
+    capsule.climax.targetWord
+  );
+  const prologueTitle =
+    capsule.climax.storyTitle &&
+    (!capsule.climax.targetWord ||
+      capsule.climax.targetWord.length < 4 ||
+      !capsule.climax.storyTitle.toLowerCase().includes(capsule.climax.targetWord.toLowerCase()))
+      ? capsule.climax.storyTitle
+      : capsule.theme;
   const getStepMeta = (id: number) => {
     const base = STEPS_META.find((s) => s.id === id) || STEPS_META[0];
     if (id === 1 && capsule.expressionReview) {
@@ -133,6 +157,8 @@ export default function CapsuleTunnel({
   const orderedMeta = orderedStepIds.map(getStepMeta);
 
   // currentStep = index 1..totalSteps dans orderedStepIds (1 = 1re étape de la session)
+  const [showPrologue, setShowPrologue] = useState(Boolean(prologueContext));
+  const [showContextDrawer, setShowContextDrawer] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [maxStepReached, setMaxStepReached] = useState(1);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -144,6 +170,8 @@ export default function CapsuleTunnel({
   const [step4Done, setStep4Done] = useState(false);
   const [step6Done, setStep6Done] = useState(false);
   const [step7Done, setStep7Done] = useState(false);
+  const [step8Done, setStep8Done] = useState(false);
+  const [step9Done, setStep9Done] = useState(false);
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
   const [showWordExplanation, setShowWordExplanation] = useState(false);
@@ -161,6 +189,10 @@ export default function CapsuleTunnel({
     step6Mistakes: 0,
     step7FirstTry: true,
     step7Mistakes: 0,
+    step8FirstTry: true,
+    step8Mistakes: 0,
+    step9FirstTry: true,
+    step9Mistakes: 0,
     step4CorrectCount: 3,
     step4TotalCount: 3,
     scrabbleHintsUsed: 0,
@@ -205,6 +237,8 @@ export default function CapsuleTunnel({
       | 'step3FirstTry'
       | 'step6FirstTry'
       | 'step7FirstTry'
+      | 'step8FirstTry'
+      | 'step9FirstTry'
       | 'step4',
     firstTry: boolean,
     setter: (v: boolean) => void,
@@ -219,12 +253,16 @@ export default function CapsuleTunnel({
         if (stepKey === 'step3FirstTry') performanceRef.current.step3Mistakes = count;
         if (stepKey === 'step6FirstTry') performanceRef.current.step6Mistakes = count;
         if (stepKey === 'step7FirstTry') performanceRef.current.step7Mistakes = count;
+        if (stepKey === 'step8FirstTry') performanceRef.current.step8Mistakes = count;
+        if (stepKey === 'step9FirstTry') performanceRef.current.step9Mistakes = count;
       } else if (!firstTry) {
         if (stepKey === 'step1FirstTry') performanceRef.current.step1Mistakes = Math.max(1, performanceRef.current.step1Mistakes);
         if (stepKey === 'step2FirstTry') performanceRef.current.step2Mistakes = Math.max(1, performanceRef.current.step2Mistakes);
         if (stepKey === 'step3FirstTry') performanceRef.current.step3Mistakes = Math.max(1, performanceRef.current.step3Mistakes);
         if (stepKey === 'step6FirstTry') performanceRef.current.step6Mistakes = Math.max(1, performanceRef.current.step6Mistakes);
         if (stepKey === 'step7FirstTry') performanceRef.current.step7Mistakes = Math.max(1, performanceRef.current.step7Mistakes);
+        if (stepKey === 'step8FirstTry') performanceRef.current.step8Mistakes = Math.max(1, performanceRef.current.step8Mistakes);
+        if (stepKey === 'step9FirstTry') performanceRef.current.step9Mistakes = Math.max(1, performanceRef.current.step9Mistakes);
       }
     }
     setter(true);
@@ -280,8 +318,10 @@ export default function CapsuleTunnel({
       language: lang,
       step1FirstTry: perf.step1FirstTry,
       step1Mistakes: perf.step1Mistakes,
+      hasRareWord: orderedStepIds.includes(2),
       step2FirstTry: perf.step2FirstTry,
       step2Mistakes: perf.step2Mistakes,
+      hasBrainGym: orderedStepIds.includes(3),
       step3FirstTry: perf.step3FirstTry,
       step3OrderMistakes: perf.step3OrderMistakes,
       step3Mistakes: perf.step3Mistakes,
@@ -295,6 +335,12 @@ export default function CapsuleTunnel({
       hasMatchingPairs: orderedStepIds.includes(7),
       step7FirstTry: perf.step7FirstTry,
       step7Mistakes: perf.step7Mistakes,
+      hasSpeedBlitz: orderedStepIds.includes(8),
+      step8FirstTry: perf.step8FirstTry,
+      step8Mistakes: perf.step8Mistakes,
+      hasWordSearch: orderedStepIds.includes(9),
+      step9FirstTry: perf.step9FirstTry,
+      step9Mistakes: perf.step9Mistakes,
       scrabbleHintsUsed: perf.scrabbleHintsUsed,
       scrabbleWrongAttempts: perf.scrabbleWrongAttempts,
       scrabbleRevealedSolution: perf.scrabbleRevealedSolution,
@@ -366,12 +412,15 @@ export default function CapsuleTunnel({
   const nextGameMeta = nextGameId !== undefined ? getStepMeta(nextGameId) : undefined;
   const currentMeta = orderedMeta[currentStep - 1] || getStepMeta(1);
   const canContinue =
+    showPrologue ||
     (activeGameId === 1 && step1Done) ||
     (activeGameId === 2 && step2Done) ||
     (activeGameId === 3 && step3Done) ||
     (activeGameId === 4 && step4Done) ||
     (activeGameId === 6 && step6Done) ||
-    (activeGameId === 7 && step7Done);
+    (activeGameId === 7 && step7Done) ||
+    (activeGameId === 8 && step8Done) ||
+    (activeGameId === 9 && step9Done);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-100/80 dark:bg-slate-950/85 backdrop-blur-2xl flex flex-col justify-between overflow-hidden">
@@ -456,13 +505,25 @@ export default function CapsuleTunnel({
         </div>
       </header>
 
-      {/* ── BANDEAU THÈME ── */}
+      {/* ── BANDEAU THÈME + RAPPEL CONTEXTE ── */}
       <div className="relative z-10 py-1 px-4 text-center shrink-0 flex flex-col items-center gap-0.5">
         {capsule.specialBadge && <SpecialBadgePill badge={capsule.specialBadge} compact />}
-        <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 tracking-wider uppercase flex items-center justify-center gap-1.5">
-          <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-          <span>{isBonus ? `${isEn ? 'Bonus Capsule' : 'Capsule Bonus'} • ${capsule.theme}` : capsule.theme}</span>
-        </p>
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 tracking-wider uppercase flex items-center justify-center gap-1.5">
+            <Sparkles className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+            <span>{isBonus ? `${isEn ? 'Bonus Capsule' : 'Capsule Bonus'} • ${capsule.theme}` : capsule.theme}</span>
+          </p>
+          {!showPrologue && prologueContext && (
+            <button
+              type="button"
+              onClick={() => setShowContextDrawer((v) => !v)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[9.5px] font-bold text-emerald-800 dark:text-emerald-200 cursor-pointer transition-colors"
+            >
+              <Compass className="h-2.5 w-2.5" />
+              <span>{showContextDrawer ? (isEn ? 'Hide context' : 'Fermer') : (isEn ? 'Context' : 'Contexte')}</span>
+            </button>
+          )}
+        </div>
         {capsule.tagline && (
           <p className="text-[11px] italic font-serif text-slate-500 dark:text-slate-300 line-clamp-1">
             « {capsule.tagline} »
@@ -474,13 +535,99 @@ export default function CapsuleTunnel({
             <SchoolGradeStamp grade={lastSchoolGrade} language={lang} compact mini />
           </div>
         )}
+        <AnimatePresence>
+          {!showPrologue && showContextDrawer && prologueContext && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="w-full max-w-md overflow-hidden mt-1"
+            >
+              <div className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-left text-[11px] leading-snug text-slate-800 dark:text-slate-100 backdrop-blur-md">
+                <p className="font-bold text-emerald-800 dark:text-emerald-200 text-[10px] uppercase tracking-wider mb-0.5">
+                  {prologueTitle}
+                  {capsule.climax.imageCaption ? ` • ${capsule.climax.imageCaption}` : ''}
+                </p>
+                <p>{prologueContext}</p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* ── CONTENU CENTRAL ── */}
       <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-3 max-w-xl mx-auto w-full flex flex-col">
         <div className="w-full my-auto py-1">
           <AnimatePresence mode="wait">
-            {activeGameId === 1 && (
+            {showPrologue && (
+              <motion.div
+                key="prologue"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.24 }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-center">
+                  <Badge className="bg-emerald-500/12 text-emerald-800 dark:text-emerald-200 border-emerald-500/30 backdrop-blur-md text-[10px] uppercase font-bold gap-1.5">
+                    <Compass className="h-3 w-3" />
+                    <span>{isEn ? 'Prologue • Story Context' : 'Prologue • Mise en contexte'}</span>
+                  </Badge>
+                </div>
+
+                <Card className="rounded-3xl bg-white/80 dark:bg-slate-900/70 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_36px_rgba(16,185,129,0.12)] overflow-hidden">
+                  <div className="relative h-32 sm:h-36 w-full bg-slate-900 overflow-hidden">
+                    <img
+                      src={capsule.heroImageUrl || imgSrc}
+                      alt={prologueTitle}
+                      onError={() => setImgSrc('/images/5amem/anecdote-fallback.jpg')}
+                      className="w-full h-full object-cover object-center opacity-90"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />
+                    {capsule.climax.imageCaption && (
+                      <span className="absolute bottom-2 left-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-white/10 text-[10px] text-slate-800 dark:text-slate-200 font-semibold">
+                        <Camera className="h-2.5 w-2.5" />
+                        <span>{capsule.climax.imageCaption}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-4 sm:p-5 pt-2 space-y-3 text-center">
+                    <div className="space-y-1">
+                      <h3 className="text-lg sm:text-xl font-headline font-black text-slate-900 dark:text-white leading-snug">
+                        {prologueTitle}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed text-left bg-emerald-500/[0.07] border border-emerald-500/20 rounded-2xl p-3">
+                        {prologueContext}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-1.5 flex-wrap pt-0.5">
+                      {orderedMeta.map((step, i) => {
+                        const Icon = step.icon;
+                        return (
+                          <span
+                            key={`intro_${step.id}_${i}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.07] border border-slate-900/[0.08] dark:border-white/10 text-[10px] font-bold text-slate-700 dark:text-slate-200"
+                          >
+                            <Icon className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                            <span>{isEn ? step.labelEn : step.labelFr}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {isEn
+                        ? 'Keep this backdrop in mind — you can re-open it anytime using the Context button above.'
+                        : 'Garde ce décor en tête : tu pourras le rouvrir à tout moment avec le bouton Contexte.'}
+                    </p>
+                  </div>
+                </Card>
+              </motion.div>
+            )}
+
+            {!showPrologue && activeGameId === 1 && (
               <motion.div
                 key="step_1"
                 initial={{ opacity: 0, x: 24 }}
@@ -511,7 +658,7 @@ export default function CapsuleTunnel({
               </motion.div>
             )}
 
-            {activeGameId === 2 && (
+            {!showPrologue && activeGameId === 2 && (
               <motion.div
                 key="step_2"
                 initial={{ opacity: 0, x: 24 }}
@@ -531,7 +678,7 @@ export default function CapsuleTunnel({
               </motion.div>
             )}
 
-            {activeGameId === 3 && (
+            {!showPrologue && activeGameId === 3 && (
               <motion.div
                 key="step_3"
                 initial={{ opacity: 0, x: 24 }}
@@ -557,7 +704,7 @@ export default function CapsuleTunnel({
               </motion.div>
             )}
 
-            {activeGameId === 4 && (
+            {!showPrologue && activeGameId === 4 && (
               <motion.div
                 key="step_4"
                 initial={{ opacity: 0, x: 24 }}
@@ -581,7 +728,7 @@ export default function CapsuleTunnel({
               </motion.div>
             )}
 
-            {activeGameId === 6 && capsule.wordRecall && (
+            {!showPrologue && activeGameId === 6 && capsule.wordRecall && (
               <motion.div
                 key="step_6"
                 initial={{ opacity: 0, x: 24 }}
@@ -600,7 +747,7 @@ export default function CapsuleTunnel({
               </motion.div>
             )}
 
-            {activeGameId === 7 && (
+            {!showPrologue && activeGameId === 7 && (
               <motion.div
                 key="step_7"
                 initial={{ opacity: 0, x: 24 }}
@@ -608,11 +755,10 @@ export default function CapsuleTunnel({
                 exit={{ opacity: 0, x: -24 }}
                 transition={{ duration: 0.24 }}
               >
-                <StepMatchingPairs
-                  key={`${capsule.id}_match_${lang}`}
+                <StepCipherVault
+                  key={`${capsule.id}_vault_${lang}`}
                   capsule={capsule}
                   skippedStepIds={skippedStepIds}
-                  priorStepIds={priorBeforeStep7}
                   bannerImageUrl={capsule.stepImages?.step3}
                   language={lang}
                   onSolved={(firstTry, mistakesCount) =>
@@ -622,7 +768,48 @@ export default function CapsuleTunnel({
               </motion.div>
             )}
 
-            {activeGameId === 5 && (
+            {!showPrologue && activeGameId === 8 && (
+              <motion.div
+                key="step_8"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepSpeedBlitz
+                  key={`${capsule.id}_blitz_${lang}`}
+                  capsule={capsule}
+                  skippedStepIds={skippedStepIds}
+                  bannerImageUrl={capsule.stepImages?.step4}
+                  language={lang}
+                  onSolved={(firstTry, mistakesCount) =>
+                    registerStepSolved('step8FirstTry', firstTry, setStep8Done, mistakesCount)
+                  }
+                />
+              </motion.div>
+            )}
+
+            {!showPrologue && activeGameId === 9 && (
+              <motion.div
+                key="step_9"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24 }}
+              >
+                <StepWordSearch
+                  key={`${capsule.id}_radar_${lang}`}
+                  capsule={capsule}
+                  bannerImageUrl={capsule.stepImages?.step2}
+                  language={lang}
+                  onSolved={(firstTry, mistakesCount) =>
+                    registerStepSolved('step9FirstTry', firstTry, setStep9Done, mistakesCount)
+                  }
+                />
+              </motion.div>
+            )}
+
+            {!showPrologue && activeGameId === 5 && (
               <motion.div
                 key="step_5"
                 initial={{ opacity: 0, x: 24 }}
@@ -823,14 +1010,26 @@ export default function CapsuleTunnel({
           variant="outline"
           size="sm"
           onClick={handlePrevStep}
-          disabled={currentStep === 1}
+          disabled={showPrologue || currentStep === 1}
           className="h-11 rounded-2xl text-xs gap-1 bg-white/70 dark:bg-white/5 border-slate-200 dark:border-white/15 px-3.5"
         >
           <ArrowLeft className="h-4 w-4" />
           <span className="hidden sm:inline">{isEn ? 'Back' : 'Précédent'}</span>
         </Button>
 
-        {currentStep < totalSteps ? (
+        {showPrologue ? (
+          <Button
+            type="button"
+            onClick={() => {
+              soundFX.playTileClick();
+              setShowPrologue(false);
+            }}
+            className="h-11 flex-1 sm:flex-initial rounded-2xl px-6 text-xs font-bold gap-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600 hover:brightness-110 text-white shadow-md active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <span>{isEn ? 'Let’s play' : 'C’est parti'}</span>
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        ) : currentStep < totalSteps ? (
           <Button
             type="button"
             onClick={handleNextStep}

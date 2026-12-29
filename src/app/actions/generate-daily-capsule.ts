@@ -1250,6 +1250,7 @@ Theme:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.$
 Level:${levelShortEn}. NEVER repeat/paraphrase:${banSummaryEn || 'none'}.
 Rules:
 - One true surprising non-cliché story across all 5 steps (never cite Tunisia as traveled).
+- SELF-CONTAINED CONTEXT: climax.storyContext MUST clearly introduce who/where/when and the twist in 1-2 crisp non-spoiler sentences (never leak targetWord); every brainGym prompt & flashQuiz card MUST name its subject explicitly so it makes sense on its own.
 - NEVER fabricate scenes, dishes, quotes, awards, or country ties in a real film, series, or historical event; state only 100% verified real facts (and NEVER claim an unrelated dish appears in a movie).
 - Strictly standard English dictionary words (NO foreign/Aztec/Latin/placeholders for rareWord.word or targetWord).
 - Exact grammar & tense match: beforeBlank+dialogueTarget+afterBlank=speakerB.text; both distractorExpressions match tense/person/case.
@@ -1262,6 +1263,7 @@ Thème:"${chosenTheme}" | Angle:"${chosenCreativeAngle}" | Seed:${sessionNonce}.
 Niveau:${levelShortFr}. INTERDIT (répéter/sujet proche):${banSummaryFr || 'aucun'}.
 Règles:
 - Une histoire vraie insolite et vérifiable en fil rouge sur les 5 étapes (jamais la Tunisie comme pays visité).
+- CONTEXTE CLAIR & JEUX AUTONOMES : climax.storyContext doit poser clairement qui/où/quand et le fait insolite en 1-2 phrases sans spoiler ni targetWord ; chaque énoncé brainGym et carte flashQuiz doit nommer explicitement son sujet pour être compris même hors ordre.
 - N'INVENTE JAMAIS de scène, plat, citation, récompense ou lien avec un pays dans un vrai film, une série ou un fait historique ; reste strictement factuel et vérifié.
 - Mots français purs du dictionnaire uniquement (pas de mot étranger/aztèque/latin/placeholder pour rareWord.word ni targetWord).
 - Accords & conjugaison parfaits: beforeBlank+dialogueTarget+afterBlank=speakerB.text; 2 distractorExpressions au même temps/personne/casse.

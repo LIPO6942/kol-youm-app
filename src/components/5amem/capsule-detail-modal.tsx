@@ -122,6 +122,20 @@ export default function CapsuleDetailModal({
             <SchoolGradeStamp grade={record.schoolGrade} language={lang} />
           )}
 
+          {/* Expression du jour mise en vedette */}
+          <div className="p-3.5 rounded-2xl bg-gradient-to-br from-sky-500/12 to-blue-500/[0.07] border border-sky-500/30 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>{isEn ? 'Expression of the Day' : 'Expression du Jour'}</span>
+            </div>
+            <p className="text-base font-headline font-black text-slate-900 dark:text-white leading-snug">
+              « {record.expression?.phrase} »
+            </p>
+            <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+              {record.expression?.meaning}
+            </p>
+          </div>
+
           {/* Mot rare */}
           <div className="p-3 rounded-2xl bg-blue-500/[0.07] border border-blue-500/20 space-y-1">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
@@ -133,20 +147,6 @@ export default function CapsuleDetailModal({
             </p>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
               {record.rareWord?.definition}
-            </p>
-          </div>
-
-          {/* Expression */}
-          <div className="p-3 rounded-2xl bg-sky-500/[0.07] border border-sky-500/20 space-y-1">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
-              <MessageCircle className="h-3.5 w-3.5" />
-              <span>{isEn ? 'Idiom' : 'Expression'}</span>
-            </div>
-            <p className="font-bold text-slate-900 dark:text-white">
-              « {record.expression?.phrase} »
-            </p>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              {record.expression?.meaning}
             </p>
           </div>
 
