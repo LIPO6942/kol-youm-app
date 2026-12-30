@@ -104,6 +104,8 @@ export function selectSmartWardrobeOutfit(
 
 export function buildVirtualTryOnCacheKey(params: {
   fullBodyPhotoUrl: string;
+  closeupPhotoUrl?: string | null;
+  useCloseupFace?: boolean;
   hautId?: string | null;
   basId?: string | null;
   chaussuresId?: string | null;
@@ -113,13 +115,18 @@ export function buildVirtualTryOnCacheKey(params: {
   heightCm?: number;
   weightKg?: number;
 }): string {
+  const faceToken =
+    params.useCloseupFace && params.closeupPhotoUrl
+      ? `face_${params.closeupPhotoUrl.length}_${params.closeupPhotoUrl.slice(-24)}`
+      : 'noface';
   const raw = [
-    'vto_v1',
+    'vto_v2',
     params.qualityMode || 'max_fidelity',
     params.dayPace || '',
     params.occasion || '',
     buildBodyProfileCacheToken(params.heightCm, params.weightKg),
-    params.fullBodyPhotoUrl.slice(-48),
+    `body_${params.fullBodyPhotoUrl.length}_${params.fullBodyPhotoUrl.slice(-32)}`,
+    faceToken,
     params.hautId || 'none',
     params.basId || 'none',
     params.chaussuresId || 'none',
@@ -144,6 +151,8 @@ export function buildVirtualTryOnPrompt(params: {
   occasion?: string;
   weatherLabel?: string;
   slots: TryOnPromptSlot[];
+  faceInputIndex?: number;
+  extraShoeDescription?: string;
   accessoryNote?: string;
   heightCm?: number;
   weightKg?: number;
@@ -178,11 +187,14 @@ export function buildVirtualTryOnPrompt(params: {
     return `Replace their footwear with the exact shoes shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact color, sole, laces, and shape.`;
   });
 
+  const hasShoePhoto = params.slots.some((s) => s.role === 'chaussures');
   const missingGarmentGuard = !params.slots.some((s) => s.role === 'bas')
     ? 'Keep natural tailored trousers matching the outfit style.'
-    : !params.slots.some((s) => s.role === 'chaussures')
-      ? 'Keep clean leather footwear matching the outfit style.'
-      : '';
+    : !hasShoePhoto && params.extraShoeDescription?.trim()
+      ? `Footwear: wear clean shoes matching this description: ${params.extraShoeDescription.trim()}.`
+      : !hasShoePhoto
+        ? 'Keep clean leather footwear matching the outfit style.'
+        : '';
 
   const scene = isWorkdaySmart
     ? isCloudyOrRain
@@ -205,16 +217,31 @@ export function buildVirtualTryOnPrompt(params: {
     ? `SILHOUETTE MATCH: Keep garments tailored naturally to the user's real build (${silhouetteCue}) without slimming or altering body proportions.`
     : '';
 
+  const hasCloseupFace = typeof params.faceInputIndex === 'number';
+  const identityLine = hasCloseupFace
+    ? `PRIMARY FACE IDENTITY LOCK (CRITICAL): Take the exact face, facial geometry, eyes, eyebrows, nose, lips, jawline, ears, cheekbones, beard/stubble or makeup, glasses if worn, exact hairline, hairstyle, skin tone, and apparent age strictly from the close-up portrait in input_image_${params.faceInputIndex}. DO NOT invent, beautify, smooth, or substitute a generic model face. Use input_image_0 ONLY for body proportions, posture, skin tone consistency, and stature.`
+    : 'IDENTITY LOCK: Strictly preserve the exact face, facial features, expression, hairstyle, beard/makeup, skin tone, age, height, and natural body proportions of the person in input_image_0.';
+
+  const framingLine = hasCloseupFace
+    ? hasShoePhoto || params.extraShoeDescription?.trim()
+      ? 'Full-length editorial fashion photography, head and feet completely visible inside frame, sharp well-lit face with clear facial resemblance to input_image_' +
+        params.faceInputIndex +
+        ', realistic fabric drape, shadows, folds, and contact shadows on the ground.'
+      : `Medium full-length / three-quarter editorial fashion portrait (head to mid-calf clearly showing the top and trousers), keeping the face large, crisp, front-facing, and closely matching input_image_${params.faceInputIndex}, realistic fabric drape and natural lighting.`
+    : 'Full-length editorial fashion photography, head and feet completely visible inside frame, realistic fabric drape, shadows, folds, and contact shadows on the ground.';
+
   return [
-    `VIRTUAL TRY-ON PHOTOGRAPHY: Dress the exact ${subjectWord} from input_image_0 in the referenced wardrobe garments.`,
-    'IDENTITY LOCK: Strictly preserve the exact face, facial features, expression, hairstyle, beard/makeup, skin tone, age, height, and natural body proportions of the person in input_image_0.',
+    hasCloseupFace
+      ? `VIRTUAL TRY-ON PORTRAIT: Dress the exact ${subjectWord} whose face is in input_image_${params.faceInputIndex} and whose body build is in input_image_0 in the referenced wardrobe garments.`
+      : `VIRTUAL TRY-ON PHOTOGRAPHY: Dress the exact ${subjectWord} from input_image_0 in the referenced wardrobe garments.`,
+    identityLine,
     bodyCueLine,
     ...garmentLines,
     missingGarmentGuard,
     accessoryLine,
     scene,
-    'Full-length editorial fashion photography, head and feet completely visible inside frame, realistic fabric drape, shadows, folds, and contact shadows on the ground.',
-    'STRICTLY ignore white studio backgrounds from garment reference images. NO extra people, NO cropped head, NO cropped feet, NO duplicate garments, NO watermark, NO text, NO collage, NO deformed hands.',
+    framingLine,
+    'STRICTLY ignore white studio backgrounds from garment reference images. NO extra people, NO different face, NO face blending, NO cropped head, NO duplicate garments, NO watermark, NO text, NO collage, NO deformed hands.',
   ]
     .filter(Boolean)
     .join(' ');

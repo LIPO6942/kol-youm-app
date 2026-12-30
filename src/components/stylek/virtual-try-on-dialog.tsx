@@ -77,6 +77,7 @@ interface VirtualTryOnDialogProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   fullBodyPhotoUrl?: string;
+  closeupPhotoUrl?: string;
   heightCm?: number;
   weightKg?: number;
   gender?: 'Homme' | 'Femme';
@@ -94,6 +95,7 @@ export function VirtualTryOnDialog({
   isOpen,
   onOpenChange,
   fullBodyPhotoUrl,
+  closeupPhotoUrl,
   heightCm,
   weightKg,
   gender = 'Homme',
@@ -124,6 +126,7 @@ export function VirtualTryOnDialog({
   });
 
   const [accessoryNote, setAccessoryNote] = useState('');
+  const [useCloseupFace, setUseCloseupFace] = useState(Boolean(closeupPhotoUrl));
   const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('max_fidelity');
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -143,8 +146,9 @@ export function VirtualTryOnDialog({
       bas: smartDefault.bas?.id || null,
       chaussures: smartDefault.chaussures?.id || null,
     });
+    setUseCloseupFace(Boolean(closeupPhotoUrl));
     setErrorMessage(null);
-  }, [isOpen, smartDefault.haut?.id, smartDefault.bas?.id, smartDefault.chaussures?.id]);
+  }, [isOpen, closeupPhotoUrl, smartDefault.haut?.id, smartDefault.bas?.id, smartDefault.chaussures?.id]);
 
   const selectedHaut = tops.find((w) => w.id === selectedIds.haut) || null;
   const selectedBas = bottoms.find((w) => w.id === selectedIds.bas) || null;
@@ -154,6 +158,8 @@ export function VirtualTryOnDialog({
     if (!fullBodyPhotoUrl) return '';
     return buildVirtualTryOnCacheKey({
       fullBodyPhotoUrl,
+      closeupPhotoUrl,
+      useCloseupFace: Boolean(useCloseupFace && closeupPhotoUrl),
       hautId: selectedHaut?.id || null,
       basId: selectedBas?.id || null,
       chaussuresId: selectedChaussures?.id || null,
@@ -163,7 +169,7 @@ export function VirtualTryOnDialog({
       heightCm,
       weightKg,
     });
-  }, [fullBodyPhotoUrl, selectedHaut?.id, selectedBas?.id, selectedChaussures?.id, dayPace, occasion, qualityMode, heightCm, weightKg]);
+  }, [fullBodyPhotoUrl, closeupPhotoUrl, useCloseupFace, selectedHaut?.id, selectedBas?.id, selectedChaussures?.id, dayPace, occasion, qualityMode, heightCm, weightKg]);
 
   // Restaure automatiquement depuis IndexedDB si cette combinaison exacte a déjà été essayée
   useEffect(() => {
@@ -211,12 +217,17 @@ export function VirtualTryOnDialog({
         (item ? `${item.style} ${item.type}` : undefined);
 
       const preparedUserPhoto = await resizeDataUriForFlux(fullBodyPhotoUrl, 512);
+      const preparedCloseupPhoto =
+        useCloseupFace && closeupPhotoUrl
+          ? await resizeDataUriForFlux(closeupPhotoUrl, 512)
+          : undefined;
 
       const res = await fetch('/api/wardrobe/virtual-try-on', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullBodyPhotoUrl: preparedUserPhoto,
+          closeupPhotoUrl: preparedCloseupPhoto,
           heightCm,
           weightKg,
           gender,
@@ -394,21 +405,75 @@ export function VirtualTryOnDialog({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             {/* Colonne gauche : sélection des pièces réelles + options */}
             <div className="space-y-3.5">
-              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-muted/40 border">
-                <img
-                  src={fullBodyPhotoUrl}
-                  alt="Photo utilisateur"
-                  className="w-12 h-16 rounded-xl object-cover border shrink-0 bg-slate-200"
-                />
-                <div className="min-w-0 space-y-0.5 text-xs">
-                  <p className="font-bold text-foreground">Ta photo de base</p>
-                  <p className="text-[11px] text-muted-foreground leading-snug">
-                    {dayPace} • {occasion} • {weatherLabel}
-                  </p>
-                  <p className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">
-                    Envoyée ponctuellement à Cloudflare AI — jamais sauvegardée côté serveur.
-                  </p>
+              <div className="p-2.5 rounded-2xl bg-muted/40 border space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <img
+                      src={fullBodyPhotoUrl}
+                      alt="Photo corps"
+                      className="w-11 h-14 rounded-lg object-cover border bg-slate-200"
+                      title="Photo plein pied (corps)"
+                    />
+                    {closeupPhotoUrl && (
+                      <img
+                        src={closeupPhotoUrl}
+                        alt="Photo visage"
+                        className={cn(
+                          'w-11 h-14 rounded-lg object-cover border bg-slate-200 transition-opacity',
+                          useCloseupFace ? 'ring-2 ring-emerald-500/60 border-emerald-500 opacity-100' : 'opacity-40'
+                        )}
+                        title="Photo de près (visage)"
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0 space-y-0.5 text-xs">
+                    <p className="font-bold text-foreground">
+                      {closeupPhotoUrl ? 'Corps + Visage' : 'Ta photo de base'}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground leading-snug">
+                      {dayPace} • {occasion} • {weatherLabel}
+                    </p>
+                    <p className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">
+                      Envoyées ponctuellement à Cloudflare AI — jamais stockées côté serveur.
+                    </p>
+                  </div>
                 </div>
+
+                {closeupPhotoUrl ? (
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/60">
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-bold text-foreground leading-tight">
+                        Priorité visage (photo de près)
+                      </p>
+                      <p className="text-[9.5px] text-muted-foreground leading-tight">
+                        {useCloseupFace
+                          ? '4 images max : Corps + Visage + 2 vêtements (chaussures en texte si les 3 sont choisis).'
+                          : 'Désactivée : Corps + 3 vêtements photo (ressemblance faciale plus faible).'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={() => setUseCloseupFace((v) => !v)}
+                      className={cn(
+                        'shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors',
+                        useCloseupFace
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-muted text-muted-foreground border'
+                      )}
+                    >
+                      {useCloseupFace ? 'Active' : 'Off'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-amber-700 dark:text-amber-300 pt-1 border-t border-border/60">
+                    Ajoute aussi une <strong>photo de près</strong> dans{' '}
+                    <Link href="/settings" onClick={() => onOpenChange(false)} className="underline font-semibold">
+                      Paramètres
+                    </Link>{' '}
+                    pour améliorer la ressemblance du visage.
+                  </p>
+                )}
               </div>
 
               {renderSlotPicker('haut', 'Haut', Shirt, tops, selectedIds.haut)}

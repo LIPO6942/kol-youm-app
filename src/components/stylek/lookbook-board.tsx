@@ -35,6 +35,7 @@ interface LookbookBoardProps {
   gender?: 'Homme' | 'Femme';
   wardrobe?: WardrobeItem[];
   fullBodyPhotoUrl?: string;
+  closeupPhotoUrl?: string;
   heightCm?: number;
   weightKg?: number;
   recommendation: StylistRecommendationResult;
@@ -51,6 +52,7 @@ export function LookbookBoard({
   gender = 'Homme',
   wardrobe = [],
   fullBodyPhotoUrl,
+  closeupPhotoUrl,
   heightCm,
   weightKg,
   recommendation,
@@ -344,6 +346,7 @@ export function LookbookBoard({
         isOpen={isTryOnOpen}
         onOpenChange={setIsTryOnOpen}
         fullBodyPhotoUrl={fullBodyPhotoUrl}
+        closeupPhotoUrl={closeupPhotoUrl}
         heightCm={heightCm}
         weightKg={weightKg}
         gender={gender}

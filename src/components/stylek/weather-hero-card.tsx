@@ -19,6 +19,7 @@ interface WeatherHeroCardProps {
   gender?: 'Homme' | 'Femme';
   wardrobe?: WardrobeItem[];
   fullBodyPhotoUrl?: string;
+  closeupPhotoUrl?: string;
   heightCm?: number;
   weightKg?: number;
   onApplyOutfit: (outfit: SuggestOutfitOutput, context: { weatherLabel: string; occasion: string }) => void;
@@ -30,6 +31,7 @@ export function WeatherHeroCard({
   gender = 'Homme',
   wardrobe = [],
   fullBodyPhotoUrl,
+  closeupPhotoUrl,
   heightCm,
   weightKg,
   onApplyOutfit,
@@ -180,6 +182,7 @@ export function WeatherHeroCard({
       gender={gender}
       wardrobe={wardrobe}
       fullBodyPhotoUrl={fullBodyPhotoUrl}
+      closeupPhotoUrl={closeupPhotoUrl}
       heightCm={heightCm}
       weightKg={weightKg}
       recommendation={currentRecommendation}

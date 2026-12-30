@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const CF_TRYON_MODELS_FIDELITY = [
-  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 26 },
+  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 28 },
   { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
 ] as const;
 
@@ -161,15 +161,29 @@ export async function POST(request: Request) {
       );
     }
 
-    // Plafond Cloudflare : 4 images max (input_image_0 = utilisateur, 1..3 = vêtements)
-    const selectedGarments = rawGarments.slice(0, 3);
+    // Plafond Cloudflare : 4 images max
+    // - Avec photo de près (recommandé visage) : 0 = corps, 1 = visage gros plan, 2..3 = max 2 vêtements (chaussures en texte si les 3 sont choisis)
+    // - Sans photo de près : 0 = corps, 1..3 = jusqu'à 3 vêtements
+    const closeupPhotoUrl = String(body?.closeupPhotoUrl || '').trim();
+    const useCloseupFace = Boolean(closeupPhotoUrl && isAllowedImageUrl(closeupPhotoUrl));
+    const maxGarmentPhotos = useCloseupFace ? 2 : 3;
+    const selectedGarments = rawGarments.slice(0, maxGarmentPhotos);
+    const overflowShoes =
+      useCloseupFace && rawGarments.length > maxGarmentPhotos
+        ? rawGarments.find((g, idx) => idx >= maxGarmentPhotos && g.role === 'chaussures')
+        : undefined;
+
     const personImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur');
+    const faceImg = useCloseupFace
+      ? await fetchForFluxInput(closeupPhotoUrl, 'photo de près visage')
+      : null;
     const garmentImgs = await Promise.all(
       selectedGarments.map((g) => fetchForFluxInput(g.url, g.role))
     );
 
+    const firstGarmentIndex = faceImg ? 2 : 1;
     const slots: TryOnPromptSlot[] = selectedGarments.map((g, idx) => ({
-      inputIndex: idx + 1,
+      inputIndex: firstGarmentIndex + idx,
       role: g.role,
       description: g.description,
     }));
@@ -182,6 +196,8 @@ export async function POST(request: Request) {
       heightCm: body?.heightCm !== undefined ? Number(body.heightCm) : undefined,
       weightKg: body?.weightKg !== undefined ? Number(body.weightKg) : undefined,
       slots,
+      faceInputIndex: faceImg ? 1 : undefined,
+      extraShoeDescription: overflowShoes?.description,
       accessoryNote: body?.accessoryNote ? String(body.accessoryNote).slice(0, 120) : undefined,
     });
 
@@ -209,10 +225,21 @@ export async function POST(request: Request) {
           `person.${personExt}`
         );
 
+        if (faceImg) {
+          const faceExt = faceImg.mimeType.includes('jpeg') ? 'jpg' : 'png';
+          form.append(
+            'input_image_1',
+            new Blob([new Uint8Array(faceImg.buffer)], {
+              type: faceImg.mimeType.startsWith('image/') ? faceImg.mimeType : 'image/png',
+            }),
+            `face.${faceExt}`
+          );
+        }
+
         garmentImgs.forEach((gImg, idx) => {
           const ext = gImg.mimeType.includes('jpeg') ? 'jpg' : 'png';
           form.append(
-            `input_image_${idx + 1}`,
+            `input_image_${firstGarmentIndex + idx}`,
             new Blob([new Uint8Array(gImg.buffer)], {
               type: gImg.mimeType.startsWith('image/') ? gImg.mimeType : 'image/png',
             }),
@@ -245,7 +272,8 @@ export async function POST(request: Request) {
           success: true,
           imageDataUri,
           modelUsed: modelCfg.id,
-          usedImagesCount: 1 + garmentImgs.length,
+          usedCloseupFace: Boolean(faceImg),
+          usedImagesCount: 1 + (faceImg ? 1 : 0) + garmentImgs.length,
           durationMs: Date.now() - startedAt,
         });
       } catch (err: any) {
