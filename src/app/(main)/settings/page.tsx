@@ -140,6 +140,36 @@ const fileToDataUri = (file: File): Promise<string> => {
   });
 };
 
+const compressProfilePhotoToDataUri = async (file: File, maxDim = 1024, quality = 0.85): Promise<string> => {
+  const rawDataUri = await fileToDataUri(file);
+  if (typeof window === 'undefined') return rawDataUri;
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        const largest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        const scale = largest > maxDim ? maxDim / largest : 1;
+        const targetW = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        const targetH = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUri);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch {
+        resolve(rawDataUri);
+      }
+    };
+    img.onerror = () => resolve(rawDataUri);
+    img.src = rawDataUri;
+  });
+};
+
 const PhotoUploader = ({
   title,
   currentImageUrl,
@@ -160,18 +190,19 @@ const PhotoUploader = ({
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (file) {
-      if (file.size > 5 * 1024 * 1024) { // 5MB limit for base64
+      if (file.size > 20 * 1024 * 1024) {
         toast({
           variant: 'destructive',
           title: 'Fichier trop volumineux',
-          description: 'Veuillez choisir une image de moins de 5 Mo.',
+          description: 'Veuillez choisir une image de moins de 20 Mo.',
         });
         return;
       }
       setIsUploading(true);
       try {
-        const dataUri = await fileToDataUri(file);
+        const dataUri = await compressProfilePhotoToDataUri(file, 1024, 0.85);
         setPreviewUrl(dataUri); // Show local preview immediately
         await onImageUpload(dataUri);
       } catch (error) {
@@ -192,7 +223,7 @@ const PhotoUploader = ({
         ref={fileInputRef}
         onChange={handleFileSelect}
         className="hidden"
-        accept="image/png, image/jpeg"
+        accept="image/*"
       />
       <div
         className="relative w-full aspect-[3/4] rounded-lg border-2 border-dashed border-muted-foreground/30 flex flex-col items-center justify-center text-center p-4 cursor-pointer hover:bg-muted/50 transition-colors"
@@ -204,12 +235,12 @@ const PhotoUploader = ({
           </div>
         )}
         {previewUrl ? (
-          <Image src={previewUrl} alt={title} fill className="object-cover rounded-md" />
+          <Image src={previewUrl} alt={title} fill unoptimized className="object-cover rounded-md" />
         ) : (
           <div className="text-muted-foreground">
             <UploadCloud className="h-10 w-10 mx-auto mb-2" />
             <p className="font-semibold">Cliquez pour téléverser</p>
-            <p className="text-xs">PNG, JPG (max 5Mo)</p>
+            <p className="text-xs">JPG, PNG, WebP (optimisée auto)</p>
           </div>
         )}
       </div>

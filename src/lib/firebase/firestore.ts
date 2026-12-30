@@ -414,67 +414,85 @@ export async function updateUserProfile(uid: string, data: Partial<Omit<UserProf
     }
 
     const localProfile = await getUserFromDb(uid);
-    if (localProfile) {
-        const updatedProfile: UserProfile = { ...localProfile, ...data };
+    const hasLocalPhotos = 'fullBodyPhotoUrl' in data || 'closeupPhotoUrl' in data;
+    if (localProfile || hasLocalPhotos) {
+        const baseProfile: UserProfile = localProfile ?? {
+            uid,
+            email: null,
+            personalizationComplete: false,
+            createdAt: null,
+        };
+        const updatedProfile: UserProfile = { ...baseProfile, ...data };
 
         if (data.seenMovieTitles) {
-            updatedProfile.seenMovieTitles = Array.from(new Set([...(localProfile.seenMovieTitles || []), ...data.seenMovieTitles]));
+            updatedProfile.seenMovieTitles = Array.from(new Set([...(baseProfile.seenMovieTitles || []), ...data.seenMovieTitles]));
         }
         if (data.rejectedMovieTitles) {
-            updatedProfile.rejectedMovieTitles = Array.from(new Set([...(localProfile.rejectedMovieTitles || []), ...data.rejectedMovieTitles]));
+            updatedProfile.rejectedMovieTitles = Array.from(new Set([...(baseProfile.rejectedMovieTitles || []), ...data.rejectedMovieTitles]));
         }
         if (data.moviesToWatch) {
-            updatedProfile.moviesToWatch = Array.from(new Set([...(localProfile.moviesToWatch || []), ...data.moviesToWatch]));
+            updatedProfile.moviesToWatch = Array.from(new Set([...(baseProfile.moviesToWatch || []), ...data.moviesToWatch]));
         }
         if (data.seenSeriesTitles) {
-            updatedProfile.seenSeriesTitles = Array.from(new Set([...(localProfile.seenSeriesTitles || []), ...data.seenSeriesTitles]));
+            updatedProfile.seenSeriesTitles = Array.from(new Set([...(baseProfile.seenSeriesTitles || []), ...data.seenSeriesTitles]));
         }
         if (data.rejectedSeriesTitles) {
-            updatedProfile.rejectedSeriesTitles = Array.from(new Set([...(localProfile.rejectedSeriesTitles || []), ...data.rejectedSeriesTitles]));
+            updatedProfile.rejectedSeriesTitles = Array.from(new Set([...(baseProfile.rejectedSeriesTitles || []), ...data.rejectedSeriesTitles]));
         }
         if (data.seriesToWatch) {
-            updatedProfile.seriesToWatch = Array.from(new Set([...(localProfile.seriesToWatch || []), ...data.seriesToWatch]));
+            updatedProfile.seriesToWatch = Array.from(new Set([...(baseProfile.seriesToWatch || []), ...data.seriesToWatch]));
         }
         if (data.watchlistSources) {
             updatedProfile.watchlistSources = {
-                ...(localProfile.watchlistSources || {}),
+                ...(baseProfile.watchlistSources || {}),
                 ...data.watchlistSources,
             };
         }
         if (data.seenKhroujSuggestions) {
-            updatedProfile.seenKhroujSuggestions = Array.from(new Set([...(localProfile.seenKhroujSuggestions || []), ...data.seenKhroujSuggestions]));
+            updatedProfile.seenKhroujSuggestions = Array.from(new Set([...(baseProfile.seenKhroujSuggestions || []), ...data.seenKhroujSuggestions]));
         }
         if (data.wardrobe) {
-            const allItems = [...(localProfile.wardrobe || []), ...data.wardrobe];
+            const allItems = [...(baseProfile.wardrobe || []), ...data.wardrobe];
             const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
             updatedProfile.wardrobe = uniqueItems;
         }
         if (data.places) {
-            const allPlaces = [...(localProfile.places || []), ...data.places];
+            const allPlaces = [...(baseProfile.places || []), ...data.places];
             const uniquePlaces = Array.from(new Map(allPlaces.map(place => [place.id, place])).values());
             updatedProfile.places = uniquePlaces;
         }
         if (data.cinemaTheaters) {
-            updatedProfile.cinemaTheaters = Array.from(new Set([...(localProfile.cinemaTheaters || []), ...data.cinemaTheaters]));
+            updatedProfile.cinemaTheaters = Array.from(new Set([...(baseProfile.cinemaTheaters || []), ...data.cinemaTheaters]));
         }
         if (data.brainAttempts) {
-            const allItems = [...(localProfile.brainAttempts || []), ...data.brainAttempts];
+            const allItems = [...(baseProfile.brainAttempts || []), ...data.brainAttempts];
             const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
             updatedProfile.brainAttempts = uniqueItems;
         }
         if (data.seenQuestions) {
-            updatedProfile.seenQuestions = Array.from(new Set([...(localProfile.seenQuestions || []), ...data.seenQuestions]));
+            updatedProfile.seenQuestions = Array.from(new Set([...(baseProfile.seenQuestions || []), ...data.seenQuestions]));
         }
         if (data.seenTalla3Challenges) {
-            updatedProfile.seenTalla3Challenges = Array.from(new Set([...(localProfile.seenTalla3Challenges || []), ...data.seenTalla3Challenges]));
+            updatedProfile.seenTalla3Challenges = Array.from(new Set([...(baseProfile.seenTalla3Challenges || []), ...data.seenTalla3Challenges]));
         }
         if (data.triviaFeedback) {
-            const allItems = [...(localProfile.triviaFeedback || []), ...data.triviaFeedback];
+            const allItems = [...(baseProfile.triviaFeedback || []), ...data.triviaFeedback];
             const uniqueItems = Array.from(new Map(allItems.map(item => [item.triviaId, item])).values());
             updatedProfile.triviaFeedback = uniqueItems;
         }
 
         await storeUserInDb(uid, updatedProfile);
+
+        if (typeof window !== 'undefined' && hasLocalPhotos) {
+            window.dispatchEvent(
+                new CustomEvent('kolyoum_local_photos_updated', {
+                    detail: {
+                        ...(data.fullBodyPhotoUrl !== undefined ? { fullBodyPhotoUrl: data.fullBodyPhotoUrl } : {}),
+                        ...(data.closeupPhotoUrl !== undefined ? { closeupPhotoUrl: data.closeupPhotoUrl } : {}),
+                    },
+                })
+            );
+        }
     }
 }
 

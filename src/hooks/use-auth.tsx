@@ -281,6 +281,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         });
         return;
       }
+      if (e.type === 'kolyoum_local_photos_updated' && detail) {
+        setUserProfile(prev => {
+          const base = prev ?? ({ uid: currentUidRef.current || '', email: null, personalizationComplete: false, createdAt: null } as UserProfile);
+          return {
+            ...base,
+            ...(detail.fullBodyPhotoUrl !== undefined ? { fullBodyPhotoUrl: detail.fullBodyPhotoUrl } : {}),
+            ...(detail.closeupPhotoUrl !== undefined ? { closeupPhotoUrl: detail.closeupPhotoUrl } : {}),
+          };
+        });
+        return;
+      }
       if (detail?.ranking && detail?.monthKey) {
         const isTv = detail.mediaType === 'tv';
         setUserProfile(prev => {
@@ -319,6 +330,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     window.addEventListener('kolyoum_outside_tastings_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_cinemind_updated', handleRankingUpdate);
     window.addEventListener('kolyoum_letter_reserve_updated', handleRankingUpdate);
+    window.addEventListener('kolyoum_local_photos_updated', handleRankingUpdate);
     return () => {
       window.removeEventListener('kolyoum_ranking_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_series_ranking_updated', handleRankingUpdate);
@@ -332,6 +344,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       window.removeEventListener('kolyoum_outside_tastings_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_cinemind_updated', handleRankingUpdate);
       window.removeEventListener('kolyoum_letter_reserve_updated', handleRankingUpdate);
+      window.removeEventListener('kolyoum_local_photos_updated', handleRankingUpdate);
     };
   }, []);
 
@@ -397,6 +410,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         ...(localProfile || {}),
         ...firestoreData,
         uid: user.uid,
+        fullBodyPhotoUrl: localProfile?.fullBodyPhotoUrl,
+        closeupPhotoUrl: localProfile?.closeupPhotoUrl,
         // Protéger les données critiques : fusion sans perte Khrouj
         visits: mergeVisits(localProfile?.visits, firestoreData?.visits),
         places: (() => {

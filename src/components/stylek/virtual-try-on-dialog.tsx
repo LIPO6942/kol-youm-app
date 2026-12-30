@@ -39,6 +39,40 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
+/** Redimensionne localement un Data URI en <= maxDim px (plafond FLUX.2 et charge API). */
+function resizeDataUriForFlux(dataUri: string, maxDim = 512): Promise<string> {
+  if (!dataUri.startsWith('data:image/') || typeof window === 'undefined') {
+    return Promise.resolve(dataUri);
+  }
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        const largest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        if (!largest || largest <= maxDim) {
+          resolve(dataUri);
+          return;
+        }
+        const scale = maxDim / largest;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUri);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      } catch {
+        resolve(dataUri);
+      }
+    };
+    img.onerror = () => resolve(dataUri);
+    img.src = dataUri;
+  });
+}
+
 interface VirtualTryOnDialogProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -170,11 +204,13 @@ export function VirtualTryOnDialog({
         item?.productImageTransform?.analysis?.garmentLabelEn ||
         (item ? `${item.style} ${item.type}` : undefined);
 
+      const preparedUserPhoto = await resizeDataUriForFlux(fullBodyPhotoUrl, 512);
+
       const res = await fetch('/api/wardrobe/virtual-try-on', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fullBodyPhotoUrl,
+          fullBodyPhotoUrl: preparedUserPhoto,
           gender,
           dayPace,
           occasion,
