@@ -316,6 +316,8 @@ export default function OutfitSuggester() {
         gender={userProfile?.gender || 'Homme'}
         wardrobe={userProfile?.wardrobe || []}
         fullBodyPhotoUrl={userProfile?.fullBodyPhotoUrl}
+        heightCm={userProfile?.heightCm ?? undefined}
+        weightKg={userProfile?.weightKg ?? undefined}
         onApplyOutfit={handleApplyDailyWeatherOutfit}
         onScrollToForm={handleToggleCustomSection}
         isCustomFormOpen={showCustomSection}

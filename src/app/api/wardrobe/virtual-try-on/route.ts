@@ -179,6 +179,8 @@ export async function POST(request: Request) {
       dayPace: body?.dayPace === 'Weekend' ? 'Weekend' : 'Semaine',
       occasion: body?.occasion ? String(body.occasion) : undefined,
       weatherLabel: body?.weatherLabel ? String(body.weatherLabel) : undefined,
+      heightCm: body?.heightCm !== undefined ? Number(body.heightCm) : undefined,
+      weightKg: body?.weightKg !== undefined ? Number(body.weightKg) : undefined,
       slots,
       accessoryNote: body?.accessoryNote ? String(body.accessoryNote).slice(0, 120) : undefined,
     });

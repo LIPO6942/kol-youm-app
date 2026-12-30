@@ -34,11 +34,7 @@ export const HERO_LOCAL_POOL = [
   '/images/5amem/step-world-mosaic.jpg',
   '/images/5amem/step-clockwork-mind.jpg',
   '/images/5amem/step-curiosity-desk.jpg',
-  '/images/5amem/capsule-hero.jpg',
   '/images/5amem/anecdote-fallback.jpg',
-  '/images/5amem/trivia.png',
-  '/images/5amem/talla3.png',
-  '/images/5amem/daily_quiz.png',
 ];
 
 export const STEP_BANNER_POOL = [

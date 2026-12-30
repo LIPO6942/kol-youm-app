@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { buildSilhouettePromptDescriptor } from '@/lib/stylek/body-profile';
 
 export const runtime = 'nodejs';
 
@@ -79,7 +80,7 @@ async function extractImageDataUri(response: Response): Promise<string> {
 
 export async function POST(request: Request) {
     try {
-        const { prompt, gender, category, occasion, dayPace, weatherLabel } = await request.json();
+        const { prompt, gender, category, occasion, dayPace, weatherLabel, heightCm, weightKg } = await request.json();
         const apiToken = process.env.CLOUDFLARE_API_TOKEN;
         const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 
@@ -106,9 +107,15 @@ export async function POST(request: Request) {
         let enhancedPrompt = '';
 
         if (cat.includes('model') || cat.includes('full')) {
+            const silhouetteCue = buildSilhouettePromptDescriptor({
+                gender: gender === 'Femme' ? 'Femme' : 'Homme',
+                heightCm,
+                weightKg,
+            });
+            const bodyClause = silhouetteCue ? ` with a ${silhouetteCue}` : '';
             const modelSubject = gender === 'Femme'
-                ? 'Full-length fashion editorial photograph of an elegant stylish woman model'
-                : 'Full-length fashion editorial photograph of a well-groomed stylish man model';
+                ? `Full-length fashion editorial photograph of an elegant stylish woman model${bodyClause}`
+                : `Full-length fashion editorial photograph of a well-groomed stylish man model${bodyClause}`;
             const sceneSetting = isWorkdaySmart
                 ? isCloudyOrRain
                     ? 'standing outdoors in a refined modern city business street with classic stone architecture under soft diffused natural overcast daylight'

@@ -7,6 +7,7 @@ import { generateOutfitImage } from '@/ai/flows/generate-outfit-image-ai';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { getImageFromCache, saveImageToCache, removeImageFromCache } from '@/lib/stylek/image-cache-db';
+import { buildBodyProfileCacheToken } from '@/lib/stylek/body-profile';
 
 export const GeneratedOutfitImage = ({
   description,
@@ -15,6 +16,8 @@ export const GeneratedOutfitImage = ({
   occasion,
   dayPace,
   weatherLabel,
+  heightCm,
+  weightKg,
   className = '',
   objectFit = 'cover',
   date,
@@ -25,6 +28,8 @@ export const GeneratedOutfitImage = ({
   occasion?: string;
   dayPace?: 'Semaine' | 'Weekend';
   weatherLabel?: string;
+  heightCm?: number;
+  weightKg?: number;
   className?: string;
   objectFit?: 'cover' | 'contain';
   date?: string;
@@ -35,10 +40,12 @@ export const GeneratedOutfitImage = ({
   const { toast } = useToast();
   const isMountedRef = useRef(true);
 
-  // Clé de cache robuste basée sur le hash du texte complet, la catégorie, le genre et le contexte (travail vs weekend)
-  const getCacheKey = useCallback((desc: string, g?: string, cat?: string, occ?: string, pace?: string) => {
+  // Clé de cache robuste basée sur le hash du texte complet, la catégorie, le genre, la silhouette et le contexte
+  const getCacheKey = useCallback((desc: string, g?: string, cat?: string, occ?: string, pace?: string, h?: number, w?: number) => {
     let hash = 0;
-    const str = `v2_${cat || 'model'}_${g || 'all'}_${pace || ''}_${occ || ''}_${desc.trim().toLowerCase()}`;
+    const isModelShot = !cat || cat.toLowerCase().includes('model') || cat.toLowerCase().includes('full');
+    const bodyToken = isModelShot ? buildBodyProfileCacheToken(h, w) : '';
+    const str = `v2_${cat || 'model'}_${g || 'all'}_${pace || ''}_${occ || ''}_${bodyToken}_${desc.trim().toLowerCase()}`;
     for (let i = 0; i < str.length; i++) {
       hash = ((hash << 5) - hash) + str.charCodeAt(i);
       hash |= 0;
@@ -74,7 +81,7 @@ export const GeneratedOutfitImage = ({
   const generate = useCallback(async (forceRefresh = false) => {
     if (!description) return;
 
-    const cacheKey = getCacheKey(description, gender, category, occasion, dayPace);
+    const cacheKey = getCacheKey(description, gender, category, occasion, dayPace, heightCm, weightKg);
 
     // 1. Vérification dans le cache persistant (IndexedDB puis localStorage)
     // À chaque actualisation, si l'image existe déjà, elle est affichée immédiatement SANS régénération
@@ -108,6 +115,8 @@ export const GeneratedOutfitImage = ({
         occasion,
         dayPace,
         weatherLabel,
+        heightCm,
+        weightKg,
       });
 
       if (isMountedRef.current) {
@@ -132,7 +141,7 @@ export const GeneratedOutfitImage = ({
         setIsLoading(false);
       }
     }
-  }, [description, gender, category, occasion, dayPace, weatherLabel, date, getCacheKey, handleAiError]);
+  }, [description, gender, category, occasion, dayPace, weatherLabel, heightCm, weightKg, date, getCacheKey, handleAiError]);
 
   useEffect(() => {
     isMountedRef.current = true;

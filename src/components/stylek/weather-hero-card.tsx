@@ -19,6 +19,8 @@ interface WeatherHeroCardProps {
   gender?: 'Homme' | 'Femme';
   wardrobe?: WardrobeItem[];
   fullBodyPhotoUrl?: string;
+  heightCm?: number;
+  weightKg?: number;
   onApplyOutfit: (outfit: SuggestOutfitOutput, context: { weatherLabel: string; occasion: string }) => void;
   onScrollToForm?: () => void;
   isCustomFormOpen?: boolean;
@@ -28,6 +30,8 @@ export function WeatherHeroCard({
   gender = 'Homme',
   wardrobe = [],
   fullBodyPhotoUrl,
+  heightCm,
+  weightKg,
   onApplyOutfit,
   onScrollToForm,
   isCustomFormOpen = false,
@@ -176,6 +180,8 @@ export function WeatherHeroCard({
       gender={gender}
       wardrobe={wardrobe}
       fullBodyPhotoUrl={fullBodyPhotoUrl}
+      heightCm={heightCm}
+      weightKg={weightKg}
       recommendation={currentRecommendation}
       selectedDay={selectedDay}
       onSelectDay={setSelectedDay}

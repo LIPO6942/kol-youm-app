@@ -35,6 +35,8 @@ interface LookbookBoardProps {
   gender?: 'Homme' | 'Femme';
   wardrobe?: WardrobeItem[];
   fullBodyPhotoUrl?: string;
+  heightCm?: number;
+  weightKg?: number;
   recommendation: StylistRecommendationResult;
   selectedDay: 'today' | 'tomorrow';
   onSelectDay: (day: 'today' | 'tomorrow') => void;
@@ -49,6 +51,8 @@ export function LookbookBoard({
   gender = 'Homme',
   wardrobe = [],
   fullBodyPhotoUrl,
+  heightCm,
+  weightKg,
   recommendation,
   selectedDay,
   onSelectDay,
@@ -219,6 +223,8 @@ export function LookbookBoard({
               occasion={recommendation.occasion}
               dayPace={recommendation.dayPace}
               weatherLabel={weather.weatherLabel}
+              heightCm={heightCm}
+              weightKg={weightKg}
               objectFit="cover"
               date={weather.date}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
@@ -338,6 +344,8 @@ export function LookbookBoard({
         isOpen={isTryOnOpen}
         onOpenChange={setIsTryOnOpen}
         fullBodyPhotoUrl={fullBodyPhotoUrl}
+        heightCm={heightCm}
+        weightKg={weightKg}
         gender={gender}
         wardrobe={wardrobe}
         dayPace={recommendation.dayPace}

@@ -1,4 +1,8 @@
 import type { WardrobeItem } from '@/lib/firebase/firestore';
+import {
+  buildBodyProfileCacheToken,
+  buildSilhouettePromptDescriptor,
+} from '@/lib/stylek/body-profile';
 
 export interface SmartWardrobeSelection {
   haut: WardrobeItem | null;
@@ -106,12 +110,15 @@ export function buildVirtualTryOnCacheKey(params: {
   dayPace?: string;
   occasion?: string;
   qualityMode?: 'max_fidelity' | 'fast';
+  heightCm?: number;
+  weightKg?: number;
 }): string {
   const raw = [
     'vto_v1',
     params.qualityMode || 'max_fidelity',
     params.dayPace || '',
     params.occasion || '',
+    buildBodyProfileCacheToken(params.heightCm, params.weightKg),
     params.fullBodyPhotoUrl.slice(-48),
     params.hautId || 'none',
     params.basId || 'none',
@@ -138,6 +145,8 @@ export function buildVirtualTryOnPrompt(params: {
   weatherLabel?: string;
   slots: TryOnPromptSlot[];
   accessoryNote?: string;
+  heightCm?: number;
+  weightKg?: number;
 }): string {
   const occLower = String(params.occasion || '').toLowerCase();
   const weatherLower = String(params.weatherLabel || '').toLowerCase();
@@ -187,9 +196,19 @@ export function buildVirtualTryOnPrompt(params: {
     ? `Subtle optional accessory cue: ${params.accessoryNote.trim()}.`
     : '';
 
+  const silhouetteCue = buildSilhouettePromptDescriptor({
+    gender: params.gender,
+    heightCm: params.heightCm,
+    weightKg: params.weightKg,
+  });
+  const bodyCueLine = silhouetteCue
+    ? `SILHOUETTE MATCH: Keep garments tailored naturally to the user's real build (${silhouetteCue}) without slimming or altering body proportions.`
+    : '';
+
   return [
     `VIRTUAL TRY-ON PHOTOGRAPHY: Dress the exact ${subjectWord} from input_image_0 in the referenced wardrobe garments.`,
     'IDENTITY LOCK: Strictly preserve the exact face, facial features, expression, hairstyle, beard/makeup, skin tone, age, height, and natural body proportions of the person in input_image_0.',
+    bodyCueLine,
     ...garmentLines,
     missingGarmentGuard,
     accessoryLine,

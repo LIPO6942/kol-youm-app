@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import SpecialBadgePill from './special-badge-pill';
 import SchoolGradeStamp from './school-grade-stamp';
+import { useCapsuleStoryHeroImage } from './use-capsule-story-hero-image';
 import type {
   DailyCapsule,
   CompletedCapsuleRecord,
@@ -328,6 +329,7 @@ export default function CapsuleTunnel({
   const [imgSrc, setImgSrc] = useState(
     capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg'
   );
+  const { heroSrc: storyHeroSrc } = useCapsuleStoryHeroImage(capsule);
 
   useEffect(() => {
     setImgSrc(capsule.climax.imageUrl || '/images/5amem/anecdote-fallback.jpg');
@@ -716,9 +718,9 @@ export default function CapsuleTunnel({
                 <Card className="rounded-3xl bg-white/80 dark:bg-slate-900/70 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_36px_rgba(16,185,129,0.12)] overflow-hidden">
                   <div className="relative h-32 sm:h-36 w-full bg-slate-900 overflow-hidden">
                     <img
-                      src={capsule.heroImageUrl || imgSrc}
+                      src={storyHeroSrc || capsule.heroImageUrl || imgSrc}
                       alt={prologueTitle}
-                      onError={() => setImgSrc('/images/5amem/anecdote-fallback.jpg')}
+                      onError={() => setImgSrc('/images/5amem/hero-library-mystery.jpg')}
                       className="w-full h-full object-cover object-center opacity-90"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-white/95 via-white/30 to-transparent dark:from-slate-900/95 dark:via-slate-900/35" />

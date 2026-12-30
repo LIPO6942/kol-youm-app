@@ -7,6 +7,8 @@ export const GenerateOutfitImageInputSchema = z.object({
   occasion: z.string().optional().describe('Occasion label such as Posé Chic, Professionnel, or Décontracté / Sport.'),
   dayPace: z.enum(['Semaine', 'Weekend']).optional().describe('Workday vs weekend context.'),
   weatherLabel: z.string().optional().describe('Weather description such as Nuageux / Couvert or Ensoleillé.'),
+  heightCm: z.number().optional().describe("User's height in centimeters for silhouette adaptation."),
+  weightKg: z.number().optional().describe("User's weight in kilograms for silhouette adaptation."),
 });
 export type GenerateOutfitImageInput = z.infer<typeof GenerateOutfitImageInputSchema>;
 

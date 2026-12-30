@@ -294,6 +294,8 @@ export type UserProfile = {
     gender?: 'Homme' | 'Femme';
     age?: number; // Deprecated: use birthdate instead
     birthdate?: string; // Format: YYYY-MM-DD
+    heightCm?: number | null; // Taille en cm (adaptation silhouette Stylek)
+    weightKg?: number | null; // Poids en kg (adaptation silhouette Stylek)
     personalizationComplete: boolean;
     createdAt: any;
     // These lists are synced via Firestore

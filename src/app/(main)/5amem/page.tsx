@@ -126,6 +126,7 @@ import CapsuleCompletedView from '@/components/5amem/capsule-completed-view';
 import CarnetSavoirsModal from '@/components/5amem/carnet-savoirs-modal';
 import LetterReserveCard from '@/components/5amem/letter-reserve-card';
 import CineMindMysteryCard from '@/components/5amem/cinemind-mystery-card';
+import { useCapsuleStoryHeroImage } from '@/components/5amem/use-capsule-story-hero-image';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import SeasonalAtmosphere from '@/components/5amem/seasonal-atmosphere';
@@ -1431,6 +1432,7 @@ export default function AmemPage() {
   const otherLang: ExpressionLanguage = selectedLang === 'fr' ? 'en' : 'fr';
   const otherTrackCompleted = Boolean(completedByLang[otherLang]);
   const currentCapsule = capsulesByLang[selectedLang];
+  const { heroSrc: storyHeroSrc, isGeneratingHero } = useCapsuleStoryHeroImage(currentCapsule);
   const isLoadingCurrent = loadingLang === selectedLang && !currentCapsule;
   const completedTodayCount =
     (completedByLang.fr ? 1 : 0) + (completedByLang.en ? 1 : 0);
@@ -1651,19 +1653,23 @@ export default function AmemPage() {
               transition={{ duration: 0.25 }}
             >
               <Card className="rounded-3xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-2xl border border-white/85 dark:border-white/15 shadow-[0_12px_40px_rgba(37,99,235,0.1)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)] overflow-hidden">
-                <div className="relative h-28 sm:h-32 w-full bg-slate-950 overflow-hidden">
-                  <img
-                    src={
-                      heroImgFailed[currentCapsule.id]
-                        ? '/images/5amem/capsule-hero.jpg'
-                        : currentCapsule.heroImageUrl || '/images/5amem/capsule-hero.jpg'
-                    }
-                    onError={() =>
-                      setHeroImgFailed((prev) => ({ ...prev, [currentCapsule.id]: true }))
-                    }
-                    alt={currentCapsule.theme}
-                    className="w-full h-full object-cover object-center opacity-90"
-                  />
+                <div className="relative h-28 sm:h-32 w-full bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 overflow-hidden">
+                  {storyHeroSrc && !(heroImgFailed[storyHeroSrc]) ? (
+                    <img
+                      src={storyHeroSrc}
+                      onError={() =>
+                        setHeroImgFailed((prev) => ({ ...prev, [storyHeroSrc]: true }))
+                      }
+                      alt={currentCapsule.theme}
+                      className="w-full h-full object-cover object-center opacity-90 transition-opacity duration-500"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-r from-indigo-950 via-blue-900/60 to-slate-900 animate-pulse flex items-center justify-center">
+                      {isGeneratingHero && (
+                        <Sparkles className="h-5 w-5 text-sky-300/60 animate-spin" />
+                      )}
+                    </div>
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-transparent dark:from-slate-900 dark:via-slate-900/35" />
                   <div className="absolute top-3 left-4 right-4 flex items-center justify-between">
                     <Badge className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md text-slate-900 dark:text-white border-white/60 dark:border-white/15 text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 gap-1">

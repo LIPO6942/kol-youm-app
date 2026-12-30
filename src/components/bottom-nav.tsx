@@ -47,7 +47,6 @@ export default function BottomNav() {
       nextThemeColor = '#28303d';
     } else if (pathname.startsWith('/5amem')) {
       document.body.classList.add('theme-5amem');
-      nextThemeColor = document.documentElement.classList.contains('dark') ? '#020617' : '#e0f2fe';
     } else if (pathname.startsWith('/khrouj')) {
       const season = getKhroujCurrentSeason();
       document.body.classList.add('theme-khrouj', `theme-khrouj-${season}`);

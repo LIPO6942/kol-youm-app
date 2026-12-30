@@ -39,6 +39,8 @@ const GLOBAL_CINEMA_ZONE = "Cinéma";
 
 const formSchema = z.object({
   birthdate: z.string().optional(),
+  heightCm: z.string().optional(),
+  weightKg: z.string().optional(),
 });
 
 const COUNTRIES = [
@@ -1246,12 +1248,18 @@ export default function SettingsPage() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       birthdate: userProfile?.birthdate || '',
+      heightCm: userProfile?.heightCm ? String(userProfile.heightCm) : '',
+      weightKg: userProfile?.weightKg ? String(userProfile.weightKg) : '',
     },
   });
 
   useEffect(() => {
     if (userProfile) {
-      form.reset({ birthdate: userProfile.birthdate || '' });
+      form.reset({
+        birthdate: userProfile.birthdate || '',
+        heightCm: userProfile.heightCm ? String(userProfile.heightCm) : '',
+        weightKg: userProfile.weightKg ? String(userProfile.weightKg) : '',
+      });
       setTfarrejSettings({
         preferredCountries: userProfile.preferredCountries || [],
         preferredMinRating: userProfile.preferredMinRating || 6
@@ -1388,15 +1396,48 @@ export default function SettingsPage() {
       return;
     }
 
+    const rawHeight = String(values.heightCm || '').trim();
+    const rawWeight = String(values.weightKg || '').trim();
+    const parsedHeight = rawHeight ? Math.round(Number(rawHeight)) : null;
+    const parsedWeight = rawWeight ? Math.round(Number(rawWeight)) : null;
+
+    if (parsedHeight !== null && (!Number.isFinite(parsedHeight) || parsedHeight < 120 || parsedHeight > 230)) {
+      toast({
+        variant: 'destructive',
+        title: 'Taille invalide',
+        description: 'Veuillez indiquer une taille comprise entre 120 et 230 cm.',
+      });
+      return;
+    }
+
+    if (parsedWeight !== null && (!Number.isFinite(parsedWeight) || parsedWeight < 35 || parsedWeight > 220)) {
+      toast({
+        variant: 'destructive',
+        title: 'Poids invalide',
+        description: 'Veuillez indiquer un poids compris entre 35 et 220 kg.',
+      });
+      return;
+    }
+
     setIsLoading(true);
     try {
-      // Save birthdate to Firestore
-      await updateUserProfile(user.uid, { birthdate: values.birthdate || undefined });
+      await updateUserProfile(user.uid, {
+        ...(values.birthdate ? { birthdate: values.birthdate } : {}),
+        heightCm: parsedHeight,
+        weightKg: parsedWeight,
+      });
       toast({
         title: 'Profil mis à jour !',
-        description: 'Vos informations ont été enregistrées avec succès.',
+        description: 'Vos informations et mensurations ont été enregistrées.',
       });
-      form.reset({ birthdate: values.birthdate }, { keepValues: true }); // Reset dirty state
+      form.reset(
+        {
+          birthdate: values.birthdate,
+          heightCm: parsedHeight !== null ? String(parsedHeight) : '',
+          weightKg: parsedWeight !== null ? String(parsedWeight) : '',
+        },
+        { keepValues: true }
+      );
     } catch (error) {
       toast({ variant: 'destructive', title: 'Erreur', description: 'Impossible de sauvegarder vos informations.' });
       console.error(error);
@@ -1652,6 +1693,52 @@ export default function SettingsPage() {
                       </FormItem>
                     )}
                   />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-md">
+                    <FormField
+                      control={form.control}
+                      name="heightCm"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Taille (cm)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              min={120}
+                              max={230}
+                              placeholder="Ex: 175"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="weightKg"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Poids (kg)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              min={35}
+                              max={220}
+                              placeholder="Ex: 74"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground -mt-3">
+                    Utilisées dans Stylek pour adapter la silhouette des looks générés (et préserver vos proportions lors de l’essayage virtuel IA).
+                  </p>
                 </CardContent>
                 <CardFooter>
                   <Button type="submit" disabled={isLoading || !form.formState.isDirty}>

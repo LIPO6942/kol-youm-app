@@ -77,6 +77,8 @@ interface VirtualTryOnDialogProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   fullBodyPhotoUrl?: string;
+  heightCm?: number;
+  weightKg?: number;
   gender?: 'Homme' | 'Femme';
   wardrobe: WardrobeItem[];
   dayPace: 'Semaine' | 'Weekend';
@@ -92,6 +94,8 @@ export function VirtualTryOnDialog({
   isOpen,
   onOpenChange,
   fullBodyPhotoUrl,
+  heightCm,
+  weightKg,
   gender = 'Homme',
   wardrobe,
   dayPace,
@@ -156,8 +160,10 @@ export function VirtualTryOnDialog({
       dayPace,
       occasion,
       qualityMode,
+      heightCm,
+      weightKg,
     });
-  }, [fullBodyPhotoUrl, selectedHaut?.id, selectedBas?.id, selectedChaussures?.id, dayPace, occasion, qualityMode]);
+  }, [fullBodyPhotoUrl, selectedHaut?.id, selectedBas?.id, selectedChaussures?.id, dayPace, occasion, qualityMode, heightCm, weightKg]);
 
   // Restaure automatiquement depuis IndexedDB si cette combinaison exacte a déjà été essayée
   useEffect(() => {
@@ -211,6 +217,8 @@ export function VirtualTryOnDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullBodyPhotoUrl: preparedUserPhoto,
+          heightCm,
+          weightKg,
           gender,
           dayPace,
           occasion,

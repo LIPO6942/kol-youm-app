@@ -24,6 +24,8 @@ export async function generateOutfitImage(input: GenerateOutfitImageInput): Prom
                 occasion: input.occasion,
                 dayPace: input.dayPace,
                 weatherLabel: input.weatherLabel,
+                heightCm: input.heightCm,
+                weightKg: input.weightKg,
             })
         });
 
