@@ -1,6 +1,7 @@
 'use client';
 
-import { 
+import { useState, useEffect } from 'react';
+import {
   Sun, 
   CloudSun, 
   Cloud, 
@@ -17,17 +18,23 @@ import {
   Glasses,
   Layers,
   Footprints,
-  Sparkle
+  Sparkle,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import type { DayWeather } from '@/lib/weather/open-meteo';
 import type { StylistRecommendationResult } from '@/lib/stylek/stylist-rules';
+import type { WardrobeItem } from '@/lib/firebase/firestore';
+import { getImageFromCache } from '@/lib/stylek/image-cache-db';
 import { GeneratedOutfitImage } from './generated-outfit-image';
+import { VirtualTryOnDialog } from './virtual-try-on-dialog';
 
 interface LookbookBoardProps {
   weather: DayWeather;
   gender?: 'Homme' | 'Femme';
+  wardrobe?: WardrobeItem[];
+  fullBodyPhotoUrl?: string;
   recommendation: StylistRecommendationResult;
   selectedDay: 'today' | 'tomorrow';
   onSelectDay: (day: 'today' | 'tomorrow') => void;
@@ -40,6 +47,8 @@ interface LookbookBoardProps {
 export function LookbookBoard({
   weather,
   gender = 'Homme',
+  wardrobe = [],
+  fullBodyPhotoUrl,
   recommendation,
   selectedDay,
   onSelectDay,
@@ -48,6 +57,36 @@ export function LookbookBoard({
   onToggleCustomForm,
   isCustomFormOpen,
 }: LookbookBoardProps) {
+  const [isTryOnOpen, setIsTryOnOpen] = useState(false);
+  const [tryOnImage, setTryOnImage] = useState<string | null>(null);
+  const [showTryOn, setShowTryOn] = useState(false);
+
+  const heroTryOnPointerKey = `kolyoum_vto_hero_key_${weather.date}_${recommendation.dayPace}`;
+
+  // Restaure automatiquement l'essayage virtuel choisi par l'utilisateur pour cette journée
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const savedKey = localStorage.getItem(heroTryOnPointerKey);
+    if (!savedKey) {
+      setTryOnImage(null);
+      setShowTryOn(false);
+      return;
+    }
+    let cancelled = false;
+    getImageFromCache(savedKey).then((img) => {
+      if (cancelled) return;
+      if (img) {
+        setTryOnImage(img);
+        setShowTryOn(true);
+      } else {
+        setTryOnImage(null);
+        setShowTryOn(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [heroTryOnPointerKey]);
   const renderWeatherIcon = (iconType: DayWeather['weatherIconType'], className: string) => {
     switch (iconType) {
       case 'sun':
@@ -162,24 +201,33 @@ export function LookbookBoard({
       {/* ========================================================================= */}
       {/* 2. LA PHOTO DU LOOK EN PLEIN CADRE (100% VISIBLE, AUCUNE BANNIÈRE EN BAS) */}
       {/* ========================================================================= */}
-      <div className="relative overflow-hidden rounded-3xl border border-primary/20 bg-secondary/80 shadow-2xl aspect-[3/4] sm:aspect-[4/5] md:aspect-[3/4] w-full flex flex-col justify-start group">
+      <div className="relative overflow-hidden rounded-3xl border border-primary/20 bg-secondary/80 shadow-2xl aspect-[3/4] sm:aspect-[4/5] md:aspect-[3/4] w-full flex flex-col justify-between group">
         
-        {/* Full-bleed Model Photo */}
+        {/* Full-bleed Model Photo OR User Virtual Try-On */}
         <div className="absolute inset-0 z-0">
-          <GeneratedOutfitImage
-            description={`${recommendation.outfit.haut}, ${recommendation.outfit.bas}, ${recommendation.outfit.chaussures}`}
-            gender={gender}
-            category="model"
-            occasion={recommendation.occasion}
-            dayPace={recommendation.dayPace}
-            weatherLabel={weather.weatherLabel}
-            objectFit="cover"
-            date={weather.date}
-            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
-          />
+          {showTryOn && tryOnImage ? (
+            <img
+              src={tryOnImage}
+              alt="Mon essayage virtuel IA"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
+            />
+          ) : (
+            <GeneratedOutfitImage
+              description={`${recommendation.outfit.haut}, ${recommendation.outfit.bas}, ${recommendation.outfit.chaussures}`}
+              gender={gender}
+              category="model"
+              occasion={recommendation.occasion}
+              dayPace={recommendation.dayPace}
+              weatherLabel={weather.weatherLabel}
+              objectFit="cover"
+              date={weather.date}
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
+            />
+          )}
 
           {/* Dégradé supérieur léger pour la lisibilité de la météo */}
           <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/50 to-transparent pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
         </div>
 
         {/* ÉLÉMENTS MÉTÉO INCRUSTÉS EN HAUT À DROITE DE LA PHOTO */}
@@ -254,7 +302,64 @@ export function LookbookBoard({
             </div>
           </div>
         </div>
+
+        {/* BARRE BASSE DISCRÈTE : BOUTON PROTOTYPE ESSAYAGE VIRTUEL */}
+        <div className="relative z-10 p-3.5 sm:p-4 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsTryOnOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 hover:bg-primary/90 text-white text-[11px] font-bold backdrop-blur-md border border-white/25 shadow-lg transition-colors cursor-pointer"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>{tryOnImage ? 'Changer ma tenue (IA)' : 'M’habiller (IA)'}</span>
+            </button>
+
+            {tryOnImage && (
+              <button
+                type="button"
+                onClick={() => setShowTryOn((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/85 hover:bg-white text-slate-900 text-[10.5px] font-bold backdrop-blur-md shadow-md transition-colors cursor-pointer"
+              >
+                <span>{showTryOn ? 'Voir Lookbook' : 'Voir Ma photo'}</span>
+              </button>
+            )}
+          </div>
+
+          {showTryOn && tryOnImage && (
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-600/90 text-white text-[9.5px] font-bold backdrop-blur-xs shadow-sm">
+              Mon dressing • IA
+            </span>
+          )}
+        </div>
       </div>
+
+      <VirtualTryOnDialog
+        isOpen={isTryOnOpen}
+        onOpenChange={setIsTryOnOpen}
+        fullBodyPhotoUrl={fullBodyPhotoUrl}
+        gender={gender}
+        wardrobe={wardrobe}
+        dayPace={recommendation.dayPace}
+        occasion={recommendation.occasion}
+        weatherLabel={weather.weatherLabel}
+        dateStr={weather.date}
+        activeAppliedImage={showTryOn ? tryOnImage : null}
+        onApplyToHero={(img, cacheKey) => {
+          setTryOnImage(img);
+          setShowTryOn(true);
+          try {
+            localStorage.setItem(heroTryOnPointerKey, cacheKey);
+          } catch {}
+        }}
+        onClearHeroOverride={() => {
+          setTryOnImage(null);
+          setShowTryOn(false);
+          try {
+            localStorage.removeItem(heroTryOnPointerKey);
+          } catch {}
+        }}
+      />
 
       {/* ========================================================================= */}
       {/* 3. EN DESSOUS DE LA PHOTO : LES PIÈCES DE LA TENUE                       */}

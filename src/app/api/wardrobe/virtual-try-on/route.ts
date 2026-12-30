@@ -1,0 +1,274 @@
+import { NextResponse } from 'next/server';
+import { buildCloudinaryVariantUrl } from '@/lib/stylek/product-image-transform';
+import {
+  buildVirtualTryOnPrompt,
+  type TryOnPromptSlot,
+} from '@/lib/stylek/virtual-try-on';
+
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
+const CF_TRYON_MODELS_FIDELITY = [
+  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 26 },
+  { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
+] as const;
+
+const CF_TRYON_MODELS_FAST = [
+  { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
+  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 22 },
+] as const;
+
+function isAllowedImageUrl(raw: string): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  if (raw.startsWith('data:image/')) return true;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+async function fetchForFluxInput(
+  imageUrl: string,
+  label: string
+): Promise<{ buffer: Buffer; mimeType: string }> {
+  if (imageUrl.startsWith('data:image/')) {
+    const match = imageUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (!match) {
+      throw new Error(`Image Data URI invalide (${label}).`);
+    }
+    const buf = Buffer.from(match[2], 'base64');
+    if (buf.byteLength > 10 * 1024 * 1024) {
+      throw new Error(`Image ${label} trop lourde (>10 Mo).`);
+    }
+    return { buffer: buf, mimeType: match[1] };
+  }
+
+  // Respecte strictement le plafond Cloudflare FLUX.2 (<= 512x512 px par entrée)
+  const resizedUrl = buildCloudinaryVariantUrl(imageUrl, {
+    maxDim: 512,
+    format: 'png',
+    quality: 'q_auto:good',
+  });
+
+  const tryFetch = async (url: string) => {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    const buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.byteLength < 200 || buffer.byteLength > 10 * 1024 * 1024) return null;
+    return { buffer, mimeType: res.headers.get('content-type') || 'image/png' };
+  };
+
+  const primary = await tryFetch(resizedUrl).catch(() => null);
+  if (primary) return primary;
+
+  if (resizedUrl !== imageUrl) {
+    const fallback = await tryFetch(imageUrl).catch(() => null);
+    if (fallback) return fallback;
+  }
+
+  throw new Error(`Impossible de charger l'image (${label}).`);
+}
+
+async function extractGeneratedImageDataUri(response: Response): Promise<string> {
+  const contentType = response.headers.get('content-type') || '';
+
+  if (contentType.includes('application/json')) {
+    const data: any = await response.json();
+    const raw = data?.result?.image || data?.image || data?.result;
+    if (typeof raw === 'string' && raw.length > 100) {
+      if (raw.startsWith('data:image/')) return raw;
+      return `data:image/jpeg;base64,${raw}`;
+    }
+    throw new Error('Réponse JSON Cloudflare sans image valide.');
+  }
+
+  const arr = await response.arrayBuffer();
+  if (arr.byteLength < 500) {
+    throw new Error('Image binaire générée vide ou invalide.');
+  }
+  const mime = contentType.startsWith('image/') ? contentType : 'image/png';
+  return `data:${mime};base64,${Buffer.from(arr).toString('base64')}`;
+}
+
+export async function POST(request: Request) {
+  const startedAt = Date.now();
+  try {
+    const body = await request.json();
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+    if (!apiToken || !accountId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Identifiants Cloudflare Workers AI absents (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID).',
+        },
+        { status: 502 }
+      );
+    }
+
+    const fullBodyPhotoUrl = String(body?.fullBodyPhotoUrl || '').trim();
+    if (!isAllowedImageUrl(fullBodyPhotoUrl)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Photo plein pied absente ou invalide. Ajoutez-la d’abord dans Paramètres.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const rawGarments: Array<{
+      role: 'haut' | 'bas' | 'chaussures';
+      url: string;
+      description?: string;
+    }> = [];
+
+    if (body?.haut?.url && isAllowedImageUrl(body.haut.url)) {
+      rawGarments.push({
+        role: 'haut',
+        url: String(body.haut.url),
+        description: body.haut.description ? String(body.haut.description).slice(0, 100) : undefined,
+      });
+    }
+    if (body?.bas?.url && isAllowedImageUrl(body.bas.url)) {
+      rawGarments.push({
+        role: 'bas',
+        url: String(body.bas.url),
+        description: body.bas.description ? String(body.bas.description).slice(0, 100) : undefined,
+      });
+    }
+    if (body?.chaussures?.url && isAllowedImageUrl(body.chaussures.url)) {
+      rawGarments.push({
+        role: 'chaussures',
+        url: String(body.chaussures.url),
+        description: body.chaussures.description
+          ? String(body.chaussures.description).slice(0, 100)
+          : undefined,
+      });
+    }
+
+    if (rawGarments.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Sélectionnez au moins un vêtement (haut, bas ou chaussures) de votre dressing.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Plafond Cloudflare : 4 images max (input_image_0 = utilisateur, 1..3 = vêtements)
+    const selectedGarments = rawGarments.slice(0, 3);
+    const personImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur');
+    const garmentImgs = await Promise.all(
+      selectedGarments.map((g) => fetchForFluxInput(g.url, g.role))
+    );
+
+    const slots: TryOnPromptSlot[] = selectedGarments.map((g, idx) => ({
+      inputIndex: idx + 1,
+      role: g.role,
+      description: g.description,
+    }));
+
+    const promptUsed = buildVirtualTryOnPrompt({
+      gender: body?.gender === 'Femme' ? 'Femme' : 'Homme',
+      dayPace: body?.dayPace === 'Weekend' ? 'Weekend' : 'Semaine',
+      occasion: body?.occasion ? String(body.occasion) : undefined,
+      weatherLabel: body?.weatherLabel ? String(body.weatherLabel) : undefined,
+      slots,
+      accessoryNote: body?.accessoryNote ? String(body.accessoryNote).slice(0, 120) : undefined,
+    });
+
+    const modelsToTry =
+      body?.qualityMode === 'fast' ? CF_TRYON_MODELS_FAST : CF_TRYON_MODELS_FIDELITY;
+    const failures: string[] = [];
+
+    for (const modelCfg of modelsToTry) {
+      try {
+        const form = new FormData();
+        form.append('prompt', promptUsed);
+        // Format portrait 3:4 adapté au cadrage plein pied (tête aux pieds)
+        form.append('width', '768');
+        form.append('height', '1024');
+        if (modelCfg.isDev) {
+          form.append('steps', String(modelCfg.steps));
+        }
+
+        const personExt = personImg.mimeType.includes('jpeg') ? 'jpg' : 'png';
+        form.append(
+          'input_image_0',
+          new Blob([new Uint8Array(personImg.buffer)], {
+            type: personImg.mimeType.startsWith('image/') ? personImg.mimeType : 'image/png',
+          }),
+          `person.${personExt}`
+        );
+
+        garmentImgs.forEach((gImg, idx) => {
+          const ext = gImg.mimeType.includes('jpeg') ? 'jpg' : 'png';
+          form.append(
+            `input_image_${idx + 1}`,
+            new Blob([new Uint8Array(gImg.buffer)], {
+              type: gImg.mimeType.startsWith('image/') ? gImg.mimeType : 'image/png',
+            }),
+            `garment_${idx + 1}.${ext}`
+          );
+        });
+
+        const res = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${modelCfg.id}`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiToken}`,
+            },
+            body: form,
+            signal: AbortSignal.timeout(48000),
+          }
+        );
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          failures.push(`${modelCfg.id}: HTTP ${res.status} ${errText.slice(0, 140)}`);
+          console.warn(`[VirtualTryOn] ${modelCfg.id} HTTP ${res.status}:`, errText.slice(0, 220));
+          continue;
+        }
+
+        const imageDataUri = await extractGeneratedImageDataUri(res);
+        // Aucune sauvegarde serveur/Cloudinary : renvoyé uniquement au client (IndexedDB local)
+        return NextResponse.json({
+          success: true,
+          imageDataUri,
+          modelUsed: modelCfg.id,
+          usedImagesCount: 1 + garmentImgs.length,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch (err: any) {
+        failures.push(`${modelCfg.id}: ${err?.message || 'network_error'}`);
+        console.warn(`[VirtualTryOn] ${modelCfg.id} exception:`, err?.message);
+      }
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Impossible de générer l'essayage virtuel (${failures.join(' | ')}).`,
+        durationMs: Date.now() - startedAt,
+      },
+      { status: 502 }
+    );
+  } catch (err: any) {
+    console.error('[VirtualTryOn] Error:', err);
+    return NextResponse.json(
+      {
+        success: false,
+        error: err?.message || 'Erreur inattendue durant l’essayage virtuel.',
+        durationMs: Date.now() - startedAt,
+      },
+      { status: 500 }
+    );
+  }
+}

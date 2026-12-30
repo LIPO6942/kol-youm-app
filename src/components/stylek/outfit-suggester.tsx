@@ -315,6 +315,7 @@ export default function OutfitSuggester() {
       <WeatherHeroCard
         gender={userProfile?.gender || 'Homme'}
         wardrobe={userProfile?.wardrobe || []}
+        fullBodyPhotoUrl={userProfile?.fullBodyPhotoUrl}
         onApplyOutfit={handleApplyDailyWeatherOutfit}
         onScrollToForm={handleToggleCustomSection}
         isCustomFormOpen={showCustomSection}

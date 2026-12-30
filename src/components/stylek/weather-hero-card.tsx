@@ -18,6 +18,7 @@ import { LookbookBoard } from './lookbook-board';
 interface WeatherHeroCardProps {
   gender?: 'Homme' | 'Femme';
   wardrobe?: WardrobeItem[];
+  fullBodyPhotoUrl?: string;
   onApplyOutfit: (outfit: SuggestOutfitOutput, context: { weatherLabel: string; occasion: string }) => void;
   onScrollToForm?: () => void;
   isCustomFormOpen?: boolean;
@@ -26,6 +27,7 @@ interface WeatherHeroCardProps {
 export function WeatherHeroCard({
   gender = 'Homme',
   wardrobe = [],
+  fullBodyPhotoUrl,
   onApplyOutfit,
   onScrollToForm,
   isCustomFormOpen = false,
@@ -172,6 +174,8 @@ export function WeatherHeroCard({
     <LookbookBoard
       weather={activeDayWeather}
       gender={gender}
+      wardrobe={wardrobe}
+      fullBodyPhotoUrl={fullBodyPhotoUrl}
       recommendation={currentRecommendation}
       selectedDay={selectedDay}
       onSelectDay={setSelectedDay}

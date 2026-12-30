@@ -1,0 +1,202 @@
+import type { WardrobeItem } from '@/lib/firebase/firestore';
+
+export interface SmartWardrobeSelection {
+  haut: WardrobeItem | null;
+  bas: WardrobeItem | null;
+  chaussures: WardrobeItem | null;
+  accessoires: WardrobeItem | null;
+}
+
+export function getBestWardrobeImage(item: WardrobeItem): {
+  url: string;
+  isStudio: boolean;
+  isApprovedStudio: boolean;
+} {
+  const t = item.productImageTransform;
+  if (t?.status === 'ready' && t.transformedImageUrl) {
+    return {
+      url: t.transformedImageUrl,
+      isStudio: true,
+      isApprovedStudio: Boolean(t.approved),
+    };
+  }
+  return {
+    url: item.photoDataUri,
+    isStudio: false,
+    isApprovedStudio: false,
+  };
+}
+
+export function resolvePreferredStyles(params: {
+  dayPace?: 'Semaine' | 'Weekend';
+  occasion?: string;
+}): Array<WardrobeItem['style']> {
+  const occ = String(params.occasion || '').toLowerCase();
+  const isWorkOrChic =
+    params.dayPace === 'Semaine' ||
+    occ.includes('posé chic') ||
+    occ.includes('pose chic') ||
+    occ.includes('professionnel') ||
+    occ.includes('bureau') ||
+    occ.includes('travail') ||
+    occ.includes('chic');
+
+  if (isWorkOrChic) {
+    return ['Professionnel', 'Chic', 'Décontracté', 'Sportif'];
+  }
+  return ['Décontracté', 'Sportif', 'Chic', 'Professionnel'];
+}
+
+function scoreWardrobeCandidate(
+  item: WardrobeItem,
+  preferredStyles: Array<WardrobeItem['style']>
+): number {
+  const styleIdx = preferredStyles.indexOf(item.style);
+  const styleScore = styleIdx === -1 ? 0 : (preferredStyles.length - styleIdx) * 10;
+  const imgMeta = getBestWardrobeImage(item);
+  // Priorise fortement les pièces déjà détourées en studio fond blanc (bien meilleur rendu try-on)
+  const studioBonus = imgMeta.isApprovedStudio ? 18 : imgMeta.isStudio ? 14 : 0;
+  return styleScore + studioBonus;
+}
+
+/**
+ * Sélectionne automatiquement la meilleure combinaison (haut / bas / chaussures / accessoires)
+ * depuis le dressing réel selon le rythme (Semaine/Weekend), l'occasion et la qualité des photos studio.
+ */
+export function selectSmartWardrobeOutfit(
+  wardrobe: WardrobeItem[] = [],
+  options: {
+    dayPace?: 'Semaine' | 'Weekend';
+    occasion?: string;
+    variationIndex?: number;
+  } = {}
+): SmartWardrobeSelection {
+  const preferredStyles = resolvePreferredStyles(options);
+  const vIdx = Math.max(0, Math.floor(options.variationIndex || 0));
+
+  const pickBest = (type: WardrobeItem['type']): WardrobeItem | null => {
+    const candidates = wardrobe
+      .filter((w) => w.type === type && Boolean(w.photoDataUri))
+      .sort((a, b) => {
+        const scoreDiff =
+          scoreWardrobeCandidate(b, preferredStyles) -
+          scoreWardrobeCandidate(a, preferredStyles);
+        if (scoreDiff !== 0) return scoreDiff;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+    if (candidates.length === 0) return null;
+    // Rotation légère parmi les 3 meilleures pièces lorsque l'utilisateur change d'inspiration
+    const topPool = candidates.slice(0, Math.min(3, candidates.length));
+    return topPool[vIdx % topPool.length] || candidates[0];
+  };
+
+  return {
+    haut: pickBest('haut'),
+    bas: pickBest('bas'),
+    chaussures: pickBest('chaussures'),
+    accessoires: pickBest('accessoires'),
+  };
+}
+
+export function buildVirtualTryOnCacheKey(params: {
+  fullBodyPhotoUrl: string;
+  hautId?: string | null;
+  basId?: string | null;
+  chaussuresId?: string | null;
+  dayPace?: string;
+  occasion?: string;
+  qualityMode?: 'max_fidelity' | 'fast';
+}): string {
+  const raw = [
+    'vto_v1',
+    params.qualityMode || 'max_fidelity',
+    params.dayPace || '',
+    params.occasion || '',
+    params.fullBodyPhotoUrl.slice(-48),
+    params.hautId || 'none',
+    params.basId || 'none',
+    params.chaussuresId || 'none',
+  ].join('|');
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return `kolyoum_vto_img_${hash.toString(36)}`;
+}
+
+export interface TryOnPromptSlot {
+  inputIndex: number; // 1, 2, or 3
+  role: 'haut' | 'bas' | 'chaussures';
+  description?: string;
+}
+
+export function buildVirtualTryOnPrompt(params: {
+  gender?: 'Homme' | 'Femme';
+  dayPace?: 'Semaine' | 'Weekend';
+  occasion?: string;
+  weatherLabel?: string;
+  slots: TryOnPromptSlot[];
+  accessoryNote?: string;
+}): string {
+  const occLower = String(params.occasion || '').toLowerCase();
+  const weatherLower = String(params.weatherLabel || '').toLowerCase();
+  const isWorkdaySmart =
+    params.dayPace === 'Semaine' ||
+    occLower.includes('posé chic') ||
+    occLower.includes('pose chic') ||
+    occLower.includes('professionnel') ||
+    occLower.includes('bureau') ||
+    occLower.includes('travail') ||
+    occLower.includes('chic');
+  const isCloudyOrRain =
+    weatherLower.includes('nuage') ||
+    weatherLower.includes('couvert') ||
+    weatherLower.includes('pluie') ||
+    weatherLower.includes('averse') ||
+    weatherLower.includes('orage');
+
+  const subjectWord = params.gender === 'Femme' ? 'woman' : 'man';
+
+  const garmentLines = params.slots.map((slot) => {
+    const labelSuffix = slot.description?.trim() ? ` (${slot.description.trim()})` : '';
+    if (slot.role === 'haut') {
+      return `Replace their upper-body clothing with the exact top/shirt/jacket shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact color, fabric texture, neckline, buttons, zippers, logos, pockets, and fit.`;
+    }
+    if (slot.role === 'bas') {
+      return `Replace their lower-body clothing with the exact trousers/pants/skirt shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact shade, cut, seams, waistband, and length.`;
+    }
+    return `Replace their footwear with the exact shoes shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact color, sole, laces, and shape.`;
+  });
+
+  const missingGarmentGuard = !params.slots.some((s) => s.role === 'bas')
+    ? 'Keep natural tailored trousers matching the outfit style.'
+    : !params.slots.some((s) => s.role === 'chaussures')
+      ? 'Keep clean leather footwear matching the outfit style.'
+      : '';
+
+  const scene = isWorkdaySmart
+    ? isCloudyOrRain
+      ? 'Place the person standing naturally full-body head to toe on a refined modern city street with classic stone architecture under soft diffused natural overcast daylight.'
+      : 'Place the person standing naturally full-body head to toe on an upscale modern urban avenue near office buildings in crisp natural morning daylight.'
+    : isCloudyOrRain
+      ? 'Place the person standing naturally full-body head to toe on a stylish urban street under soft natural daylight.'
+      : 'Place the person standing naturally full-body head to toe outdoors in natural balanced daylight.';
+
+  const accessoryLine = params.accessoryNote?.trim()
+    ? `Subtle optional accessory cue: ${params.accessoryNote.trim()}.`
+    : '';
+
+  return [
+    `VIRTUAL TRY-ON PHOTOGRAPHY: Dress the exact ${subjectWord} from input_image_0 in the referenced wardrobe garments.`,
+    'IDENTITY LOCK: Strictly preserve the exact face, facial features, expression, hairstyle, beard/makeup, skin tone, age, height, and natural body proportions of the person in input_image_0.',
+    ...garmentLines,
+    missingGarmentGuard,
+    accessoryLine,
+    scene,
+    'Full-length editorial fashion photography, head and feet completely visible inside frame, realistic fabric drape, shadows, folds, and contact shadows on the ground.',
+    'STRICTLY ignore white studio backgrounds from garment reference images. NO extra people, NO cropped head, NO cropped feet, NO duplicate garments, NO watermark, NO text, NO collage, NO deformed hands.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}

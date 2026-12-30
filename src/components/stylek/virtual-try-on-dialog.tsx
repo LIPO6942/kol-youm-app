@@ -1,0 +1,528 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  AlertTriangle,
+  Check,
+  Footprints,
+  Loader2,
+  Milestone,
+  RotateCcw,
+  Settings,
+  ShieldCheck,
+  Shirt,
+  Sparkles,
+  Trash2,
+  User,
+} from 'lucide-react';
+import type { WardrobeItem } from '@/lib/firebase/firestore';
+import {
+  buildVirtualTryOnCacheKey,
+  getBestWardrobeImage,
+  selectSmartWardrobeOutfit,
+} from '@/lib/stylek/virtual-try-on';
+import {
+  getImageFromCache,
+  removeImageFromCache,
+  saveImageToCache,
+} from '@/lib/stylek/image-cache-db';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+
+interface VirtualTryOnDialogProps {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  fullBodyPhotoUrl?: string;
+  gender?: 'Homme' | 'Femme';
+  wardrobe: WardrobeItem[];
+  dayPace: 'Semaine' | 'Weekend';
+  occasion: string;
+  weatherLabel: string;
+  dateStr: string;
+  activeAppliedImage?: string | null;
+  onApplyToHero: (imageDataUri: string, cacheKey: string) => void;
+  onClearHeroOverride: () => void;
+}
+
+export function VirtualTryOnDialog({
+  isOpen,
+  onOpenChange,
+  fullBodyPhotoUrl,
+  gender = 'Homme',
+  wardrobe,
+  dayPace,
+  occasion,
+  weatherLabel,
+  dateStr,
+  activeAppliedImage,
+  onApplyToHero,
+  onClearHeroOverride,
+}: VirtualTryOnDialogProps) {
+  const { toast } = useToast();
+
+  const smartDefault = useMemo(
+    () => selectSmartWardrobeOutfit(wardrobe, { dayPace, occasion }),
+    [wardrobe, dayPace, occasion]
+  );
+
+  const [selectedIds, setSelectedIds] = useState<{
+    haut: string | null;
+    bas: string | null;
+    chaussures: string | null;
+  }>({
+    haut: smartDefault.haut?.id || null,
+    bas: smartDefault.bas?.id || null,
+    chaussures: smartDefault.chaussures?.id || null,
+  });
+
+  const [accessoryNote, setAccessoryNote] = useState('');
+  const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('max_fidelity');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [resultImage, setResultImage] = useState<string | null>(null);
+  const [modelUsed, setModelUsed] = useState<string | null>(null);
+  const [wasFromCache, setWasFromCache] = useState(false);
+
+  const tops = useMemo(() => wardrobe.filter((w) => w.type === 'haut' && w.photoDataUri), [wardrobe]);
+  const bottoms = useMemo(() => wardrobe.filter((w) => w.type === 'bas' && w.photoDataUri), [wardrobe]);
+  const shoes = useMemo(() => wardrobe.filter((w) => w.type === 'chaussures' && w.photoDataUri), [wardrobe]);
+
+  // Réinitialise la sélection intelligente à l'ouverture
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedIds({
+      haut: smartDefault.haut?.id || null,
+      bas: smartDefault.bas?.id || null,
+      chaussures: smartDefault.chaussures?.id || null,
+    });
+    setErrorMessage(null);
+  }, [isOpen, smartDefault.haut?.id, smartDefault.bas?.id, smartDefault.chaussures?.id]);
+
+  const selectedHaut = tops.find((w) => w.id === selectedIds.haut) || null;
+  const selectedBas = bottoms.find((w) => w.id === selectedIds.bas) || null;
+  const selectedChaussures = shoes.find((w) => w.id === selectedIds.chaussures) || null;
+
+  const cacheKey = useMemo(() => {
+    if (!fullBodyPhotoUrl) return '';
+    return buildVirtualTryOnCacheKey({
+      fullBodyPhotoUrl,
+      hautId: selectedHaut?.id || null,
+      basId: selectedBas?.id || null,
+      chaussuresId: selectedChaussures?.id || null,
+      dayPace,
+      occasion,
+      qualityMode,
+    });
+  }, [fullBodyPhotoUrl, selectedHaut?.id, selectedBas?.id, selectedChaussures?.id, dayPace, occasion, qualityMode]);
+
+  // Restaure automatiquement depuis IndexedDB si cette combinaison exacte a déjà été essayée
+  useEffect(() => {
+    if (!isOpen || !cacheKey) {
+      setResultImage(null);
+      setWasFromCache(false);
+      return;
+    }
+    let cancelled = false;
+    getImageFromCache(cacheKey).then((cached) => {
+      if (cancelled) return;
+      if (cached) {
+        setResultImage(cached);
+        setWasFromCache(true);
+      } else {
+        setResultImage(null);
+        setWasFromCache(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, cacheKey]);
+
+  const selectedCount =
+    (selectedHaut ? 1 : 0) + (selectedBas ? 1 : 0) + (selectedChaussures ? 1 : 0);
+
+  const handleGenerate = async (forceRefresh = false) => {
+    if (!fullBodyPhotoUrl || selectedCount === 0 || isGenerating) return;
+    setIsGenerating(true);
+    setErrorMessage(null);
+    setWasFromCache(false);
+
+    try {
+      if (forceRefresh && cacheKey) {
+        await removeImageFromCache(cacheKey);
+      }
+
+      const hautImg = selectedHaut ? getBestWardrobeImage(selectedHaut) : null;
+      const basImg = selectedBas ? getBestWardrobeImage(selectedBas) : null;
+      const chaussuresImg = selectedChaussures ? getBestWardrobeImage(selectedChaussures) : null;
+
+      const describeItem = (item: WardrobeItem | null) =>
+        item?.productImageTransform?.analysis?.garmentLabelEn ||
+        (item ? `${item.style} ${item.type}` : undefined);
+
+      const res = await fetch('/api/wardrobe/virtual-try-on', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullBodyPhotoUrl,
+          gender,
+          dayPace,
+          occasion,
+          weatherLabel,
+          qualityMode,
+          accessoryNote: accessoryNote.trim() || undefined,
+          haut: hautImg ? { url: hautImg.url, description: describeItem(selectedHaut) } : undefined,
+          bas: basImg ? { url: basImg.url, description: describeItem(selectedBas) } : undefined,
+          chaussures: chaussuresImg
+            ? { url: chaussuresImg.url, description: describeItem(selectedChaussures) }
+            : undefined,
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data?.imageDataUri) {
+        throw new Error(data?.error || `Échec de l’essayage virtuel (HTTP ${res.status}).`);
+      }
+
+      setResultImage(data.imageDataUri);
+      setModelUsed(data.modelUsed || null);
+      if (cacheKey) {
+        await saveImageToCache(cacheKey, data.imageDataUri, dateStr);
+      }
+      toast({
+        title: 'Essayage virtuel prêt !',
+        description:
+          'Vérifiez la fidélité du visage et des vêtements avant de l’afficher sur Styliste Météo.',
+      });
+    } catch (err: any) {
+      const msg = err?.message || 'Impossible de générer cet essayage virtuel.';
+      setErrorMessage(msg);
+      toast({
+        variant: 'destructive',
+        title: 'Échec de l’essayage IA',
+        description: msg,
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDeleteCached = async () => {
+    if (!cacheKey) return;
+    await removeImageFromCache(cacheKey);
+    if (activeAppliedImage && activeAppliedImage === resultImage) {
+      onClearHeroOverride();
+    }
+    setResultImage(null);
+    setWasFromCache(false);
+    toast({
+      title: 'Aperçu effacé',
+      description: 'Le rendu local a été supprimé. Vos vêtements et votre photo restent intacts.',
+    });
+  };
+
+  const renderSlotPicker = (
+    role: 'haut' | 'bas' | 'chaussures',
+    label: string,
+    Icon: typeof Shirt,
+    items: WardrobeItem[],
+    selectedId: string | null
+  ) => (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <Icon className="h-3.5 w-3.5 text-primary" />
+          <span>{label}</span>
+        </span>
+        {selectedId && (
+          <button
+            type="button"
+            onClick={() => setSelectedIds((prev) => ({ ...prev, [role]: null }))}
+            className="text-[10px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            Retirer
+          </button>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="text-[11px] italic text-muted-foreground bg-muted/40 border border-dashed rounded-xl px-3 py-2">
+          Aucune pièce « {label.toLowerCase()} » dans votre garde-robe.
+        </p>
+      ) : (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {items.map((item) => {
+            const imgMeta = getBestWardrobeImage(item);
+            const active = selectedId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={isGenerating}
+                onClick={() =>
+                  setSelectedIds((prev) => ({
+                    ...prev,
+                    [role]: active ? null : item.id,
+                  }))
+                }
+                className={cn(
+                  'relative w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-white dark:bg-slate-900',
+                  active
+                    ? 'border-primary ring-2 ring-primary/30 scale-[1.03]'
+                    : 'border-border/70 opacity-80 hover:opacity-100'
+                )}
+                title={`${item.style}${imgMeta.isStudio ? ' • Rendu Studio IA' : ''}`}
+              >
+                <img
+                  src={imgMeta.url}
+                  alt={`${item.style} ${item.type}`}
+                  className={imgMeta.isStudio ? 'w-full h-full object-contain bg-white p-0.5' : 'w-full h-full object-cover'}
+                />
+                {imgMeta.isStudio && (
+                  <span className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded bg-emerald-600/90 text-white text-[7px] font-bold">
+                    IA
+                  </span>
+                )}
+                {active && (
+                  <span className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-xs">
+                    <Check className="h-2.5 w-2.5" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!isGenerating || !open) onOpenChange(open); }}>
+      <DialogContent className="w-[95vw] sm:max-w-3xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 rounded-3xl">
+        <DialogHeader className="text-left space-y-1.5 pr-6">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Badge className="bg-primary/15 text-primary border-primary/30 text-[10px] font-bold uppercase gap-1">
+              <Sparkles className="h-3 w-3" />
+              <span>Prototype • Essayage Virtuel IA</span>
+            </Badge>
+            <Badge variant="outline" className="text-[10px] font-semibold gap-1 border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
+              <ShieldCheck className="h-3 w-3" />
+              <span>Stockage local uniquement</span>
+            </Badge>
+          </div>
+          <DialogTitle className="text-lg sm:text-xl font-headline font-black">
+            M’habiller avec mon dressing
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            Combine jusqu’à <strong>3 pièces réelles</strong> (haut + bas + chaussures) avec ta photo plein pied via FLUX.2 multi-références (4 images max). Les versions studio fond blanc sont priorisées automatiquement.
+          </DialogDescription>
+        </DialogHeader>
+
+        {!fullBodyPhotoUrl ? (
+          <div className="p-6 rounded-2xl border border-dashed border-primary/35 bg-primary/[0.04] text-center space-y-3 my-2">
+            <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center mx-auto">
+              <User className="h-6 w-6" />
+            </div>
+            <div className="space-y-1 max-w-sm mx-auto">
+              <h3 className="text-sm font-bold text-foreground">Photo plein pied manquante</h3>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Pour t’habiller virtuellement, ajoute d’abord ta photo plein pied dans les Paramètres (elle reste enregistrée localement sur ton appareil).
+              </p>
+            </div>
+            <Button asChild className="rounded-xl gap-1.5 font-bold text-xs">
+              <Link href="/settings" onClick={() => onOpenChange(false)}>
+                <Settings className="h-4 w-4" />
+                <span>Ouvrir Paramètres</span>
+              </Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            {/* Colonne gauche : sélection des pièces réelles + options */}
+            <div className="space-y-3.5">
+              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-muted/40 border">
+                <img
+                  src={fullBodyPhotoUrl}
+                  alt="Photo utilisateur"
+                  className="w-12 h-16 rounded-xl object-cover border shrink-0 bg-slate-200"
+                />
+                <div className="min-w-0 space-y-0.5 text-xs">
+                  <p className="font-bold text-foreground">Ta photo de base</p>
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    {dayPace} • {occasion} • {weatherLabel}
+                  </p>
+                  <p className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">
+                    Envoyée ponctuellement à Cloudflare AI — jamais sauvegardée côté serveur.
+                  </p>
+                </div>
+              </div>
+
+              {renderSlotPicker('haut', 'Haut', Shirt, tops, selectedIds.haut)}
+              {renderSlotPicker('bas', 'Bas', Milestone, bottoms, selectedIds.bas)}
+              {renderSlotPicker('chaussures', 'Chaussures', Footprints, shoes, selectedIds.chaussures)}
+
+              <div className="space-y-1">
+                <label className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  Accessoire en texte (optionnel — plafond 4 images)
+                </label>
+                <input
+                  type="text"
+                  value={accessoryNote}
+                  onChange={(e) => setAccessoryNote(e.target.value)}
+                  disabled={isGenerating}
+                  placeholder="Ex: montre en cuir brun, ceinture noire..."
+                  className="w-full h-9 px-3 rounded-xl border bg-background text-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Qualité
+                </span>
+                <div className="inline-flex rounded-full border bg-muted/50 p-0.5 gap-0.5">
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => setQualityMode('max_fidelity')}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer',
+                      qualityMode === 'max_fidelity'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-muted-foreground'
+                    )}
+                  >
+                    Fidélité max
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => setQualityMode('fast')}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer',
+                      qualityMode === 'fast'
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground'
+                    )}
+                  >
+                    Rapide
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Colonne droite : aperçu résultat */}
+            <div className="flex flex-col space-y-3">
+              <div className="relative aspect-[3/4] w-full max-w-[300px] mx-auto rounded-2xl overflow-hidden border bg-muted/60 flex items-center justify-center shadow-sm">
+                {isGenerating ? (
+                  <div className="flex flex-col items-center gap-2.5 p-4 text-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-foreground">Essayage virtuel en cours…</p>
+                      <p className="text-[10.5px] text-muted-foreground">
+                        {qualityMode === 'max_fidelity'
+                          ? 'FLUX.2-dev (15–35 s) • respect visage + pièces'
+                          : 'FLUX.2-klein (rapide)'}
+                      </p>
+                    </div>
+                  </div>
+                ) : resultImage ? (
+                  <>
+                    <img
+                      src={resultImage}
+                      alt="Résultat essayage virtuel"
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[9.5px] font-bold backdrop-blur-xs">
+                      {wasFromCache ? 'En cache local' : modelUsed?.split('/').pop() || 'FLUX.2'}
+                    </span>
+                  </>
+                ) : (
+                  <div className="p-5 text-center space-y-2 text-muted-foreground">
+                    <Sparkles className="h-7 w-7 mx-auto text-primary/70" />
+                    <p className="text-xs font-semibold text-foreground">
+                      {selectedCount} pièce{selectedCount > 1 ? 's' : ''} prête{selectedCount > 1 ? 's' : ''} + ta photo
+                    </p>
+                    <p className="text-[11px] leading-snug">
+                      Note honnête : chaque image est redimensionnée en 512×512 px pour Cloudflare, donc vérifie toujours le visage et les petits détails avant d’appliquer.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {errorMessage && (
+                <div className="p-3 rounded-xl border border-destructive/35 bg-destructive/10 text-[11px] text-destructive flex items-start gap-2 leading-snug">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span className="break-words">{errorMessage}</span>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  disabled={isGenerating || selectedCount === 0}
+                  onClick={() => handleGenerate(Boolean(resultImage))}
+                  className="w-full h-10 rounded-xl font-bold text-xs gap-2 cursor-pointer"
+                >
+                  {isGenerating ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : resultImage ? (
+                    <RotateCcw className="h-4 w-4" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  <span>
+                    {isGenerating
+                      ? 'Génération en cours…'
+                      : resultImage
+                        ? 'Regénérer l’essayage'
+                        : `M’habiller avec ${selectedCount} pièce${selectedCount > 1 ? 's' : ''} (IA)`}
+                  </span>
+                </Button>
+
+                {resultImage && (
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        onApplyToHero(resultImage, cacheKey);
+                        onOpenChange(false);
+                        toast({
+                          title: 'Affiché sur Styliste Météo',
+                          description: 'Vous pouvez rebasculer vers le look éditorial à tout moment.',
+                        });
+                      }}
+                      className="flex-1 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 cursor-pointer"
+                    >
+                      <Check className="h-4 w-4" />
+                      <span>Afficher sur Styliste Météo</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={handleDeleteCached}
+                      title="Supprimer cet aperçu"
+                      className="h-9 w-9 rounded-xl text-destructive border-destructive/30 hover:bg-destructive/10 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
