@@ -44,6 +44,7 @@ import {
   extractAlphaTokens,
   findCapsuleWordCollisions,
   hasMixedLanguageLeak,
+  hasRealChronologicalDate,
   isGenericFillerTargetWord,
   isHardReplayCollision,
   isPlaceholderWord,
@@ -444,11 +445,18 @@ function normalizeTimelineSwap(raw: any): DailyTimelineSwap | null {
     };
   });
 
-  if (normalizedCards.some((c: { label: string; dateLabel: string; revealNote: string }) => c.label.length < 8 || !c.dateLabel || c.revealNote.length < 8)) {
+  if (
+    normalizedCards.some(
+      (c: { label: string; dateLabel: string; revealNote: string }) =>
+        c.label.length < 8 || !hasRealChronologicalDate(c.dateLabel) || c.revealNote.length < 8
+    )
+  ) {
     return null;
   }
   const uniqueLabels = new Set(normalizedCards.map((c: { label: string }) => c.label.toLowerCase()));
   if (uniqueLabels.size < 4) return null;
+  const uniqueDates = new Set(normalizedCards.map((c: { dateLabel: string }) => c.dateLabel.toLowerCase()));
+  if (uniqueDates.size < 3) return null;
 
   return {
     title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : undefined,
@@ -1334,7 +1342,7 @@ export async function generateDailyCapsuleAction(
         ? '- flashQuiz:ONLY 3 swipeCards {statement,isTrue,feedback} with 12-22w WHY feedback (no question/options needed).'
         : '',
     needsTimelineSwap
-      ? '- timelineSwap: 4 REAL chronological beats of the same true story in TRUE order 1->4 (Origin->Step->Twist->Legacy). Each card: label (8-14w moment, NO dates/years, NO targetWord), dateLabel (verified short year/era shown only after locking), revealNote (10-16w verified fact, NO targetWord), stageIcon in [compass,sparkles,book,landmark,flame,clock,award,globe,lightbulb,rocket].'
+      ? '- timelineSwap: 4 REAL dated chronological milestones of the same true story in ascending order 1->4. Each card: label (8-14w moment, NO date/year, NO targetWord), dateLabel (MUST contain a real chronological date/year/century like "1937", "1941", "1997+", "49 av. J.-C.", "XIXe s." — NEVER "Step 2"/"Twist"/"Final"), revealNote (10-16w verified fact, NO targetWord), stageIcon in [compass,sparkles,book,landmark,flame,clock,award,globe,lightbulb,rocket].'
       : '',
   ]
     .filter(Boolean)
@@ -1356,7 +1364,7 @@ export async function generateDailyCapsuleAction(
         ? '- flashQuiz:UNIQUEMENT 3 swipeCards {statement,isTrue,feedback} avec explication POURQUOI (15-25 mots) (inutile de générer question/options).'
         : '',
     needsTimelineSwap
-      ? '- timelineSwap: 4 VRAIS jalons chronologiques de la même histoire dans le VRAI ordre 1->4 (Origine->Étape->Tournant->Héritage). Chaque carte: label (moment 8-14 mots, SANS date/année ni targetWord), dateLabel (année/époque vérifiée courte, révélée après verrouillage), revealNote (fait vérifié 10-16 mots, SANS targetWord), stageIcon dans [compass,sparkles,book,landmark,flame,clock,award,globe,lightbulb,rocket].'
+      ? '- timelineSwap: 4 VRAIS jalons datés de la même histoire dans l’ordre chronologique croissant 1->4. Chaque carte: label (moment 8-14 mots, SANS date/année ni targetWord), dateLabel (DOIT contenir une vraie date/année/siècle ex. "1937", "1941", "1997+", "49 av. J.-C.", "XIXe s." — JAMAIS "Étape 2"/"Tournant"/"Final"), revealNote (fait vérifié 10-16 mots, SANS targetWord), stageIcon dans [compass,sparkles,book,landmark,flame,clock,award,globe,lightbulb,rocket].'
       : '',
   ]
     .filter(Boolean)
@@ -1383,7 +1391,7 @@ export async function generateDailyCapsuleAction(
     needsTimelineSwap
       ? `"timelineSwap":{"title":"","summary":"","cards":[{"label":"","dateLabel":"","revealNote":"","stageIcon":"compass"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"lightbulb"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"flame"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"award"}]}`
       : '',
-    `"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wiki title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}`,
+    `"climax":{"targetWord":"","storyTitle":"","storyContext":"","wikiSearchTerm":"EN Wiki title","imageCaption":"Place, year","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","extraLetters":[],"storyResolution":""}`,
   ]
     .filter(Boolean)
     .join(',');
@@ -1409,7 +1417,7 @@ export async function generateDailyCapsuleAction(
     needsTimelineSwap
       ? `"timelineSwap":{"title":"","summary":"","cards":[{"label":"","dateLabel":"","revealNote":"","stageIcon":"compass"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"lightbulb"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"flame"},{"label":"","dateLabel":"","revealNote":"","stageIcon":"award"}]}`
       : '',
-    `"climax":{"storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wiki FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","targetWord":"","extraLetters":[],"storyResolution":""}`,
+    `"climax":{"targetWord":"","storyTitle":"","storyContext":"","wikiSearchTerm":"titre Wiki FR","imageCaption":"Lieu, année","storyText":"","mysteryClue":"","secondaryClue":"","wordExplanation":"","extraLetters":[],"storyResolution":""}`,
   ]
     .filter(Boolean)
     .join(',');
@@ -1632,10 +1640,11 @@ JSON:{${jsonFieldsFr}}`;
       .toUpperCase()
       .replace(/[^A-Z]/g, '');
 
-    if (cleanTarget.length < 4 || cleanTarget.length > 16) {
+    const maxTargetLen = Math.min(12, Math.max(diffSpec.targetWordMax, 7));
+    if (cleanTarget.length < 4 || cleanTarget.length > maxTargetLen) {
       return {
         capsule: null,
-        rejectionReason: 'CORRECTION REQUIRED: climax.targetWord must be 4 to 16 A-Z letters.',
+        rejectionReason: `CORRECTION REQUIRED: climax.targetWord ("${cleanTarget}", ${cleanTarget.length}L) must be ${diffSpec.targetWordMin} to ${maxTargetLen} A-Z letters — pick a shorter, clear word anchored in this exact story.`,
       };
     }
 
@@ -1686,6 +1695,7 @@ JSON:{${jsonFieldsFr}}`;
       secondaryClue: parsed.climax?.secondaryClue,
       wordExplanation: parsed.climax?.wordExplanation,
       language,
+      maxTargetLength: maxTargetLen,
     });
     if (!climaxCoherence.ok) {
       console.warn('[generateDailyCapsuleAction] Climax coherence rejected:', {
@@ -1745,11 +1755,11 @@ JSON:{${jsonFieldsFr}}`;
     const normalizedTimelineSwap = needsTimelineSwap
       ? normalizeTimelineSwap(parsed?.timelineSwap)
       : null;
-    if (needsTimelineSwap && !normalizedTimelineSwap && !allowLocalReviewFallback) {
+    if (needsTimelineSwap && !normalizedTimelineSwap) {
       return {
         capsule: null,
         rejectionReason:
-          'CORRECTION REQUIRED (TIMELINE SWAP): Provide exactly 4 distinct chronological cards in "timelineSwap.cards", each with label (8-14 words, no year), dateLabel, revealNote (10-16 words), and stageIcon.',
+          'CORRECTION REQUIRED (TIMELINE SWAP): Provide exactly 4 distinct dated cards in "timelineSwap.cards" in ascending chronological order. EVERY card dateLabel MUST be a real year/century/era (e.g. "1832", "1941", "1997+", "XIXe s.") — NEVER generic words like "Étape 2", "Tournant", "Final", "Step 2" or "Twist".',
       };
     }
     const timelineLeaksTarget =

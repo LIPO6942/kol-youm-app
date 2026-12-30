@@ -39,18 +39,30 @@ export default function BottomNav() {
     document.body.classList.remove(...themeClasses, 'theme-profil', 'theme-settings', 'theme-wardrobe'); 
 
     // Find the current section and add its theme class
+    let nextThemeColor = '#A98DDE';
     if (pathname.startsWith('/stylek')) {
       document.body.classList.add('theme-stylek');
     } else if (pathname.startsWith('/tfarrej')) {
       document.body.classList.add('theme-tfarrej');
+      nextThemeColor = '#28303d';
     } else if (pathname.startsWith('/5amem')) {
       document.body.classList.add('theme-5amem');
+      nextThemeColor = document.documentElement.classList.contains('dark') ? '#020617' : '#e0f2fe';
     } else if (pathname.startsWith('/khrouj')) {
       const season = getKhroujCurrentSeason();
       document.body.classList.add('theme-khrouj', `theme-khrouj-${season}`);
     } else {
       document.body.classList.add('theme-stylek');
     }
+
+    // Harmonise la barre système mobile (évite la bande violette Stylek au-dessus de 5amem)
+    let metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (!metaTheme) {
+      metaTheme = document.createElement('meta');
+      metaTheme.setAttribute('name', 'theme-color');
+      document.head.appendChild(metaTheme);
+    }
+    metaTheme.setAttribute('content', nextThemeColor);
   }, [pathname]);
 
   const isStylekActive = pathname.startsWith('/stylek');

@@ -188,8 +188,38 @@ export function buildFallbackTimelineSwap(
   const isEn = language === 'en';
   const target = capsule.climax?.targetWord;
   const caption = maskTargetWord(capsule.climax?.imageCaption, target);
-  const yearMatch = `${caption} ${capsule.climax?.storyContext || ''}`.match(/\b(1[4-9]\d{2}|20[0-2]\d)\b/);
-  const baseYear = yearMatch ? yearMatch[1] : isEn ? 'Early era' : 'Début';
+  const scanBlob = [
+    caption,
+    capsule.climax?.storyContext,
+    capsule.climax?.storyText,
+    capsule.rareWord?.etymology,
+    capsule.brainGym?.prompt,
+    capsule.flashQuiz?.explanation,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const extractedYears = Array.from(
+    new Set(
+      Array.from(scanBlob.matchAll(/\b(1[2-9]\d{2}|20[0-2]\d)\b/g)).map((m) => parseInt(m[1], 10))
+    )
+  ).sort((a, b) => a - b);
+
+  const anchorYear = extractedYears[0];
+  const dateSlots: [string, string, string, string] =
+    extractedYears.length >= 4
+      ? [
+          String(extractedYears[0]),
+          String(extractedYears[1]),
+          String(extractedYears[2]),
+          String(extractedYears[3]),
+        ]
+      : anchorYear
+        ? isEn
+          ? [`Before ${anchorYear}`, String(anchorYear), `After ${anchorYear}`, 'Today']
+          : [`Avant ${anchorYear}`, String(anchorYear), `Après ${anchorYear}`, 'Aujourd’hui']
+        : isEn
+          ? ['Antiquity', '18th–19th c.', '20th c.', 'Today']
+          : ['Origines anciennes', 'XVIIIe–XIXe s.', 'XXe siècle', 'Aujourd’hui'];
 
   const contextClean = compactText(
     maskTargetWord(
@@ -214,37 +244,33 @@ export function buildFallbackTimelineSwap(
     ? [
         {
           id: 'fb_0',
-          label: contextClean || `The backdrop opens around "${titleClean}".`,
-          dateLabel: baseYear,
-          revealNote: caption ? `Archive marker: ${caption}.` : 'Every unusual story starts with its setting.',
+          label: `Long before the main event, the setting of "${titleClean}" takes shape.`,
+          dateLabel: dateSlots[0],
+          revealNote: contextClean || `Theme: ${themeClean}.`,
           stageIcon: 'compass',
           trueOrder: 0,
         },
         {
           id: 'fb_1',
-          label: capsule.expressionReview
-            ? 'Familiar clues resurface inside a fresh setting.'
-            : `A vivid idea takes shape: "${compactText(capsule.expression?.expression, 44)}".`,
-          dateLabel: 'Step 2',
-          revealNote: capsule.expression?.meaningEN
-            ? compactText(capsule.expression.meaningEN, 84)
-            : `Theme: ${themeClean}.`,
+          label: contextClean || `The backdrop opens around "${titleClean}".`,
+          dateLabel: dateSlots[1],
+          revealNote: caption ? `Archive marker: ${caption}.` : 'Key milestone anchoring the story.',
           stageIcon: 'lightbulb',
           trueOrder: 1,
         },
         {
           id: 'fb_2',
           label: storyClean || `Tension rises inside "${titleClean}".`,
-          dateLabel: 'Twist',
-          revealNote: 'Right here, the surprising turn changes the whole story.',
+          dateLabel: dateSlots[2],
+          revealNote: 'Right here, the surprising turn reshapes the entire story.',
           stageIcon: 'flame',
           trueOrder: 2,
         },
         {
           id: 'fb_3',
-          label: 'The missing key word awaits in the final story chapter.',
-          dateLabel: 'Finale',
-          revealNote: `Open the final puzzle to uncover what completes "${titleClean}".`,
+          label: 'The legacy of this true story still echoes in modern culture today.',
+          dateLabel: dateSlots[3],
+          revealNote: `Open the final puzzle to uncover the missing word of "${titleClean}".`,
           stageIcon: 'award',
           trueOrder: 3,
         },
@@ -252,47 +278,43 @@ export function buildFallbackTimelineSwap(
     : [
         {
           id: 'fb_0',
-          label: contextClean || `Le décor s’installe autour de « ${titleClean} ».`,
-          dateLabel: baseYear,
-          revealNote: caption ? `Repère d’archive : ${caption}.` : 'Toute histoire insolite commence par son décor.',
+          label: `Bien avant le fait marquant, le terreau de « ${titleClean} » se prépare.`,
+          dateLabel: dateSlots[0],
+          revealNote: contextClean || `Fil rouge : ${themeClean}.`,
           stageIcon: 'compass',
           trueOrder: 0,
         },
         {
           id: 'fb_1',
-          label: capsule.expressionReview
-            ? 'D’anciens repères refont surface dans une nouvelle scène.'
-            : `Une idée marquante émerge : « ${compactText(capsule.expression?.expression, 44)} ».`,
-          dateLabel: 'Étape 2',
-          revealNote: capsule.expression?.meaningFR
-            ? compactText(capsule.expression.meaningFR, 84)
-            : `Fil rouge : ${themeClean}.`,
+          label: contextClean || `Le décor s’installe autour de « ${titleClean} ».`,
+          dateLabel: dateSlots[1],
+          revealNote: caption ? `Repère d’archive : ${caption}.` : 'Date charnière qui ancre toute l’anecdote.',
           stageIcon: 'lightbulb',
           trueOrder: 1,
         },
         {
           id: 'fb_2',
           label: storyClean || `La tension monte autour de « ${titleClean} ».`,
-          dateLabel: 'Tournant',
+          dateLabel: dateSlots[2],
           revealNote: 'C’est ici que le rebondissement renverse toute l’histoire.',
           stageIcon: 'flame',
           trueOrder: 2,
         },
         {
           id: 'fb_3',
-          label: 'Le mot-clé manquant t’attend dans l’histoire finale.',
-          dateLabel: 'Final',
-          revealNote: `Direction le dénouement pour découvrir la clé de « ${titleClean} ».`,
+          label: 'L’héritage de cette histoire insolite résonne encore aujourd’hui.',
+          dateLabel: dateSlots[3],
+          revealNote: `Ouvre le dénouement final pour révéler la clé de « ${titleClean} ».`,
           stageIcon: 'award',
           trueOrder: 3,
         },
       ];
 
   return {
-    title: isEn ? 'From origin to legacy' : 'De l’origine au tournant',
+    title: isEn ? 'From origin to legacy' : 'Lignée chronologique',
     summary: isEn
       ? `Hold this sequence in mind for "${titleClean}".`
-      : `Garde ce fil chronologique en tête pour « ${titleClean} ».`,
+      : `Garde cette lignée chronologique en tête pour « ${titleClean} ».`,
     cards,
   };
 }
@@ -720,6 +742,20 @@ export default function StepTimelineSwap({
                     : 'Chronologie complète révélée !'}
               </span>
             </p>
+            {/* Lignée chronologique compacte */}
+            <div className="flex items-center justify-center flex-wrap gap-1 py-0.5 text-[10px] font-mono font-bold text-emerald-800 dark:text-emerald-200">
+              {cards
+                .slice()
+                .sort((a, b) => a.trueOrder - b.trueOrder)
+                .map((c, idx, arr) => (
+                  <React.Fragment key={`line_${c.id}`}>
+                    <span className="px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-emerald-950/70 border border-emerald-500/30">
+                      {c.dateLabel}
+                    </span>
+                    {idx < arr.length - 1 && <span className="opacity-60">→</span>}
+                  </React.Fragment>
+                ))}
+            </div>
             {timeline.summary && (
               <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug">
                 {timeline.summary}

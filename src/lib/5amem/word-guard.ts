@@ -1350,10 +1350,35 @@ export interface ClimaxCoherenceResult {
 }
 
 /**
+ * Vérifie qu'une étiquette de date de la Frise Swap représente un vrai repère chronologique
+ * (année, siècle, décennie, av./ap. J.-C., période datée) et non un libellé générique
+ * comme "Étape 2", "Step 2", "Tournant", "Twist" ou "Final".
+ */
+const GENERIC_TIMELINE_LABELS_RX =
+  /^(?:[eé]tape\s*\d+|step\s*\d+|tournant|twist|final(?:e)?|origine?|origin|d[eé]but|early\s*era|suite|next|end|fin|moment\s*\d+|phase\s*\d+)$/i;
+
+export function hasRealChronologicalDate(raw?: string | null): boolean {
+  const clean = String(raw || '').trim();
+  if (clean.length < 2 || clean.length > 28) return false;
+  if (GENERIC_TIMELINE_LABELS_RX.test(clean)) return false;
+  // Doit comporter un repère chiffré (année ex. 1941, 2023, -44, 49 av. J.-C., décennie 1990s)
+  // ou un siècle en chiffres romains (ex. XIXe s., IVe siècle, 19th c.)
+  if (/\d/.test(clean)) return true;
+  if (/\b[ivxlcdm]{1,5}(?:e|ème|er)?\s*(?:s\.|si[eè]cle|c\.|century)(?=$|[\s,;.)])/i.test(clean)) return true;
+  if (/\b(?:antiquit[eé]|moyen\s*[aâ]ge|renaissance|pr[eé]histoire|antiquity|medieval|ancient|today|aujourd['’]hui)\b/i.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
+const PHENOMENON_WORDS_RX = /\b(?:ph[eé]nom[eè]ne|effets?\s+optique|phenomenon)\b/i;
+const OBJECT_DEVICE_WORDS_RX = /\b(?:appareil|instrument|machine|objet|jouet|dispositif|outil|pr[eé]curseur\s+du\s+cin[eé]ma|device|apparatus|gadget|toy|tool|contraption)\b/i;
+
+/**
  * Vérifie la cohérence interne du puzzle Climax :
- * - mot cible non générique,
+ * - mot cible non générique et de longueur adaptée (bloque les mots de 15 lettres hors palier),
  * - storyText se terminant par "..." / "…" pour appeler le mot cible,
- * - indices présent(s) et non révélateurs du mot cible,
+ * - indices présent(s), non révélateurs du mot cible et sans contradiction de catégorie (ex: phénomène vs appareil),
  * - wordExplanation mentionnant le mot cible (ou sa racine) pour bloquer les dérives type QUOTIDIEN / rivière.
  */
 export function checkClimaxCoherence(params: {
@@ -1363,12 +1388,27 @@ export function checkClimaxCoherence(params: {
   secondaryClue?: string | null;
   wordExplanation?: string | null;
   language: 'fr' | 'en';
+  maxTargetLength?: number;
 }): ClimaxCoherenceResult {
-  const { targetWord, storyText, mysteryClue, secondaryClue, wordExplanation, language } = params;
+  const {
+    targetWord,
+    storyText,
+    mysteryClue,
+    secondaryClue,
+    wordExplanation,
+    language,
+    maxTargetLength = 12,
+  } = params;
   const cleanTarget = normalizeWordASCII(targetWord || '');
 
   if (!cleanTarget || cleanTarget.length < 4) {
     return { ok: false, reason: 'targetWord missing or shorter than 4 letters.' };
+  }
+  if (cleanTarget.length > maxTargetLength) {
+    return {
+      ok: false,
+      reason: `targetWord "${cleanTarget}" has ${cleanTarget.length} letters (max ${maxTargetLength}). Choose a shorter, crisp, evocative word tied directly to the story.`,
+    };
   }
   if (isGenericFillerTargetWord(cleanTarget)) {
     return {
@@ -1394,6 +1434,20 @@ export function checkClimaxCoherence(params: {
     return { ok: false, reason: 'secondaryClue must be at least 8 characters and describe the exact same targetWord.' };
   }
 
+  // Bloque les contradictions de nature entre l'indice par défaut et l'indice secondaire / explication
+  // (ex: "phénomène optique" dans mysteryClue alors que secondaryClue décrit un "appareil")
+  const explTrimmed = String(wordExplanation || '').trim();
+  const clue1IsPhenomenon = PHENOMENON_WORDS_RX.test(clue1);
+  const clue1IsDevice = OBJECT_DEVICE_WORDS_RX.test(clue1);
+  const restIsDevice = OBJECT_DEVICE_WORDS_RX.test(`${clue2} ${explTrimmed}`);
+  const restIsPhenomenon = PHENOMENON_WORDS_RX.test(`${clue2} ${explTrimmed}`);
+  if ((clue1IsPhenomenon && restIsDevice && !clue1IsDevice) || (clue1IsDevice && restIsPhenomenon && !restIsDevice)) {
+    return {
+      ok: false,
+      reason: `mysteryClue contradicts secondaryClue/wordExplanation (e.g. calling an object/device a "phenomenon" or vice versa). Rewrite both clues to describe the EXACT same nature of "${cleanTarget}".`,
+    };
+  }
+
   const targetInText = (txt: string): boolean => {
     if (!txt) return false;
     return extractAlphaTokens(txt, 4).some((tok) => areWordsRelated(tok, cleanTarget));
@@ -1406,7 +1460,6 @@ export function checkClimaxCoherence(params: {
     return { ok: false, reason: `mysteryClue/secondaryClue must NOT contain targetWord "${cleanTarget}" or its root.` };
   }
 
-  const explTrimmed = String(wordExplanation || '').trim();
   if (explTrimmed.length < 15) {
     return {
       ok: false,

@@ -10,6 +10,7 @@ import {
   canonicalizeExpressionPhraseKey,
   checkClimaxCoherence,
   extractWikiEntityFromUrl,
+  hasRealChronologicalDate,
   isCapsuleAlreadyPlayed,
   isGenericFillerTargetWord,
   isPlaceholderWord,
@@ -20,8 +21,8 @@ import {
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
-// v3 : purge immédiatement tout brouillon antérieur sans validation stricte de flashQuiz / cohérence Climax
-const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v3';
+// v4 : purge tout ancien brouillon sans dates réelles sur Frise Swap ou avec mot cible > 12 lettres (ex: PHENAKISTISCOPE)
+const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v4';
 const AI_COOLDOWN_KEY = 'kolyoum_5amem_ai_cooldown_v1';
 
 export function getTodayDateString(): string {
@@ -123,6 +124,13 @@ export function getDraftCapsuleFromLocal(params: {
   const expectsRareWord = !draftSteps || draftSteps.includes(2);
   const expectsFlashCards =
     !draftSteps || draftSteps.includes(4) || draftSteps.includes(8);
+  const expectsTimelineSwap = Boolean(draftSteps && draftSteps.includes(9));
+  const hasValidTimelineSwap = Boolean(
+    entry.capsule.timelineSwap &&
+      Array.isArray(entry.capsule.timelineSwap.cards) &&
+      entry.capsule.timelineSwap.cards.length === 4 &&
+      entry.capsule.timelineSwap.cards.every((c) => hasRealChronologicalDate(c.dateLabel))
+  );
   const hasValidFlashCard = Boolean(
     (entry.capsule.flashQuiz?.swipeCards || []).filter(
       (c) =>
@@ -137,6 +145,7 @@ export function getDraftCapsuleFromLocal(params: {
   if (
     (expectsRareWord && isPlaceholderWord(entry.capsule.rareWord?.word)) ||
     (expectsFlashCards && !hasValidFlashCard) ||
+    (expectsTimelineSwap && !hasValidTimelineSwap) ||
     isPlaceholderWord(entry.capsule.climax?.targetWord) ||
     isGenericFillerTargetWord(entry.capsule.climax?.targetWord) ||
     !checkClimaxCoherence({
@@ -146,6 +155,7 @@ export function getDraftCapsuleFromLocal(params: {
       secondaryClue: entry.capsule.climax?.secondaryClue,
       wordExplanation: entry.capsule.climax?.wordExplanation,
       language: params.language,
+      maxTargetLength: 12,
     }).ok ||
     looksLikeForeignTargetWord({
       targetWord: entry.capsule.climax?.targetWord || '',

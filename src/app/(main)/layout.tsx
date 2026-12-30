@@ -54,12 +54,12 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <header
         className={
           pathname === '/5amem'
-            ? 'sticky top-0 z-10 bg-sky-50/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-sky-200/60 dark:border-white/10'
+            ? 'sticky top-0 z-10 bg-gradient-to-b from-sky-100/85 via-sky-50/70 to-transparent dark:from-slate-950/90 dark:via-slate-950/65 dark:to-transparent backdrop-blur-md border-b-0'
             : 'sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b'
         }
       >
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className={pathname === '/5amem' ? 'flex items-center justify-between h-14' : 'flex items-center justify-between h-16'}>
             <div className="flex items-center gap-2">
               <Link href="/wardrobe" passHref>
                 <Button variant="ghost" size="icon">
@@ -90,7 +90,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <main
         className={
           pathname === '/5amem'
-            ? 'flex-grow container mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-8'
+            ? 'flex-grow container mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-8'
             : 'flex-grow container mx-auto px-4 sm:px-6 lg:px-8 py-8'
         }
       >
