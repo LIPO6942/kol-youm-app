@@ -54,7 +54,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <header
         className={
           pathname === '/5amem'
-            ? 'sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b'
+            ? 'sticky top-0 z-10 bg-sky-50/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-sky-200/60 dark:border-white/10'
             : 'sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b'
         }
       >
@@ -87,7 +87,13 @@ export default function MainLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="flex-grow container mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main
+        className={
+          pathname === '/5amem'
+            ? 'flex-grow container mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-8'
+            : 'flex-grow container mx-auto px-4 sm:px-6 lg:px-8 py-8'
+        }
+      >
         {children}
       </main>
       <BottomNav />

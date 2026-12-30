@@ -20,8 +20,8 @@ import {
 
 const COMPLETED_CAPSULES_KEY = 'kolyoum_completed_capsules';
 const FAVORITES_SAVOIR_KEY = 'kolyoum_favorites_savoir';
-// v2 : purge immédiatement tout ancien brouillon mis en cache avant le contrôle de cohérence Climax (ex: QUOTIDIEN)
-const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v2';
+// v3 : purge immédiatement tout brouillon antérieur sans validation stricte de flashQuiz / cohérence Climax
+const DRAFT_CAPSULES_KEY = 'kolyoum_5amem_draft_capsules_v3';
 const AI_COOLDOWN_KEY = 'kolyoum_5amem_ai_cooldown_v1';
 
 export function getTodayDateString(): string {
@@ -121,8 +121,22 @@ export function getDraftCapsuleFromLocal(params: {
       ? entry.capsule.generatedStepIds
       : undefined;
   const expectsRareWord = !draftSteps || draftSteps.includes(2);
+  const expectsFlashCards =
+    !draftSteps || draftSteps.includes(4) || draftSteps.includes(8);
+  const hasValidFlashCard = Boolean(
+    (entry.capsule.flashQuiz?.swipeCards || []).filter(
+      (c) =>
+        c &&
+        typeof c.statement === 'string' &&
+        c.statement.replace(/[^\p{L}\p{N}]/gu, '').length >= 8
+    ).length >= 2 ||
+      (String(entry.capsule.flashQuiz?.question || '').trim().length >= 8 &&
+        Array.isArray(entry.capsule.flashQuiz?.options) &&
+        entry.capsule.flashQuiz.options.filter((o) => String(o || '').trim().length > 0).length >= 2)
+  );
   if (
     (expectsRareWord && isPlaceholderWord(entry.capsule.rareWord?.word)) ||
+    (expectsFlashCards && !hasValidFlashCard) ||
     isPlaceholderWord(entry.capsule.climax?.targetWord) ||
     isGenericFillerTargetWord(entry.capsule.climax?.targetWord) ||
     !checkClimaxCoherence({

@@ -79,23 +79,51 @@ async function extractImageDataUri(response: Response): Promise<string> {
 
 export async function POST(request: Request) {
     try {
-        const { prompt, gender, category } = await request.json();
+        const { prompt, gender, category, occasion, dayPace, weatherLabel } = await request.json();
         const apiToken = process.env.CLOUDFLARE_API_TOKEN;
         const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 
-        // Amélioration ciblée du prompt selon la catégorie (photo modèle en pied vs packshot studio isolé)
+        // Amélioration ciblée du prompt selon la catégorie, l'occasion (travail vs weekend) et la météo
         const cat = category?.toLowerCase() || '';
+        const occLower = String(occasion || '').toLowerCase();
+        const weatherLower = String(weatherLabel || '').toLowerCase();
+        const isWorkdaySmart =
+            dayPace === 'Semaine' ||
+            occLower.includes('posé chic') ||
+            occLower.includes('pose chic') ||
+            occLower.includes('professionnel') ||
+            occLower.includes('bureau') ||
+            occLower.includes('travail') ||
+            occLower.includes('chic');
+        const isCloudyOrRain =
+            weatherLower.includes('nuage') ||
+            weatherLower.includes('couvert') ||
+            weatherLower.includes('pluie') ||
+            weatherLower.includes('averse') ||
+            weatherLower.includes('orage');
         let focusInstruction = 'one single clothing item, professional studio shot, isolated on pure white background';
         let negativePrompt = "multiple items, collage, grid, many objects, collection, rack, shelf, store, blurry, watermark, text, human body, face, head, feet, hands, model, split view, triptych, two objects";
         let enhancedPrompt = '';
 
         if (cat.includes('model') || cat.includes('full')) {
             const modelSubject = gender === 'Femme'
-                ? 'Full-length fashion editorial photograph of an elegant stylish Mediterranean woman model'
-                : 'Full-length fashion editorial photograph of a handsome stylish Mediterranean man model';
-            focusInstruction = `${modelSubject} standing outdoors on a scenic seaside stone promenade, natural Mediterranean golden hour sunlight, full shot head to toe, authentic realistic photography, fashion magazine lookbook style`;
-            enhancedPrompt = `${focusInstruction}, wearing ${prompt}. Sharp focus, clean background, 8k resolution, highly detailed realistic textures`;
-            negativePrompt = "cartoon, 3d render, anime, illustration, deformed body, extra limbs, bad anatomy, distorted face, cropped head, cropped feet, blurry, low resolution, watermark, text, plastic skin";
+                ? 'Full-length fashion editorial photograph of an elegant stylish woman model'
+                : 'Full-length fashion editorial photograph of a well-groomed stylish man model';
+            const sceneSetting = isWorkdaySmart
+                ? isCloudyOrRain
+                    ? 'standing outdoors in a refined modern city business street with classic stone architecture under soft diffused natural overcast daylight'
+                    : 'standing outdoors on a clean upscale modern city avenue near office architecture in crisp natural morning daylight'
+                : isCloudyOrRain
+                    ? 'standing outdoors in a stylish urban neighborhood street under soft diffused daylight'
+                    : 'standing outdoors on a scenic sunlit Mediterranean promenade in natural daylight';
+            const fitDiscipline = isWorkdaySmart
+                ? 'wearing tailored, neat, well-fitted office-appropriate smart-casual clothes with crisp collar and clean silhouette'
+                : 'wearing crisp, well-fitted clothes';
+            focusInstruction = `${modelSubject} ${sceneSetting}, full shot head to toe, authentic realistic photography, refined lookbook editorial style, ${fitDiscipline}`;
+            enhancedPrompt = `${focusInstruction}, exact outfit: ${prompt}. Sharp focus, natural realistic colors, 8k resolution, highly detailed realistic fabric textures`;
+            negativePrompt = isWorkdaySmart
+                ? "beach, seaside, boardwalk, palm trees, resort wear, vacation outfit, oversized undershirt, deep scoop neck, deep v-neck, sloppy loose tunic, tank top, bathrobe, pajamas, slippers, cartoon, 3d render, anime, illustration, deformed body, extra limbs, bad anatomy, distorted face, cropped head, cropped feet, blurry, low resolution, watermark, text, plastic skin"
+                : "cartoon, 3d render, anime, illustration, deformed body, extra limbs, bad anatomy, distorted face, cropped head, cropped feet, blurry, low resolution, watermark, text, plastic skin";
         } else if (cat.includes('chaussure')) {
             focusInstruction = 'one single pair of shoes, side view, macro shot, isolated on pure white background, no box, no human feet';
             enhancedPrompt = `${focusInstruction}. ${prompt}, ${gender === 'Femme' ? "women style" : "men style"}, high resolution, professional commercial photography, clean studio lighting`;

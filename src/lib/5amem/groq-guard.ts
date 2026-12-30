@@ -114,7 +114,7 @@ export function computeCapsuleRetryCooldownSeconds(
       tag.includes('timeout') ||
       tag.includes('network_error')
   );
-  return hadTransientInfraIssue ? 30 : 15;
+  return hadTransientInfraIssue ? 20 : 10;
 }
 
 export function getKeyCooldownRemainingSeconds(key: string, now = Date.now()): number {
@@ -128,7 +128,7 @@ export function getKeyCooldownRemainingSeconds(key: string, now = Date.now()): n
 }
 
 export function setKeyCooldown(key: string, seconds: number, now = Date.now()): void {
-  const clamped = Math.max(15, Math.min(600, Math.round(seconds)));
+  const clamped = Math.max(10, Math.min(600, Math.round(seconds)));
   keyCooldowns.set(key, now + clamped * 1000);
 }
 

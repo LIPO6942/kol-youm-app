@@ -20,7 +20,10 @@ export async function generateOutfitImage(input: GenerateOutfitImageInput): Prom
             body: JSON.stringify({
                 prompt: cleanDesc,
                 gender: input.gender,
-                category: input.category
+                category: input.category,
+                occasion: input.occasion,
+                dayPace: input.dayPace,
+                weatherLabel: input.weatherLabel,
             })
         });
 

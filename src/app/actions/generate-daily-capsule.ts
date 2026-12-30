@@ -1492,10 +1492,10 @@ JSON:{${jsonFieldsFr}}`;
       (needsWordRecall ? 280 : 0) +
       (needsTimelineSwap ? 240 : 0);
     const completionBudget = isGptOssModel
-      ? Math.min(3200, Math.max(1700, estimatedBudget + 650))
-      : Math.min(2400, Math.max(1300, estimatedBudget));
+      ? Math.min(3400, Math.max(2450, estimatedBudget + 750))
+      : Math.min(2600, Math.max(1850, estimatedBudget + 150));
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
       return await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -1723,6 +1723,25 @@ JSON:{${jsonFieldsFr}}`;
     const normalizedFlashQuizPreview = shouldNormalizeFlash
       ? normalizeFlashQuiz(parsed.flashQuiz, language)
       : { swipeCards: [], question: '', options: [], correctIndex: 0, explanation: '' };
+    const validSwipeCardCount = Array.isArray(normalizedFlashQuizPreview.swipeCards)
+      ? normalizedFlashQuizPreview.swipeCards.filter(
+          (c: any) =>
+            c &&
+            typeof c.statement === 'string' &&
+            c.statement.replace(/[^\p{L}\p{N}]/gu, '').length >= 8
+        ).length
+      : 0;
+    const hasValidFlashFallbackQ =
+      String(normalizedFlashQuizPreview.question || '').trim().length >= 8 &&
+      Array.isArray(normalizedFlashQuizPreview.options) &&
+      normalizedFlashQuizPreview.options.filter((o: any) => String(o || '').trim().length > 0).length >= 2;
+    if (shouldNormalizeFlash && validSwipeCardCount < 2 && !hasValidFlashFallbackQ) {
+      return {
+        capsule: null,
+        rejectionReason:
+          'CORRECTION REQUIRED (FLASH QUIZ): Provide at least 3 non-empty swipeCards with {statement (>=12 chars), isTrue, feedback (>=15 chars)}.',
+      };
+    }
     const normalizedTimelineSwap = needsTimelineSwap
       ? normalizeTimelineSwap(parsed?.timelineSwap)
       : null;
@@ -1853,7 +1872,12 @@ JSON:{${jsonFieldsFr}}`;
       { field: 'climax.storyContext', text: parsed.climax?.storyContext },
       { field: 'climax.storyResolution', text: parsed.climax?.storyResolution },
     ];
-    const mixedEntry = languageCheckEntries.find(
+    const criticalLanguageEntries = allowLocalReviewFallback
+      ? languageCheckEntries.filter(
+          (e) => e.field !== 'tagline' && e.field !== 'rareWord.etymology' && e.field !== 'rareWord.whyItsCool'
+        )
+      : languageCheckEntries;
+    const mixedEntry = criticalLanguageEntries.find(
       (entry) => entry.text && hasMixedLanguageLeak(entry.text, language)
     );
     if (mixedEntry) {

@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Shirt, Milestone, Footprints, Gem, Trash2, Loader2, Sparkles } from 'lucide-react';
 import { ProductImageTransformDialog } from '@/components/stylek/product-image-transform-dialog';
+import { AddWardrobeItemDialog } from '@/components/stylek/add-wardrobe-item-dialog';
 import type { WardrobeItem } from '@/lib/firebase/firestore';
 
 const categoryConfig = {
@@ -96,20 +97,30 @@ export default function WardrobePage() {
     };
 
     const renderEmptyState = () => (
-        <div className="flex flex-col items-center justify-center text-center text-muted-foreground h-full py-20">
-            <Shirt className="h-12 w-12 mb-4" />
+        <div className="flex flex-col items-center justify-center text-center text-muted-foreground h-full py-20 space-y-3">
+            <Shirt className="h-12 w-12" />
             <h3 className="font-semibold text-lg text-foreground">Votre garde-robe est vide</h3>
-            <p className="text-sm">Utilisez la fonction "Compléter ma tenue" dans la section 'Stylek' pour y ajouter vos pièces préférées.</p>
+            <p className="text-sm max-w-sm">Ajoutez directement vos pièces ici ou via « Compléter ma tenue » dans Stylek.</p>
+            <AddWardrobeItemDialog onAdded={forceProfileRefresh} triggerLabel="Ajouter ma première pièce" />
         </div>
     );
 
     return (
         <div className="space-y-4">
-            <div>
-                <h2 className="text-2xl font-bold font-headline tracking-tight">Ma Garde-Robe Virtuelle</h2>
-                <p className="text-muted-foreground">
-                    Consultez et gérez toutes les pièces que vous avez sauvegardées.
-                </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 className="text-2xl font-bold font-headline tracking-tight">Ma Garde-Robe Virtuelle</h2>
+                    <p className="text-muted-foreground">
+                        Consultez, ajoutez et gérez toutes les pièces que vous avez sauvegardées.
+                    </p>
+                </div>
+                {user?.uid && (
+                    <AddWardrobeItemDialog
+                        onAdded={forceProfileRefresh}
+                        triggerLabel="Ajouter un vêtement"
+                        className="self-start sm:self-auto shrink-0"
+                    />
+                )}
             </div>
 
             <div className="flex flex-wrap gap-2 pb-4 border-b">

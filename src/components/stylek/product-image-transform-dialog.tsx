@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -73,8 +73,20 @@ export function ProductImageTransformDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [compareMode, setCompareMode] = useState<'slider' | 'side'>('slider');
   const [sliderPct, setSliderPct] = useState(50);
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
+  const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('max_fidelity');
+  const compareBoxRef = useRef<HTMLDivElement>(null);
   const [isDeletingResult, setIsDeletingResult] = useState(false);
   const [isApproving, setIsApproving] = useState(false);
+
+  const updateSliderFromClientX = (clientX: number) => {
+    const el = compareBoxRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const rawPct = ((clientX - rect.left) / rect.width) * 100;
+    setSliderPct(Math.max(0, Math.min(100, Math.round(rawPct * 10) / 10)));
+  };
 
   const [localTransform, setLocalTransform] = useState<WardrobeProductTransform | null>(
     item?.productImageTransform || null
@@ -159,6 +171,7 @@ export function ProductImageTransformDialog({
           itemType: item.type,
           itemStyle: item.style,
           requestedSubType,
+          qualityMode,
           analysis,
         }),
       });
@@ -374,28 +387,64 @@ export function ProductImageTransformDialog({
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
-          {/* Sélecteur de catégorie de test (Pantalons, Chemises, T-shirts, Vestes, Chaussures, Accessoires) */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Type de pièce pour ce test
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {GARMENT_SUBTYPE_OPTIONS.map((opt) => (
+          {/* Sélecteur de catégorie de test + mode fidélité */}
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="space-y-1.5 flex-1">
+              <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                Type de pièce pour ce test
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {GARMENT_SUBTYPE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => setRequestedSubType(opt.value)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-50',
+                      requestedSubType === opt.value
+                        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                        : 'bg-muted/50 hover:bg-muted text-foreground border-border'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 shrink-0">
+              <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                Mode rendu IA
+              </p>
+              <div className="inline-flex rounded-full border bg-muted/50 p-0.5 gap-0.5">
                 <button
-                  key={opt.value}
                   type="button"
                   disabled={isRunning}
-                  onClick={() => setRequestedSubType(opt.value)}
+                  onClick={() => setQualityMode('max_fidelity')}
                   className={cn(
-                    'px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer disabled:opacity-50',
-                    requestedSubType === opt.value
-                      ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                      : 'bg-muted/50 hover:bg-muted text-foreground border-border'
+                    'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50',
+                    qualityMode === 'max_fidelity'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
-                  {opt.label}
+                  Fidélité max
                 </button>
-              ))}
+                <button
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => setQualityMode('fast')}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50',
+                    qualityMode === 'fast'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Rapide
+                </button>
+              </div>
             </div>
           </div>
 
@@ -498,44 +547,74 @@ export function ProductImageTransformDialog({
 
               {compareMode === 'slider' ? (
                 <div className="space-y-2">
-                  <div className="relative aspect-square max-h-[380px] mx-auto rounded-2xl overflow-hidden border bg-white select-none">
+                  <div
+                    ref={compareBoxRef}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setIsDraggingSlider(true);
+                      updateSliderFromClientX(e.clientX);
+                    }}
+                    onPointerMove={(e) => {
+                      if (!isDraggingSlider) return;
+                      updateSliderFromClientX(e.clientX);
+                    }}
+                    onPointerUp={(e) => {
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      setIsDraggingSlider(false);
+                    }}
+                    onPointerCancel={() => setIsDraggingSlider(false)}
+                    className="relative aspect-square max-h-[380px] mx-auto rounded-2xl overflow-hidden border bg-white select-none touch-none cursor-ew-resize"
+                  >
                     {/* Après (fond blanc catalogue) */}
                     <img
                       src={localTransform.transformedImageUrl}
                       alt="Résultat transformé IA"
-                      className="w-full h-full object-contain bg-white"
+                      draggable={false}
+                      className="w-full h-full object-contain bg-white pointer-events-none select-none"
                     />
                     {/* Avant (clippé selon sliderPct) */}
                     <div
-                      className="absolute inset-0 overflow-hidden"
+                      className="absolute inset-0 overflow-hidden pointer-events-none"
                       style={{ clipPath: `inset(0 ${100 - sliderPct}% 0 0)` }}
                     >
                       <img
                         src={item.photoDataUri}
                         alt="Photo originale"
-                        className="w-full h-full object-contain bg-slate-100 dark:bg-slate-900"
+                        draggable={false}
+                        className="w-full h-full object-contain bg-slate-100 dark:bg-slate-900 pointer-events-none select-none"
                       />
                     </div>
-                    {/* Ligne de séparation */}
+                    {/* Ligne de séparation glissable */}
                     <div
                       className="absolute top-0 bottom-0 w-0.5 bg-primary shadow-md pointer-events-none"
                       style={{ left: `${sliderPct}%` }}
                     >
-                      <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg text-[10px] font-bold">
+                      <span
+                        className={cn(
+                          'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-xl border-2 border-white text-xs font-bold transition-transform',
+                          isDraggingSlider && 'scale-110'
+                        )}
+                      >
                         ↔
                       </span>
                     </div>
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold backdrop-blur-xs">
+                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold backdrop-blur-xs pointer-events-none">
                       Avant
                     </span>
-                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold backdrop-blur-xs">
+                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[10px] font-bold backdrop-blur-xs pointer-events-none">
                       Après IA
                     </span>
                   </div>
+                  <p className="text-center text-[10.5px] text-muted-foreground">
+                    Glissez directement le curseur à gauche ou à droite sur la photo
+                  </p>
                   <input
                     type="range"
                     min={0}
                     max={100}
+                    step={0.5}
                     value={sliderPct}
                     onChange={(e) => setSliderPct(Number(e.target.value))}
                     aria-label="Comparer avant et après"

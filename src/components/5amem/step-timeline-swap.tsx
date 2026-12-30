@@ -42,38 +42,93 @@ const STAGE_META: Array<{
   labelFr: string;
   labelEn: string;
   accent: string;
-  crop: string;
-  tint: string;
 }> = [
   {
     labelFr: 'Origine',
     labelEn: 'Origin',
-    accent: 'from-amber-500/25 via-orange-500/15 to-slate-900/70',
-    crop: '15% 20%',
-    tint: 'sepia-[.35]',
+    accent: 'from-amber-500/25 via-orange-500/10 to-slate-900/65',
   },
   {
     labelFr: 'Étape',
     labelEn: 'Step',
-    accent: 'from-sky-500/25 via-blue-500/15 to-slate-900/70',
-    crop: '80% 25%',
-    tint: 'sepia-[.2]',
+    accent: 'from-sky-500/25 via-blue-500/10 to-slate-900/65',
   },
   {
     labelFr: 'Tournant',
     labelEn: 'Twist',
-    accent: 'from-fuchsia-500/25 via-violet-500/15 to-slate-900/70',
-    crop: '25% 80%',
-    tint: 'contrast-110',
+    accent: 'from-fuchsia-500/25 via-violet-500/10 to-slate-900/65',
   },
   {
     labelFr: 'Héritage',
     labelEn: 'Legacy',
-    accent: 'from-emerald-500/25 via-teal-500/15 to-slate-900/70',
-    crop: '82% 78%',
-    tint: 'saturate-125',
+    accent: 'from-emerald-500/25 via-teal-500/10 to-slate-900/65',
   },
 ];
+
+// Pool de visuels éditoriaux réellement distincts pour qu'aucune carte ne répète la même photo filtrée
+const ICON_ARTWORK_MAP: Record<TimelineSwapIcon, string[]> = {
+  compass: ['/images/5amem/hero-atlas-night.jpg', '/images/5amem/hero-medina-horizon.jpg'],
+  globe: ['/images/5amem/hero-medina-horizon.jpg', '/images/5amem/step-world-mosaic.jpg'],
+  book: ['/images/5amem/hero-library-mystery.jpg', '/images/5amem/step-curiosity-desk.jpg'],
+  landmark: ['/images/5amem/hero-medina-horizon.jpg', '/images/5amem/hero-library-mystery.jpg'],
+  lightbulb: ['/images/5amem/step-curiosity-desk.jpg', '/images/5amem/step-clockwork-mind.jpg'],
+  clock: ['/images/5amem/step-clockwork-mind.jpg', '/images/5amem/step3-braingym.jpg'],
+  flame: ['/images/5amem/step3-braingym.jpg', '/images/5amem/step1-expression.jpg'],
+  sparkles: ['/images/5amem/step2-rareword.jpg', '/images/5amem/step-world-mosaic.jpg'],
+  award: ['/images/5amem/step-world-mosaic.jpg', '/images/5amem/capsule-hero.jpg'],
+  rocket: ['/images/5amem/step4-swipe.jpg', '/images/5amem/hero-atlas-night.jpg'],
+};
+
+const CURATED_TIMELINE_POOL = [
+  '/images/5amem/hero-atlas-night.jpg',
+  '/images/5amem/hero-library-mystery.jpg',
+  '/images/5amem/step-clockwork-mind.jpg',
+  '/images/5amem/step-curiosity-desk.jpg',
+  '/images/5amem/hero-medina-horizon.jpg',
+  '/images/5amem/step-world-mosaic.jpg',
+  '/images/5amem/step1-expression.jpg',
+  '/images/5amem/step2-rareword.jpg',
+  '/images/5amem/step3-braingym.jpg',
+  '/images/5amem/step4-swipe.jpg',
+];
+
+function selectDistinctCardImages(
+  cards: TimelineSwapCard[],
+  primaryArchiveUrl: string,
+  seedStr: string
+): string[] {
+  const used = new Set<string>();
+  const rng = makeRng(seedStr);
+  const startOffset = Math.floor(rng() * CURATED_TIMELINE_POOL.length);
+  const result: string[] = [];
+
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    // La vraie photo d'archive est réservée à UNE seule carte (trueOrder === 0) si distincte
+    if (card.trueOrder === 0 && primaryArchiveUrl && !used.has(primaryArchiveUrl)) {
+      used.add(primaryArchiveUrl);
+      result.push(primaryArchiveUrl);
+      continue;
+    }
+
+    const iconPrefs = ICON_ARTWORK_MAP[card.stageIcon || 'compass'] || [];
+    let picked = iconPrefs.find((url) => !used.has(url));
+    if (!picked) {
+      for (let off = 0; off < CURATED_TIMELINE_POOL.length; off++) {
+        const cand = CURATED_TIMELINE_POOL[(startOffset + off + i * 2) % CURATED_TIMELINE_POOL.length];
+        if (!used.has(cand)) {
+          picked = cand;
+          break;
+        }
+      }
+    }
+    const finalImg = picked || CURATED_TIMELINE_POOL[i % CURATED_TIMELINE_POOL.length];
+    used.add(finalImg);
+    result.push(finalImg);
+  }
+
+  return result;
+}
 
 const ICON_MAP: Record<TimelineSwapIcon, React.ComponentType<{ className?: string }>> = {
   compass: Compass,
@@ -274,8 +329,11 @@ export default function StepTimelineSwap({
 
   const [imgSrc, setImgSrc] = useState(preferredImg);
 
+  const [failedCardImgs, setFailedCardImgs] = useState<Record<number, boolean>>({});
+
   useEffect(() => {
     setImgSrc(preferredImg);
+    setFailedCardImgs({});
     if (typeof window === 'undefined' || !preferredImg.startsWith('http')) return;
     let cancelled = false;
     const probe = new Image();
@@ -308,6 +366,12 @@ export default function StepTimelineSwap({
   }, [capsule, language]);
 
   const cards = timeline.cards;
+
+  // 4 photos distinctes (1 archive réelle max + 3 scènes éditoriales choisies selon stageIcon)
+  const cardImages = useMemo(
+    () => selectDistinctCardImages(cards, imgSrc, `${capsule.id}:tl-imgs:${language}`),
+    [cards, imgSrc, capsule.id, language]
+  );
 
   const initialSlots = useMemo(
     () => buildInitialOrder(cards, `${capsule.id}:timeline:${language}`),
@@ -540,13 +604,18 @@ export default function StepTimelineSwap({
                           : 'border-slate-200/90 dark:border-white/15 hover:border-fuchsia-400/60'
                     )}
                   >
-                    <div className="relative h-14 w-full rounded-xl overflow-hidden bg-slate-800 shrink-0">
+                    <div className="relative h-16 w-full rounded-xl overflow-hidden bg-slate-800 shrink-0">
                       <img
-                        src={imgSrc}
+                        src={
+                          failedCardImgs[cardIdx]
+                            ? CURATED_TIMELINE_POOL[cardIdx % CURATED_TIMELINE_POOL.length]
+                            : cardImages[cardIdx] || CURATED_TIMELINE_POOL[cardIdx % CURATED_TIMELINE_POOL.length]
+                        }
                         alt=""
-                        onError={() => setImgSrc(fallbackImg)}
-                        style={{ objectPosition: stage.crop }}
-                        className={cn('w-full h-full object-cover opacity-80', stage.tint)}
+                        onError={() =>
+                          setFailedCardImgs((prev) => ({ ...prev, [cardIdx]: true }))
+                        }
+                        className="w-full h-full object-cover object-center opacity-95"
                       />
                       <div
                         className={cn(

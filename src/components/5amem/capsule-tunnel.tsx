@@ -299,6 +299,7 @@ export default function CapsuleTunnel({
   const [quizSuccess, setQuizSuccess] = useState(true);
   const [isScrabbleSolved, setIsScrabbleSolved] = useState(false);
   const [showWordExplanation, setShowWordExplanation] = useState(false);
+  const [showClimaxContext, setShowClimaxContext] = useState(false);
   const [similarSuggestion, setSimilarSuggestion] = useState<SimilarUnseenSuggestion | null>(null);
   const performanceRef = React.useRef({
     step1FirstTry: true,
@@ -552,16 +553,16 @@ export default function CapsuleTunnel({
     (activeGameId === 9 && step9Done);
 
   return (
-    <div className="fixed inset-0 z-50 bg-gradient-to-b from-sky-50 via-slate-50 to-indigo-50 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 flex flex-col justify-between overflow-hidden">
+    <div className="fixed inset-0 top-0 left-0 right-0 bottom-0 !m-0 !mt-0 z-[100] bg-gradient-to-b from-sky-50 via-slate-50 to-indigo-50 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 flex flex-col justify-between overflow-hidden">
       {/* Habillage givré hivernal + neige subtile (désactivé par le bouton saisonnier unique) */}
       <ModalFrostFrame variant="fullscreen" />
       <SeasonalAtmosphere
         season={activeSeason === 'winter' ? activeSeason : null}
         prefersReducedMotion={prefersReducedMotion}
-        zIndexClass="z-[55]"
+        zIndexClass="z-[105]"
         density="subtle"
       />
-      <SeasonalFestiveCorners zIndexClass="z-[56]" compact />
+      <SeasonalFestiveCorners zIndexClass="z-[106]" compact />
       {/* Orbes lumineuses diffuses en arrière-plan */}
       <div
         className={cn(
@@ -851,6 +852,7 @@ export default function CapsuleTunnel({
               >
                 <StepSwipeQuiz
                   flashQuiz={capsule.flashQuiz}
+                  capsule={capsule}
                   variant={variants.step4}
                   bannerImageUrl={capsule.stepImages?.step4}
                   language={lang}
@@ -984,7 +986,48 @@ export default function CapsuleTunnel({
                   </div>
 
                   <div className="p-4 pt-2 space-y-3.5">
-                    {/* Affiche uniquement la suite non divulguée dans les deux premiers écrans */}
+                    {/* Bouton pour afficher / masquer les contextes du début dans l'énigme finale */}
+                    {(prologueContext || (wasSplitFromStory && prologueBody)) && (
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowClimaxContext((v) => !v)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/18 border border-emerald-500/25 text-[10.5px] font-bold text-emerald-800 dark:text-emerald-200 transition-colors cursor-pointer"
+                        >
+                          <Compass className="h-3 w-3 shrink-0" />
+                          <span>
+                            {showClimaxContext
+                              ? isEn
+                                ? 'Hide opening context'
+                                : 'Masquer le contexte du début'
+                              : isEn
+                                ? 'Show opening context'
+                                : 'Afficher le contexte du début'}
+                          </span>
+                        </button>
+                        <AnimatePresence>
+                          {showClimaxContext && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="p-2.5 rounded-2xl bg-emerald-500/[0.07] border border-emerald-500/20 text-[11px] leading-relaxed text-slate-700 dark:text-slate-200 space-y-1.5">
+                                {prologueContext && <p>{prologueContext}</p>}
+                                {wasSplitFromStory && prologueBody && (
+                                  <p className="font-serif italic text-slate-600 dark:text-slate-300 border-t border-emerald-500/15 pt-1.5">
+                                    {prologueBody}
+                                  </p>
+                                )}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    )}
+
+                    {/* Affiche par défaut uniquement la suite non divulguée */}
                     <div className="text-xs sm:text-sm font-serif text-slate-800 dark:text-slate-100 leading-relaxed">
                       <span className="inline-flex items-center gap-1 mr-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/25 text-[9.5px] font-sans font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 align-baseline">
                         {wasSplitFromStory

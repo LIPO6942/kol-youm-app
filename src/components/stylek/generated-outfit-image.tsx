@@ -12,6 +12,9 @@ export const GeneratedOutfitImage = ({
   description,
   gender,
   category = 'model',
+  occasion,
+  dayPace,
+  weatherLabel,
   className = '',
   objectFit = 'cover',
   date,
@@ -19,6 +22,9 @@ export const GeneratedOutfitImage = ({
   description: string;
   gender?: 'Homme' | 'Femme';
   category?: 'model' | 'haut' | 'bas' | 'chaussures' | 'accessoire' | string;
+  occasion?: string;
+  dayPace?: 'Semaine' | 'Weekend';
+  weatherLabel?: string;
   className?: string;
   objectFit?: 'cover' | 'contain';
   date?: string;
@@ -29,16 +35,16 @@ export const GeneratedOutfitImage = ({
   const { toast } = useToast();
   const isMountedRef = useRef(true);
 
-  // Clé de cache robuste basée sur le hash du texte complet, la catégorie et le genre
-  const getCacheKey = useCallback((desc: string, g?: string, cat?: string) => {
+  // Clé de cache robuste basée sur le hash du texte complet, la catégorie, le genre et le contexte (travail vs weekend)
+  const getCacheKey = useCallback((desc: string, g?: string, cat?: string, occ?: string, pace?: string) => {
     let hash = 0;
-    const str = `${cat || 'model'}_${g || 'all'}_${desc.trim().toLowerCase()}`;
+    const str = `v2_${cat || 'model'}_${g || 'all'}_${pace || ''}_${occ || ''}_${desc.trim().toLowerCase()}`;
     for (let i = 0; i < str.length; i++) {
       hash = ((hash << 5) - hash) + str.charCodeAt(i);
       hash |= 0;
     }
     const cleanPrefix = desc.slice(0, 30).replace(/[^a-zA-Z0-9]/g, '_');
-    return `kolyoum_outfit_img_${cat || 'model'}_${cleanPrefix}_${Math.abs(hash)}`;
+    return `kolyoum_outfit_img_v2_${cat || 'model'}_${cleanPrefix}_${Math.abs(hash)}`;
   }, []);
 
   const handleAiError = useCallback((error: any) => {
@@ -68,7 +74,7 @@ export const GeneratedOutfitImage = ({
   const generate = useCallback(async (forceRefresh = false) => {
     if (!description) return;
 
-    const cacheKey = getCacheKey(description, gender, category);
+    const cacheKey = getCacheKey(description, gender, category, occasion, dayPace);
 
     // 1. Vérification dans le cache persistant (IndexedDB puis localStorage)
     // À chaque actualisation, si l'image existe déjà, elle est affichée immédiatement SANS régénération
@@ -95,7 +101,14 @@ export const GeneratedOutfitImage = ({
 
     try {
       const normalizedCategory = (category === 'accessoire' ? 'accessoires' : category) as 'model' | 'haut' | 'bas' | 'chaussures' | 'accessoires' | 'full_look' | undefined;
-      const result = await generateOutfitImage({ itemDescription: description, gender, category: normalizedCategory });
+      const result = await generateOutfitImage({
+        itemDescription: description,
+        gender,
+        category: normalizedCategory,
+        occasion,
+        dayPace,
+        weatherLabel,
+      });
 
       if (isMountedRef.current) {
         setImageUrl(result.imageDataUri);
@@ -119,7 +132,7 @@ export const GeneratedOutfitImage = ({
         setIsLoading(false);
       }
     }
-  }, [description, gender, category, date, getCacheKey, handleAiError]);
+  }, [description, gender, category, occasion, dayPace, weatherLabel, date, getCacheKey, handleAiError]);
 
   useEffect(() => {
     isMountedRef.current = true;

@@ -178,6 +178,7 @@ export default function AmemPage() {
   const [profileWaitExpired, setProfileWaitExpired] = useState(false);
   const playerSeedRef = useRef<string>('');
   const inFlightLangRef = useRef<{ fr: boolean; en: boolean }>({ fr: false, en: false });
+  const autoRetriedLangRef = useRef<{ fr: boolean; en: boolean }>({ fr: false, en: false });
   const pageAliveRef = useRef(true);
   useEffect(() => {
     pageAliveRef.current = true;
@@ -591,15 +592,14 @@ export default function AmemPage() {
     [todayDate, getOrCreatePlayerSeed, toast]
   );
 
-  // Garde-fou court (5s max) : si un utilisateur connecté arrive sur un nouvel appareil,
-  // attendre son userProfile Firestore avant de charger une capsule pour ne jamais rejouer une capsule déjà finie.
+  // Garde-fou court (1.8s max) : démarrer rapidement la génération IA sans bloquer 5s
   useEffect(() => {
     if (!user?.uid || user.uid === 'guest' || userProfile) {
       setProfileWaitExpired(true);
       return;
     }
     setProfileWaitExpired(false);
-    const t = setTimeout(() => setProfileWaitExpired(true), 5000);
+    const t = setTimeout(() => setProfileWaitExpired(true), 1800);
     return () => clearTimeout(t);
   }, [user?.uid, userProfile]);
 
@@ -918,6 +918,35 @@ export default function AmemPage() {
 
     loadCapsuleForLang(selectedLang);
   }, [authLoading, variantsReady, user?.uid, hasLoadedProfile, profileWaitExpired, todayDate, selectedLang, capsulesByLang, completedByLang, generationErrorByLang, sessionVariants.wordRecallMode, getOrCreatePlayerSeed]);
+
+  // Une seule relance automatique silencieuse si le premier chargement est tombé en Standard
+  // suite à un timeout ou rejet passager (évite à l'utilisateur de devoir actualiser manuellement).
+  useEffect(() => {
+    if (isTunnelOpen || isBonusTunnelOpen || completedByLang[selectedLang]) return;
+    if (autoRetriedLangRef.current[selectedLang]) return;
+    const meta = capsuleMetaByLang[selectedLang];
+    if (!meta || meta.isAiGenerated || !meta.fallbackReason) return;
+    const isTransient =
+      meta.fallbackReason.includes('validation_error') ||
+      meta.fallbackReason.includes('timeout') ||
+      meta.fallbackReason.includes('network_error') ||
+      meta.fallbackReason.includes('collision_rejected');
+    if (!isTransient) return;
+
+    const remainingMs = Math.max(0, aiCooldownUntilByLang[selectedLang] - Date.now());
+    const timer = setTimeout(() => {
+      if (!pageAliveRef.current || isTunnelOpen || isBonusTunnelOpen) return;
+      if (completedByLang[selectedLang] || autoRetriedLangRef.current[selectedLang]) return;
+      autoRetriedLangRef.current[selectedLang] = true;
+      const seed = getOrCreatePlayerSeed();
+      clearAiCooldownForDraft(todayDate, selectedLang, seed);
+      setAiCooldownUntilByLang((prev) => ({ ...prev, [selectedLang]: 0 }));
+      setCapsulesByLang((prev) => ({ ...prev, [selectedLang]: null }));
+      setCapsuleMetaByLang((prev) => ({ ...prev, [selectedLang]: null }));
+      setGenerationErrorByLang((prev) => ({ ...prev, [selectedLang]: null }));
+    }, Math.min(22000, remainingMs + 400));
+    return () => clearTimeout(timer);
+  }, [selectedLang, capsuleMetaByLang, aiCooldownUntilByLang, isTunnelOpen, isBonusTunnelOpen, completedByLang, todayDate, getOrCreatePlayerSeed]);
 
   const invalidateUncompletedIfNextIsSpecial = useCallback(() => {
     const allCompleted = mergeCompletedCapsules(
@@ -2068,25 +2097,29 @@ export default function AmemPage() {
 
       {/* ── MODALE TUNNEL PRINCIPAL (FR ou EN) ── */}
       {isTunnelOpen && currentCapsule && (
-        <CapsuleTunnel
-          capsule={currentCapsule}
-          sessionVariants={sessionVariants}
-          lastSchoolGrade={lastGradedForSelected?.schoolGrade || null}
-          onComplete={handleCapsuleCompleted}
-          onClose={() => setIsTunnelOpen(false)}
-        />
+        <div className="!m-0 !mt-0">
+          <CapsuleTunnel
+            capsule={currentCapsule}
+            sessionVariants={sessionVariants}
+            lastSchoolGrade={lastGradedForSelected?.schoolGrade || null}
+            onComplete={handleCapsuleCompleted}
+            onClose={() => setIsTunnelOpen(false)}
+          />
+        </div>
       )}
 
       {/* ── MODALE TUNNEL BONUS (SÉRIE X3) ── */}
       {isBonusTunnelOpen && bonusCapsule && (
-        <CapsuleTunnel
-          capsule={bonusCapsule}
-          isBonus
-          sessionVariants={sessionVariants}
-          lastSchoolGrade={lastGradedByLang[bonusCapsule.language || selectedLang]?.schoolGrade || null}
-          onComplete={handleBonusCompleted}
-          onClose={() => setIsBonusTunnelOpen(false)}
-        />
+        <div className="!m-0 !mt-0">
+          <CapsuleTunnel
+            capsule={bonusCapsule}
+            isBonus
+            sessionVariants={sessionVariants}
+            lastSchoolGrade={lastGradedByLang[bonusCapsule.language || selectedLang]?.schoolGrade || null}
+            onComplete={handleBonusCompleted}
+            onClose={() => setIsBonusTunnelOpen(false)}
+          />
+        </div>
       )}
 
       {/* ── MODALE MON CARNET DE SAVOIRS ── */}

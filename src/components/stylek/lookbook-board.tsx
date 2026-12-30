@@ -170,6 +170,9 @@ export function LookbookBoard({
             description={`${recommendation.outfit.haut}, ${recommendation.outfit.bas}, ${recommendation.outfit.chaussures}`}
             gender={gender}
             category="model"
+            occasion={recommendation.occasion}
+            dayPace={recommendation.dayPace}
+            weatherLabel={weather.weatherLabel}
             objectFit="cover"
             date={weather.date}
             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"

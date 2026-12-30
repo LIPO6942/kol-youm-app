@@ -4,6 +4,9 @@ export const GenerateOutfitImageInputSchema = z.object({
   itemDescription: z.string().describe('A detailed description of the complete outfit to be generated.'),
   gender: z.enum(['Homme', 'Femme']).optional().describe("The user's gender, to tailor the outfit model."),
   category: z.enum(['haut', 'bas', 'chaussures', 'accessoires', 'model', 'full_look']).optional().describe('The outfit part category for single-item enforcement.'),
+  occasion: z.string().optional().describe('Occasion label such as Posé Chic, Professionnel, or Décontracté / Sport.'),
+  dayPace: z.enum(['Semaine', 'Weekend']).optional().describe('Workday vs weekend context.'),
+  weatherLabel: z.string().optional().describe('Weather description such as Nuageux / Couvert or Ensoleillé.'),
 });
 export type GenerateOutfitImageInput = z.infer<typeof GenerateOutfitImageInputSchema>;
 

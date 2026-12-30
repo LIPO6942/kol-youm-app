@@ -26,9 +26,14 @@ const CF_VISION_MODELS = [
   '@cf/moondream/moondream3.1-9B-A2B',
 ];
 
-const CF_EDIT_MODELS = [
-  { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false },
-  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true },
+const CF_EDIT_MODELS_FIDELITY = [
+  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 28 },
+  { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
+] as const;
+
+const CF_EDIT_MODELS_FAST = [
+  { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
+  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 24 },
 ] as const;
 
 function parseJsonObjectLoose(raw: string): Record<string, any> | null {
@@ -144,8 +149,8 @@ async function callGroqVision(params: {
       body: JSON.stringify({
         model: GROQ_VISION_MODEL,
         messages: [{ role: 'user', content }],
-        temperature: 0.15,
-        max_tokens: params.maxTokens ?? 700,
+        temperature: 0.12,
+        max_completion_tokens: params.maxTokens ?? 900,
         reasoning_effort: 'none',
         response_format: { type: 'json_object' },
       }),
@@ -246,28 +251,29 @@ async function runAnalyzeStep(params: {
     format: 'jpg',
   });
 
-  const analyzePrompt = `You are a fashion e-commerce art director. Inspect this single garment photo (${params.itemType}, style: ${params.itemStyle}, hint: ${params.requestedSubType}).
+  const analyzePrompt = `You are a meticulous fashion e-commerce art director inspecting this single garment photo (${params.itemType}, style: ${params.itemStyle}, hint: ${params.requestedSubType}).
+Catalog every visual micro-detail so an image-edit model can reproduce it 1:1 with zero drift: exact shade/undertone, exact collar/neckline shape, sleeve length, exact button count/color/material, zippers/hardware finish, pockets (count, flap, placement), stitching color, logos/monograms/embroidery placement, stripes/checks/prints alignment, and fabric weave/sheen.
 Reply ONLY with valid JSON:
 {
   "detectedCategory": "pantalon" | "chemise" | "t-shirt" | "veste" | "chaussures" | "accessoire" | "autre",
   "garmentLabelFr": "court nom précis en français (ex: Veste en jean bleu délavé)",
-  "garmentLabelEn": "short precise English description (e.g. faded blue denim jacket)",
-  "dominantColors": ["exact color 1", "color 2"],
-  "cutAndFit": "fit/silhouette details",
-  "fabricAndTexture": "material, weave, gloss or matte finish",
-  "keyDetails": ["buttons", "pockets", "zipper", "logo", "collar", "pattern"],
+  "garmentLabelEn": "short precise English description (e.g. faded indigo denim jacket with contrast tan stitching)",
+  "dominantColors": ["exact shade 1", "exact shade 2"],
+  "cutAndFit": "exact silhouette, neckline/collar, sleeve length, hem shape",
+  "fabricAndTexture": "material, knit/weave pattern, weight, matte or glossy sheen",
+  "keyDetails": ["exact button count & color", "pocket style & count", "zipper/hardware finish", "logo/embroidery placement", "stitching color", "stripe/print pattern"],
   "hasPersonOrMannequin": true or false,
   "bodyPartsVisible": ["neck", "arms", "hands", "legs", "feet", "mannequin torso"],
   "hiddenZonesToReconstruct": ["inner collar", "back lining", "covered waist"],
   "originalBackground": "short description of current background",
-  "productPromptEn": "concise instruction preserving exact garment identity as ghost mannequin / packshot on pure white #FFFFFF background"
+  "productPromptEn": "ultra-faithful 1:1 preservation instruction keeping every micro-detail identical as ghost mannequin / packshot on pure white #FFFFFF background"
 }`;
 
   let rawText: string | null = await callGroqVision({
     prompt: analyzePrompt,
     images: [{ url: visionUrl }],
     apiKey: params.clientGroqKey,
-    maxTokens: 650,
+    maxTokens: 900,
   });
   let analyzerModel = GROQ_VISION_MODEL;
   let usedFallback = false;
@@ -354,6 +360,7 @@ async function runGenerativeTransformStep(params: {
   itemType: 'haut' | 'bas' | 'chaussures' | 'accessoires';
   itemStyle: string;
   requestedSubType: GarmentSubType;
+  qualityMode?: 'max_fidelity' | 'fast';
   analysis?: WardrobeGarmentAnalysis | null;
 }): Promise<{
   transformedImageUrl: string;
@@ -384,14 +391,17 @@ async function runGenerativeTransformStep(params: {
   let outputMime = 'image/png';
   let engineUsed = '';
 
-  for (const modelCfg of CF_EDIT_MODELS) {
+  const modelsToTry =
+    params.qualityMode === 'fast' ? CF_EDIT_MODELS_FAST : CF_EDIT_MODELS_FIDELITY;
+
+  for (const modelCfg of modelsToTry) {
     try {
       const form = new FormData();
       form.append('prompt', promptUsed);
       form.append('width', '1024');
       form.append('height', '1024');
       if (modelCfg.isDev) {
-        form.append('steps', '20');
+        form.append('steps', String(modelCfg.steps));
       }
       // Blob basé sur Uint8Array copie proprement les octets pour undici/Node FormData
       const blob = new Blob([new Uint8Array(inputImg.buffer)], {
@@ -586,6 +596,8 @@ export async function POST(request: Request) {
     ].includes(body?.requestedSubType)
       ? body.requestedSubType
       : 'auto';
+    const qualityMode: 'max_fidelity' | 'fast' =
+      body?.qualityMode === 'fast' ? 'fast' : 'max_fidelity';
     const clientGroqKey =
       typeof body?.clientGroqKey === 'string' ? body.clientGroqKey.trim() || undefined : undefined;
 
@@ -619,6 +631,7 @@ export async function POST(request: Request) {
         itemType,
         itemStyle,
         requestedSubType,
+        qualityMode,
         analysis: body?.analysis || null,
       });
       return NextResponse.json({
@@ -664,6 +677,7 @@ export async function POST(request: Request) {
       itemType,
       itemStyle,
       requestedSubType,
+      qualityMode,
       analysis,
     });
     const validation = await runValidateStep({

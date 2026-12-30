@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Check, X, Sparkles, CheckCircle2, XCircle, Zap, ArrowRight } from 'lucide-react';
 import type {
+  DailyCapsule,
   DailyFlashQuiz,
   SwipeCardItem,
   ExpressionLanguage,
@@ -17,14 +18,111 @@ import { cn } from '@/lib/utils';
 
 interface StepSwipeQuizProps {
   flashQuiz: DailyFlashQuiz;
+  capsule?: DailyCapsule;
   variant?: Step4Variant;
   bannerImageUrl?: string;
   language?: ExpressionLanguage;
   onAllSwiped: (scoreCount: number, totalCount: number) => void;
 }
 
+function buildSafeFallbackCards(
+  capsule: DailyCapsule | undefined,
+  language: ExpressionLanguage
+): SwipeCardItem[] {
+  const isEn = language === 'en';
+  const cards: SwipeCardItem[] = [];
+  const targetLower = String(capsule?.climax?.targetWord || '').toLowerCase();
+
+  const pushIfSafe = (statement: string, isTrue: boolean, feedback: string) => {
+    const clean = statement.replace(/\s+/g, ' ').trim();
+    if (!clean || clean.length < 10) return;
+    if (targetLower.length >= 4 && clean.toLowerCase().includes(targetLower)) return;
+    cards.push({ statement: clean, isTrue, feedback });
+  };
+
+  if (capsule && !capsule.expressionReview && capsule.expression?.expression) {
+    const expr = capsule.expression.expression.trim();
+    const trueMeaning = (isEn ? capsule.expression.meaningEN || capsule.expression.meaningFR : capsule.expression.meaningFR || '').trim();
+    const fakeMeaning = (capsule.expression.meaningDistractors?.[0] || '').trim();
+    if (trueMeaning) {
+      pushIfSafe(
+        isEn
+          ? `The expression "${expr}" means: ${trueMeaning}`
+          : `L’expression « ${expr} » signifie : ${trueMeaning}`,
+        true,
+        isEn
+          ? `True: "${expr}" indeed conveys this exact meaning.`
+          : `Vrai : « ${expr} » exprime bien cette idée.`
+      );
+    }
+    if (fakeMeaning) {
+      pushIfSafe(
+        isEn
+          ? `The expression "${expr}" means: ${fakeMeaning}`
+          : `L’expression « ${expr} » signifie : ${fakeMeaning}`,
+        false,
+        isEn
+          ? `False (trap): "${expr}" actually means "${trueMeaning || 'something quite different'}".`
+          : `Faux (piège) : « ${expr} » signifie en réalité « ${trueMeaning || 'tout autre chose'} ».`
+      );
+    }
+  }
+
+  if (capsule?.rareWord?.word && capsule.rareWord.definition) {
+    const rw = capsule.rareWord.word.trim();
+    const decoy = capsule.rareWord.distractorWords?.[0]?.trim();
+    pushIfSafe(
+      isEn
+        ? `"${decoy || rw}" means: ${capsule.rareWord.definition.trim()}`
+        : `« ${decoy || rw} » signifie : ${capsule.rareWord.definition.trim()}`,
+      !decoy,
+      isEn
+        ? `That definition matches "${rw}".`
+        : `Cette définition correspond bien à « ${rw} ».`
+    );
+  }
+
+  if (capsule?.climax?.imageCaption && capsule.climax.storyTitle) {
+    const cap = capsule.climax.imageCaption.trim();
+    const isRey = /reykjav/i.test(cap);
+    pushIfSafe(
+      isEn
+        ? `The story "${capsule.climax.storyTitle}" is anchored in ${isRey ? 'Reykjavík, 1882' : 'Lisbon, 1910'}.`
+        : `L’histoire « ${capsule.climax.storyTitle} » se déroule à ${isRey ? 'Reykjavík, 1882' : 'Lisbonne, 1910'}.`,
+      /lisbo/i.test(cap) || isRey,
+      isEn ? `Actual archive marker: ${cap}.` : `Repère d’archive réel : ${cap}.`
+    );
+  }
+
+  if (cards.length < 2) {
+    cards.push(
+      {
+        statement: isEn
+          ? 'Checking the historical context and dates helps avoid hasty conclusions.'
+          : 'Vérifier le contexte et les dates évite les conclusions hâtives.',
+        isTrue: true,
+        feedback: isEn
+          ? 'True: cross-checking context and chronology immediately exposes misconceptions.'
+          : 'Vrai : croiser le contexte et la chronologie déjoue aussitôt les pièges.',
+      },
+      {
+        statement: isEn
+          ? 'An idiom should always be understood strictly word for word.'
+          : 'Une expression figurée doit toujours être prise au pied de la lettre.',
+        isTrue: false,
+        feedback: isEn
+          ? 'False (trap): idioms carry a figurative meaning beyond their individual words.'
+          : 'Faux (piège) : une expression tire son sens de l’image globale, pas des mots isolés.',
+      }
+    );
+  }
+
+  return cards.slice(0, 3);
+}
+
 export default function StepSwipeQuiz({
   flashQuiz,
+  capsule,
   variant = 'swipe_cards',
   bannerImageUrl = '/images/5amem/step4-swipe.jpg',
   language = 'fr',
@@ -42,24 +140,46 @@ export default function StepSwipeQuiz({
   const [dossierCompleted, setDossierCompleted] = useState(false);
 
   const cards: SwipeCardItem[] = useMemo(() => {
-    if (flashQuiz.swipeCards && flashQuiz.swipeCards.length > 0) {
-      return flashQuiz.swipeCards;
+    const cleanSwipe = Array.isArray(flashQuiz?.swipeCards)
+      ? flashQuiz.swipeCards.filter(
+          (c) =>
+            c &&
+            typeof c.statement === 'string' &&
+            c.statement.replace(/[^\p{L}\p{N}]/gu, '').length >= 8
+        )
+      : [];
+    if (cleanSwipe.length >= 2) {
+      return cleanSwipe;
     }
-    const rightAns = flashQuiz.options[flashQuiz.correctIndex] || '';
-    const wrongAns = flashQuiz.options.find((_, i) => i !== flashQuiz.correctIndex) || '';
-    return [
-      {
-        statement: `${flashQuiz.question} → « ${rightAns} »`,
-        isTrue: true,
-        feedback: flashQuiz.explanation,
-      },
-      {
-        statement: `${flashQuiz.question} → « ${wrongAns} »`,
-        isTrue: false,
-        feedback: flashQuiz.explanation,
-      },
-    ];
-  }, [flashQuiz]);
+
+    const q = String(flashQuiz?.question || '').trim();
+    const opts = Array.isArray(flashQuiz?.options)
+      ? flashQuiz.options.map((o) => String(o || '').trim()).filter(Boolean)
+      : [];
+    const rightAns = opts[flashQuiz?.correctIndex] || '';
+    const wrongAns = opts.find((_, i) => i !== flashQuiz?.correctIndex) || '';
+
+    if (q.length >= 8 && rightAns && wrongAns) {
+      return [
+        {
+          statement: `${q} → « ${rightAns} »`,
+          isTrue: true,
+          feedback:
+            flashQuiz.explanation ||
+            (isEn ? 'True: this matches the story fact.' : 'Vrai : cette proposition correspond au fait étudié.'),
+        },
+        {
+          statement: `${q} → « ${wrongAns} »`,
+          isTrue: false,
+          feedback:
+            flashQuiz.explanation ||
+            (isEn ? `False (trap): the right answer was "${rightAns}".` : `Faux (piège) : la bonne réponse était « ${rightAns} ».`),
+        },
+      ];
+    }
+
+    return buildSafeFallbackCards(capsule, language);
+  }, [flashQuiz, capsule, language, isEn]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [results, setResults] = useState<

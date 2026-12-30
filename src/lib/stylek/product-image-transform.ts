@@ -170,7 +170,8 @@ export function buildGhostMannequinPrompt(params: {
     : '';
 
   return [
-    `Transform the clothing item shown in input_image_0 into a single professional e-commerce catalog studio product photograph of the ${subjectLine}.`,
+    `EXACT 1:1 GARMENT IDENTITY PRESERVATION: Reproduce the exact same clothing item shown in input_image_0 as a single professional e-commerce catalog studio product photograph of the ${subjectLine}.`,
+    'CRITICAL FIDELITY LOCK: Do NOT redesign, restyle, simplify, recolor, crop, or invent any element. Keep the EXACT neckline shape, sleeve length, hem cut, proportions, button count and spacing, zipper hardware, pocket placement, topstitching color, logos, embroidery, prints, stripes/checks count and alignment, and fabric weave identically to input_image_0.',
     removalLine,
     typeInstructions[subType] || typeInstructions.chemise,
     colorLine,

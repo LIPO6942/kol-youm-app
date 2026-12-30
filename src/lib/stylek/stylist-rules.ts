@@ -174,11 +174,11 @@ const OUTFIT_MATRIX: Record<
           pitch: 'Équilibre classique intemporel et clarté des tons pour une présence nette.',
         },
         {
-          haut: 'Cardigan boutonné en maille milano sur chemise blanche en popeline',
-          bas: 'Pantalon tailleur souple à pinces marine',
+          haut: 'Cardigan boutonné en maille fine bien ajusté taupe ou marine sur chemise blanche col boutonné',
+          bas: 'Pantalon chino coupe droite ajustée gris anthracite ou marine',
           chaussures: 'Mocassins en cuir lisse chocolat',
           accessoires: 'Ceinture en cuir tressé soignée',
-          pitch: 'Sophistication discrète et souplesse de mouvement tout au long de la journée.',
+          pitch: 'Sophistication discrète et tenue nette idéale pour une journée de travail.',
         },
       ],
       'Décontracté / Sport': [
@@ -222,11 +222,11 @@ const OUTFIT_MATRIX: Record<
           pitch: 'Allure posée et moderne : polo marine structuré, chino sable et mocassins en daim.',
         },
         {
-          haut: 'Surchemise casual chic texturée écru ou olive sur t-shirt clair respirant',
+          haut: 'Surchemise structurée boutonnée olive en sergé de coton sur t-shirt col rond ras-du-cou blanc bien ajusté',
           bas: 'Pantalon chino ajusté gris anthracite',
           chaussures: 'Derbies en cuir ciré marron foncé',
           accessoires: 'Sacoche en cuir soigné ou besace urbaine',
-          pitch: 'Une allure posée contemporaine qui mixe textures fluides et souliers de caractère.',
+          pitch: 'Une allure posée contemporaine qui mixe textures nettes et souliers de caractère.',
         },
         {
           haut: 'Chemise bleu ciel en lin et coton col ouvert',
