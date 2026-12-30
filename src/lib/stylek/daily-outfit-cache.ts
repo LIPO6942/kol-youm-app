@@ -93,16 +93,26 @@ export function purgeOutfitsOlderThanYesterday(): void {
     yesterday.setDate(yesterday.getDate() - 1);
     const yesterdayStr = yesterday.toISOString().slice(0, 10);
 
-    // 1. Purge des tenues quotidiennes dans localStorage (clés kolyoum_daily_outfit_YYYY-MM-DD_*)
+    // 1. Purge des tenues quotidiennes et pointeurs d'essayage virtuel dans localStorage
     const keysToRemove: string[] = [];
+    const VTO_HERO_PREFIXES = ['kolyoum_vto_hero_key_', 'kolyoum_vto_hero_mode_'];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(CACHE_PREFIX)) {
+      if (!key) continue;
+      if (key.startsWith(CACHE_PREFIX)) {
         // Extraire la date : kolyoum_daily_outfit_2026-11-19_Homme -> 2026-11-19
         const afterPrefix = key.slice(CACHE_PREFIX.length);
         const outfitDate = afterPrefix.split('_')[0];
         if (outfitDate && outfitDate < yesterdayStr) {
           keysToRemove.push(key);
+        }
+      } else {
+        const matchedVtoPrefix = VTO_HERO_PREFIXES.find((p) => key.startsWith(p));
+        if (matchedVtoPrefix) {
+          const outfitDate = key.slice(matchedVtoPrefix.length).split('_')[0];
+          if (outfitDate && outfitDate < yesterdayStr) {
+            keysToRemove.push(key);
+          }
         }
       }
     }

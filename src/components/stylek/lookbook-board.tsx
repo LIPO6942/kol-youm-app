@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Sun, 
   CloudSun, 
@@ -20,6 +20,7 @@ import {
   Footprints,
   Sparkle,
   UserCheck,
+  GripVertical,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -66,33 +67,169 @@ export function LookbookBoard({
   const [isTryOnOpen, setIsTryOnOpen] = useState(false);
   const [tryOnImage, setTryOnImage] = useState<string | null>(null);
   const [showTryOn, setShowTryOn] = useState(false);
+  const [isHydratingHero, setIsHydratingHero] = useState(false);
 
   const heroTryOnPointerKey = `kolyoum_vto_hero_key_${weather.date}_${recommendation.dayPace}`;
+  const heroModePointerKey = `kolyoum_vto_hero_mode_${weather.date}_${recommendation.dayPace}`;
+  const WEATHER_PILL_POS_KEY = 'kolyoum_stylek_weather_pill_pos_v1';
 
-  // Restaure automatiquement l'essayage virtuel choisi par l'utilisateur pour cette journée
+  const heroCardRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startLeft: number;
+    startTop: number;
+    lastLeft: number;
+    lastTop: number;
+  } | null>(null);
+  const [isDraggingPill, setIsDraggingPill] = useState(false);
+  const [pillPosRatio, setPillPosRatio] = useState<{ rx: number; ry: number } | null>(null);
+  const [pillPx, setPillPx] = useState<{ left: number; top: number } | null>(null);
+
+  const clampAndComputePillPx = useCallback((ratio: { rx: number; ry: number } | null) => {
+    const card = heroCardRef.current;
+    const pill = pillRef.current;
+    if (!card || !pill || !ratio) {
+      setPillPx(null);
+      return;
+    }
+    const margin = 12;
+    const maxLeft = Math.max(margin, card.clientWidth - pill.offsetWidth - margin);
+    const maxTop = Math.max(margin, card.clientHeight - pill.offsetHeight - 56);
+    const left = margin + Math.max(0, Math.min(1, ratio.rx)) * Math.max(0, maxLeft - margin);
+    const top = margin + Math.max(0, Math.min(1, ratio.ry)) * Math.max(0, maxTop - margin);
+    setPillPx({ left, top });
+  }, []);
+
+  // Charge la position personnalisée de la pastille météo
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(WEATHER_PILL_POS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.rx === 'number' && typeof parsed?.ry === 'number') {
+          setPillPosRatio({
+            rx: Math.max(0, Math.min(1, parsed.rx)),
+            ry: Math.max(0, Math.min(1, parsed.ry)),
+          });
+        }
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    clampAndComputePillPx(pillPosRatio);
+    if (!pillPosRatio) return;
+    const onResize = () => clampAndComputePillPx(pillPosRatio);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [pillPosRatio, clampAndComputePillPx, weather.weatherLabel, weather.tempMax]);
+
+  const handlePillPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const card = heroCardRef.current;
+    const pill = pillRef.current;
+    if (!card || !pill) return;
+    const cardRect = card.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    const startLeft = pillRect.left - cardRect.left;
+    const startTop = pillRect.top - cardRect.top;
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startLeft,
+      startTop,
+      lastLeft: startLeft,
+      lastTop: startTop,
+    };
+    setIsDraggingPill(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePillPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    const card = heroCardRef.current;
+    const pill = pillRef.current;
+    if (!state || state.pointerId !== e.pointerId || !card || !pill) return;
+    const margin = 12;
+    const maxLeft = Math.max(margin, card.clientWidth - pill.offsetWidth - margin);
+    const maxTop = Math.max(margin, card.clientHeight - pill.offsetHeight - 56);
+    const nextLeft = Math.max(margin, Math.min(maxLeft, state.startLeft + (e.clientX - state.startClientX)));
+    const nextTop = Math.max(margin, Math.min(maxTop, state.startTop + (e.clientY - state.startClientY)));
+    state.lastLeft = nextLeft;
+    state.lastTop = nextTop;
+    setPillPx({ left: nextLeft, top: nextTop });
+  };
+
+  const handlePillPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    const card = heroCardRef.current;
+    const pill = pillRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    setIsDraggingPill(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (!card || !pill) return;
+    const margin = 12;
+    const maxLeft = Math.max(margin, card.clientWidth - pill.offsetWidth - margin);
+    const maxTop = Math.max(margin, card.clientHeight - pill.offsetHeight - 56);
+    const spanX = Math.max(1, maxLeft - margin);
+    const spanY = Math.max(1, maxTop - margin);
+    const rx = Math.max(0, Math.min(1, (state.lastLeft - margin) / spanX));
+    const ry = Math.max(0, Math.min(1, (state.lastTop - margin) / spanY));
+    const nextRatio = { rx, ry };
+    setPillPosRatio(nextRatio);
+    try {
+      localStorage.setItem(WEATHER_PILL_POS_KEY, JSON.stringify(nextRatio));
+    } catch {}
+  };
+
+  const handlePillResetPosition = () => {
+    setPillPosRatio(null);
+    setPillPx(null);
+    try {
+      localStorage.removeItem(WEATHER_PILL_POS_KEY);
+    } catch {}
+  };
+
+  // Restaure instantanément la tenue choisie pour aujourd'hui (Ma photo IA OU Lookbook)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const savedKey = localStorage.getItem(heroTryOnPointerKey);
+    const savedMode = localStorage.getItem(heroModePointerKey); // 'tryon' | 'lookbook' | null
     if (!savedKey) {
       setTryOnImage(null);
       setShowTryOn(false);
+      setIsHydratingHero(false);
       return;
+    }
+    const preferTryOn = savedMode !== 'lookbook';
+    if (preferTryOn) {
+      setIsHydratingHero(true);
     }
     let cancelled = false;
     getImageFromCache(savedKey).then((img) => {
       if (cancelled) return;
       if (img) {
         setTryOnImage(img);
-        setShowTryOn(true);
+        setShowTryOn(preferTryOn);
       } else {
         setTryOnImage(null);
         setShowTryOn(false);
       }
+      setIsHydratingHero(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [heroTryOnPointerKey]);
+  }, [heroTryOnPointerKey, heroModePointerKey]);
   const renderWeatherIcon = (iconType: DayWeather['weatherIconType'], className: string) => {
     switch (iconType) {
       case 'sun':
@@ -207,7 +344,10 @@ export function LookbookBoard({
       {/* ========================================================================= */}
       {/* 2. LA PHOTO DU LOOK EN PLEIN CADRE (100% VISIBLE, AUCUNE BANNIÈRE EN BAS) */}
       {/* ========================================================================= */}
-      <div className="relative overflow-hidden rounded-3xl border border-primary/20 bg-secondary/80 shadow-2xl aspect-[3/4] sm:aspect-[4/5] md:aspect-[3/4] w-full flex flex-col justify-between group">
+      <div
+        ref={heroCardRef}
+        className="relative overflow-hidden rounded-3xl border border-primary/20 bg-secondary/80 shadow-2xl aspect-[3/4] sm:aspect-[4/5] md:aspect-[3/4] w-full flex flex-col justify-end group"
+      >
         
         {/* Full-bleed Model Photo OR User Virtual Try-On */}
         <div className="absolute inset-0 z-0">
@@ -217,6 +357,8 @@ export function LookbookBoard({
               alt="Mon essayage virtuel IA"
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-102"
             />
+          ) : isHydratingHero ? (
+            <div className="w-full h-full bg-secondary/80 animate-pulse" />
           ) : (
             <GeneratedOutfitImage
               description={`${recommendation.outfit.haut}, ${recommendation.outfit.bas}, ${recommendation.outfit.chaussures}`}
@@ -238,76 +380,92 @@ export function LookbookBoard({
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
         </div>
 
-        {/* ÉLÉMENTS MÉTÉO INCRUSTÉS EN HAUT À DROITE DE LA PHOTO */}
-        <div className="relative z-10 p-3.5 sm:p-5 flex justify-end">
-          <div className="flex items-center space-x-2.5 px-3.5 py-2 rounded-2xl bg-black/60 backdrop-blur-md border border-white/20 text-white shadow-xl">
-            {/* Icône météo */}
-            <div className="p-1 rounded-lg bg-white/10 flex items-center justify-center">
-              {renderWeatherIcon(weather.weatherIconType, 'h-5 w-5')}
-            </div>
+        {/* PASTILLE MÉTÉO DÉPLAÇABLE (glisser pour dégager le visage, double-clic pour recentrer) */}
+        <div
+          ref={pillRef}
+          onPointerDown={handlePillPointerDown}
+          onPointerMove={handlePillPointerMove}
+          onPointerUp={handlePillPointerEnd}
+          onPointerCancel={handlePillPointerEnd}
+          onDoubleClick={handlePillResetPosition}
+          style={
+            pillPx
+              ? { left: `${pillPx.left}px`, top: `${pillPx.top}px` }
+              : { right: '14px', top: '14px' }
+          }
+          title="Glisser pour déplacer • Double-tap pour remettre en haut à droite"
+          className={cn(
+            'absolute z-20 flex items-center space-x-2 px-2.5 sm:px-3.5 py-2 rounded-2xl bg-black/60 backdrop-blur-md border border-white/20 text-white shadow-xl select-none touch-none max-w-[calc(100%-24px)]',
+            isDraggingPill ? 'cursor-grabbing scale-[1.03] ring-2 ring-white/40' : 'cursor-grab transition-transform'
+          )}
+        >
+          <GripVertical className="h-3.5 w-3.5 text-white/55 shrink-0 -ml-0.5" />
+          {/* Icône météo */}
+          <div className="p-1 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+            {renderWeatherIcon(weather.weatherIconType, 'h-5 w-5')}
+          </div>
 
-            {/* Température & Condition */}
-            <div className="flex flex-col">
-              <div className="flex items-baseline space-x-1.5">
-                <span className="text-lg sm:text-xl font-black tracking-tight font-headline text-white leading-none">
-                  {weather.tempMax}°C
-                </span>
-                <span className="text-[11px] text-white/80 font-medium capitalize">
-                  {weather.weatherLabel}
-                </span>
+          {/* Température & Condition */}
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-baseline space-x-1.5">
+              <span className="text-lg sm:text-xl font-black tracking-tight font-headline text-white leading-none">
+                {weather.tempMax}°C
+              </span>
+              <span className="text-[11px] text-white/80 font-medium capitalize truncate">
+                {weather.weatherLabel}
+              </span>
+            </div>
+            <span className="text-[9.5px] text-white/60 leading-none mt-0.5">
+              Ressenti {weather.tempApparentMax}°C · Min {weather.tempMin}°C
+            </span>
+          </div>
+
+          {/* Séparateur discret */}
+          <div className="h-6 w-px bg-white/20 mx-0.5 shrink-0" />
+
+          {/* % de pluie & INDICES PARAPLUIE & LUNETTES */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] font-semibold text-blue-200">
+              💧 {weather.precipitationProbMax}%
+            </span>
+
+            {/* Indice Parapluie : parapluie si nécessaire, sinon parapluie barré */}
+            {reflexes?.umbrella.needed ? (
+              <div 
+                className="p-1 rounded-md bg-blue-500/30 text-blue-200 border border-blue-400/30 shadow-xs flex items-center justify-center"
+                title={reflexes.umbrella.text}
+              >
+                <Umbrella className="h-3.5 w-3.5 text-blue-300" />
               </div>
-              <span className="text-[9.5px] text-white/60 leading-none mt-0.5">
-                Ressenti {weather.tempApparentMax}°C · Min {weather.tempMin}°C
-              </span>
-            </div>
+            ) : (
+              <div 
+                className="p-1 rounded-md bg-white/15 text-white/60 border border-white/20 shadow-xs relative flex items-center justify-center"
+                title="Temps sec : pas besoin de parapluie"
+              >
+                <Umbrella className="h-3.5 w-3.5 text-white/50" />
+                {/* Barre diagonale barrant le parapluie */}
+                <span className="absolute w-4 h-[1.5px] bg-rose-400/90 -rotate-45 rounded-full pointer-events-none" />
+              </div>
+            )}
 
-            {/* Séparateur discret */}
-            <div className="h-6 w-px bg-white/20 mx-0.5" />
-
-            {/* % de pluie & INDICES PARAPLUIE & LUNETTES */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-semibold text-blue-200">
-                💧 {weather.precipitationProbMax}%
-              </span>
-
-              {/* Indice Parapluie : parapluie si nécessaire, sinon parapluie barré */}
-              {reflexes?.umbrella.needed ? (
-                <div 
-                  className="p-1 rounded-md bg-blue-500/30 text-blue-200 border border-blue-400/30 shadow-xs flex items-center justify-center"
-                  title={reflexes.umbrella.text}
-                >
-                  <Umbrella className="h-3.5 w-3.5 text-blue-300" />
-                </div>
-              ) : (
-                <div 
-                  className="p-1 rounded-md bg-white/15 text-white/60 border border-white/20 shadow-xs relative flex items-center justify-center"
-                  title="Temps sec : pas besoin de parapluie"
-                >
-                  <Umbrella className="h-3.5 w-3.5 text-white/50" />
-                  {/* Barre diagonale barrant le parapluie */}
-                  <span className="absolute w-4 h-[1.5px] bg-rose-400/90 -rotate-45 rounded-full pointer-events-none" />
-                </div>
-              )}
-
-              {/* Indice Lunettes : lunettes de soleil si ensoleillé, sinon lunettes barrées */}
-              {needsGlasses ? (
-                <div 
-                  className="p-1 rounded-md bg-amber-500/25 text-amber-200 border border-amber-400/30 shadow-xs flex items-center justify-center"
-                  title="Soleil / luminosité : lunettes de soleil conseillées"
-                >
-                  <Glasses className="h-3.5 w-3.5 text-amber-300" />
-                </div>
-              ) : (
-                <div 
-                  className="p-1 rounded-md bg-white/15 text-white/60 border border-white/20 shadow-xs relative flex items-center justify-center"
-                  title="Ciel couvert ou pluie : pas besoin de lunettes de soleil"
-                >
-                  <Glasses className="h-3.5 w-3.5 text-white/50" />
-                  {/* Barre diagonale barrant les lunettes */}
-                  <span className="absolute w-4 h-[1.5px] bg-rose-400/90 -rotate-45 rounded-full pointer-events-none" />
-                </div>
-              )}
-            </div>
+            {/* Indice Lunettes : lunettes de soleil si ensoleillé, sinon lunettes barrées */}
+            {needsGlasses ? (
+              <div 
+                className="p-1 rounded-md bg-amber-500/25 text-amber-200 border border-amber-400/30 shadow-xs flex items-center justify-center"
+                title="Soleil / luminosité : lunettes de soleil conseillées"
+              >
+                <Glasses className="h-3.5 w-3.5 text-amber-300" />
+              </div>
+            ) : (
+              <div 
+                className="p-1 rounded-md bg-white/15 text-white/60 border border-white/20 shadow-xs relative flex items-center justify-center"
+                title="Ciel couvert ou pluie : pas besoin de lunettes de soleil"
+              >
+                <Glasses className="h-3.5 w-3.5 text-white/50" />
+                {/* Barre diagonale barrant les lunettes */}
+                <span className="absolute w-4 h-[1.5px] bg-rose-400/90 -rotate-45 rounded-full pointer-events-none" />
+              </div>
+            )}
           </div>
         </div>
 
@@ -326,7 +484,15 @@ export function LookbookBoard({
             {tryOnImage && (
               <button
                 type="button"
-                onClick={() => setShowTryOn((v) => !v)}
+                onClick={() =>
+                  setShowTryOn((prev) => {
+                    const next = !prev;
+                    try {
+                      localStorage.setItem(heroModePointerKey, next ? 'tryon' : 'lookbook');
+                    } catch {}
+                    return next;
+                  })
+                }
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/85 hover:bg-white text-slate-900 text-[10.5px] font-bold backdrop-blur-md shadow-md transition-colors cursor-pointer"
               >
                 <span>{showTryOn ? 'Voir Lookbook' : 'Voir Ma photo'}</span>
@@ -361,6 +527,7 @@ export function LookbookBoard({
           setShowTryOn(true);
           try {
             localStorage.setItem(heroTryOnPointerKey, cacheKey);
+            localStorage.setItem(heroModePointerKey, 'tryon');
           } catch {}
         }}
         onClearHeroOverride={() => {
@@ -368,6 +535,7 @@ export function LookbookBoard({
           setShowTryOn(false);
           try {
             localStorage.removeItem(heroTryOnPointerKey);
+            localStorage.setItem(heroModePointerKey, 'lookbook');
           } catch {}
         }}
       />

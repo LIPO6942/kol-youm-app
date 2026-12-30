@@ -63,7 +63,7 @@ function resizeDataUriForFlux(dataUri: string, maxDim = 512): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.88));
+        resolve(canvas.toDataURL('image/jpeg', 0.93));
       } catch {
         resolve(dataUri);
       }
@@ -212,9 +212,18 @@ export function VirtualTryOnDialog({
       const basImg = selectedBas ? getBestWardrobeImage(selectedBas) : null;
       const chaussuresImg = selectedChaussures ? getBestWardrobeImage(selectedChaussures) : null;
 
-      const describeItem = (item: WardrobeItem | null) =>
-        item?.productImageTransform?.analysis?.garmentLabelEn ||
-        (item ? `${item.style} ${item.type}` : undefined);
+      const describeItem = (item: WardrobeItem | null) => {
+        if (!item) return undefined;
+        const a = item.productImageTransform?.analysis;
+        if (!a) return `${item.style} ${item.type}`;
+        const parts: string[] = [];
+        if (a.garmentLabelEn) parts.push(a.garmentLabelEn);
+        if (a.dominantColors?.length) parts.push(`colors: ${a.dominantColors.slice(0, 3).join(', ')}`);
+        if (a.fabricAndTexture) parts.push(`texture: ${a.fabricAndTexture}`);
+        if (a.cutAndFit) parts.push(`cut: ${a.cutAndFit}`);
+        if (a.keyDetails?.length) parts.push(`details: ${a.keyDetails.slice(0, 3).join(', ')}`);
+        return parts.join('; ').slice(0, 240) || `${item.style} ${item.type}`;
+      };
 
       const preparedUserPhoto = await resizeDataUriForFlux(fullBodyPhotoUrl, 512);
       const preparedCloseupPhoto =

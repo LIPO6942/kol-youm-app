@@ -31,7 +31,8 @@ function isAllowedImageUrl(raw: string): boolean {
 
 async function fetchForFluxInput(
   imageUrl: string,
-  label: string
+  label: string,
+  highTexture = false
 ): Promise<{ buffer: Buffer; mimeType: string }> {
   if (imageUrl.startsWith('data:image/')) {
     const match = imageUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -46,10 +47,11 @@ async function fetchForFluxInput(
   }
 
   // Respecte strictement le plafond Cloudflare FLUX.2 (<= 512x512 px par entrée)
+  // Utilise q_auto:best en PNG pour préserver la trame/texture des vêtements et les traits du visage
   const resizedUrl = buildCloudinaryVariantUrl(imageUrl, {
     maxDim: 512,
     format: 'png',
-    quality: 'q_auto:good',
+    quality: highTexture ? 'q_auto:best' : 'q_auto:good',
   });
 
   const tryFetch = async (url: string) => {
@@ -131,14 +133,14 @@ export async function POST(request: Request) {
       rawGarments.push({
         role: 'haut',
         url: String(body.haut.url),
-        description: body.haut.description ? String(body.haut.description).slice(0, 100) : undefined,
+        description: body.haut.description ? String(body.haut.description).slice(0, 240) : undefined,
       });
     }
     if (body?.bas?.url && isAllowedImageUrl(body.bas.url)) {
       rawGarments.push({
         role: 'bas',
         url: String(body.bas.url),
-        description: body.bas.description ? String(body.bas.description).slice(0, 100) : undefined,
+        description: body.bas.description ? String(body.bas.description).slice(0, 240) : undefined,
       });
     }
     if (body?.chaussures?.url && isAllowedImageUrl(body.chaussures.url)) {
@@ -146,7 +148,7 @@ export async function POST(request: Request) {
         role: 'chaussures',
         url: String(body.chaussures.url),
         description: body.chaussures.description
-          ? String(body.chaussures.description).slice(0, 100)
+          ? String(body.chaussures.description).slice(0, 240)
           : undefined,
       });
     }
@@ -173,12 +175,12 @@ export async function POST(request: Request) {
         ? rawGarments.find((g, idx) => idx >= maxGarmentPhotos && g.role === 'chaussures')
         : undefined;
 
-    const personImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur');
+    const personImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur', false);
     const faceImg = useCloseupFace
-      ? await fetchForFluxInput(closeupPhotoUrl, 'photo de près visage')
+      ? await fetchForFluxInput(closeupPhotoUrl, 'photo de près visage', true)
       : null;
     const garmentImgs = await Promise.all(
-      selectedGarments.map((g) => fetchForFluxInput(g.url, g.role))
+      selectedGarments.map((g) => fetchForFluxInput(g.url, g.role, true))
     );
 
     const firstGarmentIndex = faceImg ? 2 : 1;

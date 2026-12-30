@@ -120,7 +120,7 @@ export function buildVirtualTryOnCacheKey(params: {
       ? `face_${params.closeupPhotoUrl.length}_${params.closeupPhotoUrl.slice(-24)}`
       : 'noface';
   const raw = [
-    'vto_v2',
+    'vto_v3',
     params.qualityMode || 'max_fidelity',
     params.dayPace || '',
     params.occasion || '',
@@ -179,13 +179,16 @@ export function buildVirtualTryOnPrompt(params: {
   const garmentLines = params.slots.map((slot) => {
     const labelSuffix = slot.description?.trim() ? ` (${slot.description.trim()})` : '';
     if (slot.role === 'haut') {
-      return `Replace their upper-body clothing with the exact top/shirt/jacket shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact color, fabric texture, neckline, buttons, zippers, logos, pockets, and fit.`;
+      return `Replace their upper-body clothing with the exact top/shirt/jacket shown in input_image_${slot.inputIndex}${labelSuffix}. Reproduce its exact color tone, surface weave/knit/grain texture, matte-or-gloss sheen, fabric thickness and weight, collar/neckline, placket, buttons, zippers, pockets, stitching, embroidery/logos, and original cut.`;
     }
     if (slot.role === 'bas') {
-      return `Replace their lower-body clothing with the exact trousers/pants/skirt shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact shade, cut, seams, waistband, and length.`;
+      return `Replace their lower-body clothing with the exact trousers/pants/skirt shown in input_image_${slot.inputIndex}${labelSuffix}. Reproduce its exact shade, denim/twill/wool/linen texture and weave, drape, waistband, pleats, seams, pockets, and hem length.`;
     }
-    return `Replace their footwear with the exact shoes shown in input_image_${slot.inputIndex}${labelSuffix}, preserving exact color, sole, laces, and shape.`;
+    return `Replace their footwear with the exact shoes shown in input_image_${slot.inputIndex}${labelSuffix}. Reproduce exact color, leather/suede/canvas/mesh texture, sole profile, stitching, laces, and shape.`;
   });
+
+  const textureLockLine =
+    'FABRIC & TEXTURE FIDELITY (CRITICAL): Preserve the exact micro-texture, fabric weave, knit ribbing, denim twill, wool nap, linen slub, suede/leather grain, prints, stripes/checks, metallic hardware, seams, topstitching, and material sheen/matte finish directly from each garment reference photo. NEVER smooth out, blur, flatten, plasticize, or replace a textured fabric with generic plain cotton.';
 
   const hasShoePhoto = params.slots.some((s) => s.role === 'chaussures');
   const missingGarmentGuard = !params.slots.some((s) => s.role === 'bas')
@@ -237,6 +240,7 @@ export function buildVirtualTryOnPrompt(params: {
     identityLine,
     bodyCueLine,
     ...garmentLines,
+    textureLockLine,
     missingGarmentGuard,
     accessoryLine,
     scene,
