@@ -39,6 +39,187 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
+/**
+ * Détecte et retire les bandes noires/blanches uniformes (captures d'écran de galerie)
+ * puis recadre/étend proprement la photo au ratio 3:4 (768x1024) attendu par Leffa/IDM-VTON
+ * afin d'éliminer les colonnes blanches qui coupent les manches et les coudes.
+ */
+function prepareCleanPersonPhoto(
+  dataUri: string,
+  options: { maxDim: number; frameTo3x4?: boolean }
+): Promise<{ dataUri: string; trimmedBars: boolean; extendedSides: boolean }> {
+  if (!dataUri.startsWith('data:image/') || typeof window === 'undefined') {
+    return Promise.resolve({ dataUri, trimmedBars: false, extendedSides: false });
+  }
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        const origW = img.naturalWidth || img.width;
+        const origH = img.naturalHeight || img.height;
+        if (!origW || !origH) {
+          resolve({ dataUri, trimmedBars: false, extendedSides: false });
+          return;
+        }
+
+        // Analyse sur une miniature de travail pour détecter rapidement les bandes uniformes
+        const sampleScale = Math.min(1, 360 / Math.max(origW, origH));
+        const sw = Math.max(16, Math.round(origW * sampleScale));
+        const sh = Math.max(16, Math.round(origH * sampleScale));
+        const probe = document.createElement('canvas');
+        probe.width = sw;
+        probe.height = sh;
+        const pCtx = probe.getContext('2d');
+        if (!pCtx) {
+          resolve({ dataUri, trimmedBars: false, extendedSides: false });
+          return;
+        }
+        pCtx.drawImage(img, 0, 0, sw, sh);
+        const pixels = pCtx.getImageData(0, 0, sw, sh).data;
+
+        const isUniformLetterboxLine = (isCol: boolean, idx: number): boolean => {
+          const count = isCol ? sh : sw;
+          let darkCount = 0;
+          let whiteCount = 0;
+          for (let i = 0; i < count; i += 2) {
+            const x = isCol ? idx : i;
+            const y = isCol ? i : idx;
+            const off = (y * sw + x) * 4;
+            const r = pixels[off];
+            const g = pixels[off + 1];
+            const b = pixels[off + 2];
+            const maxDiff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (maxDiff <= 18 && luma <= 28) darkCount++;
+            else if (maxDiff <= 18 && luma >= 238) whiteCount++;
+          }
+          const sampled = Math.ceil(count / 2);
+          return darkCount / sampled >= 0.9 || whiteCount / sampled >= 0.94;
+        };
+
+        const maxTrimX = Math.floor(sw * 0.35);
+        const maxTrimY = Math.floor(sh * 0.22);
+        let left = 0;
+        let right = sw - 1;
+        let top = 0;
+        let bottom = sh - 1;
+        while (left < maxTrimX && isUniformLetterboxLine(true, left)) left++;
+        while (sw - 1 - right < maxTrimX && isUniformLetterboxLine(true, right)) right--;
+        while (top < maxTrimY && isUniformLetterboxLine(false, top)) top++;
+        while (sh - 1 - bottom < maxTrimY && isUniformLetterboxLine(false, bottom)) bottom--;
+
+        const trimmedBars = left > 2 || sw - 1 - right > 2 || top > 2 || sh - 1 - bottom > 2;
+        const sx = Math.round((left / sw) * origW);
+        const sy = Math.round((top / sh) * origH);
+        const sW = Math.max(16, Math.round(((right - left + 1) / sw) * origW));
+        const sH = Math.max(16, Math.round(((bottom - top + 1) / sh) * origH));
+
+        if (!options.frameTo3x4) {
+          const largest = Math.max(sW, sH);
+          const scale = largest > options.maxDim ? options.maxDim / largest : 1;
+          const outW = Math.max(1, Math.round(sW * scale));
+          const outH = Math.max(1, Math.round(sH * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = outW;
+          canvas.height = outH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ dataUri, trimmedBars: false, extendedSides: false });
+            return;
+          }
+          ctx.drawImage(img, sx, sy, sW, sH, 0, 0, outW, outH);
+          resolve({
+            dataUri: canvas.toDataURL('image/jpeg', 0.93),
+            trimmedBars,
+            extendedSides: false,
+          });
+          return;
+        }
+
+        // Format EXACT 3:4 (768x1024) pour supprimer totalement le padding blanc interne de Leffa
+        const targetW = 768;
+        const targetH = 1024;
+        const targetRatio = targetW / targetH;
+        const srcRatio = sW / sH;
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve({ dataUri, trimmedBars: false, extendedSides: false });
+          return;
+        }
+
+        if (srcRatio >= 0.68) {
+          // Ratio proche ou plus large que 3:4 : recadrage centré plein cadre sans aucune bande
+          let cropW = sW;
+          let cropH = sH;
+          let cropX = sx;
+          let cropY = sy;
+          if (srcRatio > targetRatio) {
+            cropW = Math.round(sH * targetRatio);
+            cropX = sx + Math.round((sW - cropW) / 2);
+          } else {
+            cropH = Math.round(sW / targetRatio);
+            cropY = sy + Math.round((sH - cropH) / 4); // Protège mieux la tête
+          }
+          ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+          resolve({
+            dataUri: canvas.toDataURL('image/jpeg', 0.94),
+            trimmedBars,
+            extendedSides: false,
+          });
+          return;
+        }
+
+        // Photo très étroite (ex: capture d'écran mobile) : prolonge les bords avec une bande
+        // floutée issue des extrémités gauche/droite (pas de blanc brut, pas de corps dupliqué)
+        const drawW = Math.max(1, Math.round(targetH * srcRatio));
+        const offsetX = Math.round((targetW - drawW) / 2);
+        const stripW = Math.max(4, Math.min(24, Math.round(sW * 0.06)));
+
+        ctx.save();
+        try {
+          ctx.filter = 'blur(18px)';
+        } catch {}
+        ctx.drawImage(img, sx, sy, stripW, sH, -24, -24, offsetX + 44, targetH + 48);
+        ctx.drawImage(
+          img,
+          sx + sW - stripW,
+          sy,
+          stripW,
+          sH,
+          offsetX + drawW - 20,
+          -24,
+          targetW - (offsetX + drawW) + 44,
+          targetH + 48
+        );
+        ctx.restore();
+
+        // Légère ombre de transition pour un raccord naturel
+        ctx.drawImage(img, sx, sy, sW, sH, offsetX, 0, drawW, targetH);
+        const fadeW = Math.min(18, Math.max(6, Math.round(offsetX * 0.25)));
+        const leftGrad = ctx.createLinearGradient(offsetX - fadeW, 0, offsetX + fadeW, 0);
+        leftGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        leftGrad.addColorStop(0.5, 'rgba(0,0,0,0.03)');
+        leftGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = leftGrad;
+        ctx.fillRect(offsetX - fadeW, 0, fadeW * 2, targetH);
+
+        resolve({
+          dataUri: canvas.toDataURL('image/jpeg', 0.94),
+          trimmedBars,
+          extendedSides: true,
+        });
+      } catch {
+        resolve({ dataUri, trimmedBars: false, extendedSides: false });
+      }
+    };
+    img.onerror = () => resolve({ dataUri, trimmedBars: false, extendedSides: false });
+    img.src = dataUri;
+  });
+}
+
 /** Redimensionne localement un Data URI en <= maxDim px (plafond FLUX.2 et charge API). */
 function resizeDataUriForFlux(dataUri: string, maxDim = 512): Promise<string> {
   if (!dataUri.startsWith('data:image/') || typeof window === 'undefined') {
@@ -132,6 +313,7 @@ export function VirtualTryOnDialog({
   const [hfFallbackWarning, setHfFallbackWarning] = useState<string | null>(null);
   const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('fast');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationStatus, setGenerationStatus] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resultImage, setResultImage] = useState<string | null>(null);
   const [modelUsed, setModelUsed] = useState<string | null>(null);
@@ -213,6 +395,15 @@ export function VirtualTryOnDialog({
   const handleGenerate = async (forceRefresh = false, forceHfFallback = false) => {
     if (!fullBodyPhotoUrl || selectedCount === 0 || isGenerating) return;
     setIsGenerating(true);
+    setGenerationStatus(
+      forceHfFallback
+        ? selectedHaut && selectedBas
+          ? 'Repli HF • Étape 1/2 : haut…'
+          : 'Repli HF gratuit en cours…'
+        : qualityMode === 'max_fidelity'
+          ? 'Cloudflare FLUX.2-dev (lourd)…'
+          : 'Cloudflare FLUX.2-klein (éco gratuit)…'
+    );
     setErrorMessage(null);
     setCanOfferHfFallback(false);
     setHfFallbackWarning(null);
@@ -240,33 +431,45 @@ export function VirtualTryOnDialog({
         return parts.join('; ').slice(0, 240) || `${item.style} ${item.type}`;
       };
 
-      const preparedUserPhoto = await resizeDataUriForFlux(fullBodyPhotoUrl, forceHfFallback ? 1024 : 512);
+      // Nettoie automatiquement les bords noirs/blancs de capture d'écran et cadre en 3:4 (768x1024)
+      // pour éviter que Leffa n'ajoute des colonnes blanches qui coupent les coudes/manches
+      const cleanedPerson = await prepareCleanPersonPhoto(fullBodyPhotoUrl, {
+        maxDim: forceHfFallback ? 1024 : 512,
+        frameTo3x4: forceHfFallback || allowHfFallback,
+      });
+      const preparedUserPhoto = forceHfFallback
+        ? cleanedPerson.dataUri
+        : await resizeDataUriForFlux(cleanedPerson.dataUri, 512);
       const preparedCloseupPhoto =
         useCloseupFace && closeupPhotoUrl && !forceHfFallback
           ? await resizeDataUriForFlux(closeupPhotoUrl, 512)
           : undefined;
 
+      const basePayload = {
+        heightCm,
+        weightKg,
+        gender,
+        dayPace,
+        occasion,
+        weatherLabel,
+        qualityMode,
+        allowHfFallback: allowHfFallback || forceHfFallback,
+        accessoryNote: accessoryNote.trim() || undefined,
+        haut: hautImg ? { url: hautImg.url, description: describeItem(selectedHaut) } : undefined,
+        bas: basImg ? { url: basImg.url, description: describeItem(selectedBas) } : undefined,
+        chaussures: chaussuresImg
+          ? { url: chaussuresImg.url, description: describeItem(selectedChaussures) }
+          : undefined,
+      };
+
       const res = await fetch('/api/wardrobe/virtual-try-on', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fullBodyPhotoUrl: preparedUserPhoto,
+          ...basePayload,
+          fullBodyPhotoUrl: forceHfFallback ? cleanedPerson.dataUri : preparedUserPhoto,
           closeupPhotoUrl: preparedCloseupPhoto,
-          heightCm,
-          weightKg,
-          gender,
-          dayPace,
-          occasion,
-          weatherLabel,
-          qualityMode,
-          allowHfFallback: allowHfFallback || forceHfFallback,
           forceHfFallback,
-          accessoryNote: accessoryNote.trim() || undefined,
-          haut: hautImg ? { url: hautImg.url, description: describeItem(selectedHaut) } : undefined,
-          bas: basImg ? { url: basImg.url, description: describeItem(selectedBas) } : undefined,
-          chaussures: chaussuresImg
-            ? { url: chaussuresImg.url, description: describeItem(selectedChaussures) }
-            : undefined,
         }),
       });
 
@@ -278,19 +481,60 @@ export function VirtualTryOnDialog({
         throw new Error(data?.error || `Échec de l’essayage virtuel (HTTP ${res.status}).`);
       }
 
-      setResultImage(data.imageDataUri);
+      let finalImageDataUri: string = data.imageDataUri;
+      const warnings: string[] = [];
+      if (cleanedPerson.trimmedBars || cleanedPerson.extendedSides) {
+        warnings.push(
+          'Photo recadrée automatiquement en 3:4 (bords noirs/étroits détectés). Pour un rendu parfait, privilégiez une photo 3:4 avec un peu d’espace autour des coudes.'
+        );
+      }
+      if (data.hfWarning) warnings.push(String(data.hfWarning));
+
+      // Passe 2 séquentielle pour Leffa (bas) avec son PROPRE budget serveur de 60 s !
+      if (data.pendingHfRole === 'bas' && basImg) {
+        setGenerationStatus('Repli HF • Étape 2/2 : bas (Leffa)…');
+        try {
+          const pass2Res = await fetch('/api/wardrobe/virtual-try-on', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...basePayload,
+              fullBodyPhotoUrl: finalImageDataUri,
+              closeupPhotoUrl: undefined,
+              forceHfFallback: true,
+              hfOnlyRole: 'bas',
+            }),
+          });
+          const pass2Data = await pass2Res.json().catch(() => null);
+          if (pass2Res.ok && pass2Data?.success && pass2Data?.imageDataUri) {
+            finalImageDataUri = pass2Data.imageDataUri;
+          } else {
+            const p2Err = String(pass2Data?.error || `HTTP ${pass2Res.status}`)
+              .replace(/\s+/g, ' ')
+              .trim();
+            warnings.push(
+              `Bas non appliqué (${p2Err.length > 130 ? `${p2Err.slice(0, 127)}…` : p2Err}).`
+            );
+          }
+        } catch (p2Ex: any) {
+          warnings.push(`Bas non appliqué (${p2Ex?.message || 'erreur réseau'}).`);
+        }
+      }
+
+      setResultImage(finalImageDataUri);
       setModelUsed(data.modelUsed || null);
-      setHfFallbackWarning(data.hfWarning || null);
+      setHfFallbackWarning(warnings.length > 0 ? warnings.join(' ') : null);
       if (cacheKey) {
-        await saveImageToCache(cacheKey, data.imageDataUri, dateStr);
+        await saveImageToCache(cacheKey, finalImageDataUri, dateStr);
       }
       toast({
         title: data.usedFallbackProvider === 'hf-zerogpu'
           ? 'Essayage prêt (repli HF gratuit) !'
           : 'Essayage virtuel prêt !',
         description:
-          data.hfWarning ||
-          'Vérifiez la fidélité du visage et des vêtements avant de l’afficher sur Styliste Météo.',
+          warnings.length > 0
+            ? warnings[0].slice(0, 180)
+            : 'Vérifiez la fidélité du visage et des vêtements avant de l’afficher sur Styliste Météo.',
       });
     } catch (err: any) {
       const rawMsg = err?.message || 'Impossible de générer cet essayage virtuel.';
@@ -303,6 +547,7 @@ export function VirtualTryOnDialog({
       });
     } finally {
       setIsGenerating(false);
+      setGenerationStatus(null);
     }
   };
 
@@ -593,11 +838,10 @@ export function VirtualTryOnDialog({
                     <div className="space-y-0.5">
                       <p className="text-xs font-bold text-foreground">Essayage virtuel en cours…</p>
                       <p className="text-[10.5px] text-muted-foreground">
-                        {isGenerating
-                          ? qualityMode === 'max_fidelity'
+                        {generationStatus ||
+                          (qualityMode === 'max_fidelity'
                             ? 'Cloudflare FLUX.2-dev ou repli HF…'
-                            : 'Cloudflare FLUX.2-klein ou repli HF…'
-                          : null}
+                            : 'Cloudflare FLUX.2-klein ou repli HF…')}
                       </p>
                     </div>
                   </div>

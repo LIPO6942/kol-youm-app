@@ -194,12 +194,27 @@ export async function POST(request: Request) {
         ? rawGarments.find((g, idx) => idx >= maxGarmentPhotos && g.role === 'chaussures')
         : undefined;
 
+    const hfOnlyRole: 'haut' | 'bas' | undefined =
+      body?.hfOnlyRole === 'haut' || body?.hfOnlyRole === 'bas'
+        ? body.hfOnlyRole
+        : undefined;
+
     const runHfFallbackResponse = async () => {
       try {
         // Pour le repli HF (Leffa/IDM-VTON), pas de plafond 512px : 1024px préserve mieux le visage et les textures
         const hfPersonImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur', true, 1024);
+        const hasHaut = rawGarments.some((g) => g.role === 'haut');
+        const hasBas = rawGarments.some((g) => g.role === 'bas');
+        // Si haut + bas sont tous deux demandés sans hfOnlyRole, on traite d'abord le haut seul
+        // afin d'offrir un budget serveur complet (60 s) à chaque passe lorsque le client enchaîne le bas.
+        const effectiveOnlyRole: 'haut' | 'bas' | undefined =
+          hfOnlyRole ?? (hasHaut && hasBas ? 'haut' : undefined);
+        const targetGarments = effectiveOnlyRole
+          ? rawGarments.filter((g) => g.role === effectiveOnlyRole)
+          : rawGarments;
+
         const hfGarmentBlobs = await Promise.all(
-          rawGarments.map(async (g) => {
+          targetGarments.map(async (g) => {
             const fetched = await fetchForFluxInput(g.url, g.role, true, 1024);
             return {
               role: g.role,
@@ -215,13 +230,34 @@ export async function POST(request: Request) {
           garments: hfGarmentBlobs,
           hfToken,
           maxBudgetMs: remainingMs,
+          onlyRole: effectiveOnlyRole,
         });
+        const pendingHfRole =
+          !hfOnlyRole && hasHaut && hasBas && hfRes.appliedRoles.includes('haut') && !hfRes.appliedRoles.includes('bas')
+            ? hfRes.modelUsed.includes('Leffa')
+              ? 'bas'
+              : undefined
+            : undefined;
+        const combinedWarning = [
+          hfRes.warningNote,
+          !hfOnlyRole && hasBas && hfRes.modelUsed.includes('IDM-VTON')
+            ? 'IDM-VTON ne gère que le haut (bas non appliqué).'
+            : '',
+          !hfOnlyRole && rawGarments.some((g) => g.role === 'chaussures')
+            ? 'Les chaussures ne sont pas couvertes par le repli HF gratuit.'
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined;
+
         return NextResponse.json({
           success: true,
           imageDataUri: hfRes.imageDataUri,
           modelUsed: hfRes.modelUsed,
           usedFallbackProvider: 'hf-zerogpu',
-          hfWarning: hfRes.warningNote,
+          appliedRoles: hfRes.appliedRoles,
+          pendingHfRole,
+          hfWarning: combinedWarning,
           usedCloseupFace: false,
           usedImagesCount: 1 + hfRes.appliedRoles.length,
           durationMs: Date.now() - startedAt,

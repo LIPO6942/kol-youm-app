@@ -347,8 +347,8 @@ async function runLeffaPass(params: {
   const payload: any[] = [
     personFile,
     garmentFile,
-    true, // ref_acceleration
-    30, // step
+    true, // ref_acceleration (+30% vitesse, réduit le risque de timeout)
+    25, // step (bon compromis netteté / temps sur ZeroGPU)
     2.5, // scale
     42, // seed
     vtModelType,
@@ -429,26 +429,31 @@ export async function runHuggingFaceVtonFallback(params: {
   garments: HfVtonGarment[];
   hfToken?: string;
   maxBudgetMs?: number;
+  onlyRole?: 'haut' | 'bas';
 }): Promise<HfVtonFallbackResult> {
   const startedAt = Date.now();
-  const maxBudgetMs = params.maxBudgetMs ?? 50000;
+  const maxBudgetMs = params.maxBudgetMs ?? 52000;
   const remainingMs = () => Math.max(0, maxBudgetMs - (Date.now() - startedAt));
 
   const haut = params.garments.find((g) => g.role === 'haut');
   const bas = params.garments.find((g) => g.role === 'bas');
   const hasShoes = params.garments.some((g) => g.role === 'chaussures');
 
-  const passes: HfVtonGarment[] = [haut, bas].filter(Boolean) as HfVtonGarment[];
+  const passes: HfVtonGarment[] = params.onlyRole
+    ? (params.garments.filter((g) => g.role === params.onlyRole) as HfVtonGarment[])
+    : ([haut, bas].filter(Boolean) as HfVtonGarment[]);
   if (passes.length === 0) {
     throw new Error(
-      'Le repli gratuit Hugging Face (Leffa / IDM-VTON) prend en charge les hauts et les pantalons, mais pas les chaussures seules.'
+      params.onlyRole === 'bas'
+        ? 'Aucun pantalon/bas sélectionné pour le repli Hugging Face.'
+        : 'Le repli gratuit Hugging Face (Leffa / IDM-VTON) prend en charge les hauts et les pantalons, mais pas les chaussures seules.'
     );
   }
 
   const triedSpaces: string[] = [];
   const errors: string[] = [];
 
-  // 1. Tentative principale : franciszzj/Leffa (enchaîne haut puis bas si le budget temps le permet)
+  // 1. Tentative principale : franciszzj/Leffa (enchaîne haut puis bas si demandés ensemble)
   try {
     triedSpaces.push('franciszzj/Leffa');
     let currentPerson = params.person;
@@ -474,8 +479,14 @@ export async function runHuggingFaceVtonFallback(params: {
         appliedRoles.push(g.role as 'haut' | 'bas');
       } catch (passErr: any) {
         if (appliedRoles.length > 0) {
+          const reasonRaw = String(passErr?.message || 'erreur inconnue').replace(/\s+/g, ' ').trim();
+          const shortReason = isZeroGpuQuotaError(reasonRaw)
+            ? 'quota ZeroGPU saturé'
+            : reasonRaw.length > 90
+              ? `${reasonRaw.slice(0, 87)}…`
+              : reasonRaw;
           notes.push(
-            `${g.role === 'bas' ? 'Bas' : 'Pièce suivante'} ignoré (${isZeroGpuQuotaError(passErr?.message) ? 'quota ZeroGPU' : 'erreur temporaire'}).`
+            `${g.role === 'bas' ? 'Bas' : 'Pièce suivante'} ignoré (${shortReason}).`
           );
           break;
         }
@@ -484,7 +495,7 @@ export async function runHuggingFaceVtonFallback(params: {
     }
 
     if (appliedRoles.length > 0) {
-      if (hasShoes) {
+      if (hasShoes && !params.onlyRole) {
         notes.push('Les chaussures ne sont pas couvertes par le repli HF gratuit.');
       }
       return {
@@ -496,13 +507,13 @@ export async function runHuggingFaceVtonFallback(params: {
       };
     }
   } catch (err: any) {
-    const msg = String(err?.message || 'erreur');
-    errors.push(`Leffa: ${isZeroGpuQuotaError(msg) ? 'quota ZeroGPU saturé' : msg.slice(0, 90)}`);
+    const msg = String(err?.message || 'erreur').replace(/\s+/g, ' ').trim();
+    errors.push(`Leffa: ${isZeroGpuQuotaError(msg) ? 'quota ZeroGPU saturé' : msg.slice(0, 110)}`);
     console.warn('[VirtualTryOn HF] Leffa échoué:', msg);
   }
 
   // 2. Tentative secondaire : yisol/IDM-VTON (haut uniquement)
-  if (haut && remainingMs() >= 12000) {
+  if (haut && params.onlyRole !== 'bas' && remainingMs() >= 12000) {
     try {
       triedSpaces.push('yisol/IDM-VTON');
       const result = await runIdmVtonPass({
@@ -512,8 +523,8 @@ export async function runHuggingFaceVtonFallback(params: {
         timeoutMs: remainingMs(),
       });
       const notes: string[] = [];
-      if (bas) notes.push('IDM-VTON ne gère que le haut (bas non appliqué).');
-      if (hasShoes) notes.push('Les chaussures ne sont pas couvertes par le repli HF gratuit.');
+      if (bas && !params.onlyRole) notes.push('IDM-VTON ne gère que le haut (bas non appliqué).');
+      if (hasShoes && !params.onlyRole) notes.push('Les chaussures ne sont pas couvertes par le repli HF gratuit.');
       return {
         imageDataUri: `data:${result.mimeType};base64,${result.buffer.toString('base64')}`,
         modelUsed: 'hf-space/yisol/IDM-VTON',
@@ -522,11 +533,11 @@ export async function runHuggingFaceVtonFallback(params: {
         triedSpaces,
       };
     } catch (err: any) {
-      const msg = String(err?.message || 'erreur');
-      errors.push(`IDM-VTON: ${isZeroGpuQuotaError(msg) ? 'quota ZeroGPU saturé' : msg.slice(0, 90)}`);
+      const msg = String(err?.message || 'erreur').replace(/\s+/g, ' ').trim();
+      errors.push(`IDM-VTON: ${isZeroGpuQuotaError(msg) ? 'quota ZeroGPU saturé' : msg.slice(0, 110)}`);
       console.warn('[VirtualTryOn HF] IDM-VTON échoué:', msg);
     }
-  } else if (!haut && errors.length > 0) {
+  } else if ((!haut || params.onlyRole === 'bas') && errors.length > 0) {
     errors.push('IDM-VTON ignoré (ne supporte que le haut).');
   }
 
