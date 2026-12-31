@@ -127,6 +127,9 @@ export function VirtualTryOnDialog({
 
   const [accessoryNote, setAccessoryNote] = useState('');
   const [useCloseupFace, setUseCloseupFace] = useState(Boolean(closeupPhotoUrl));
+  const [allowHfFallback, setAllowHfFallback] = useState(false);
+  const [canOfferHfFallback, setCanOfferHfFallback] = useState(false);
+  const [hfFallbackWarning, setHfFallbackWarning] = useState<string | null>(null);
   const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('fast');
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -138,6 +141,14 @@ export function VirtualTryOnDialog({
   const bottoms = useMemo(() => wardrobe.filter((w) => w.type === 'bas' && w.photoDataUri), [wardrobe]);
   const shoes = useMemo(() => wardrobe.filter((w) => w.type === 'chaussures' && w.photoDataUri), [wardrobe]);
 
+  // Restaure la préférence opt-in repli HF depuis localStorage
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      setAllowHfFallback(localStorage.getItem('kolyoum_vto_allow_hf_fallback') === '1');
+    } catch {}
+  }, []);
+
   // Réinitialise la sélection intelligente à l'ouverture
   useEffect(() => {
     if (!isOpen) return;
@@ -148,6 +159,8 @@ export function VirtualTryOnDialog({
     });
     setUseCloseupFace(Boolean(closeupPhotoUrl));
     setErrorMessage(null);
+    setCanOfferHfFallback(false);
+    setHfFallbackWarning(null);
   }, [isOpen, closeupPhotoUrl, smartDefault.haut?.id, smartDefault.bas?.id, smartDefault.chaussures?.id]);
 
   const selectedHaut = tops.find((w) => w.id === selectedIds.haut) || null;
@@ -197,10 +210,12 @@ export function VirtualTryOnDialog({
   const selectedCount =
     (selectedHaut ? 1 : 0) + (selectedBas ? 1 : 0) + (selectedChaussures ? 1 : 0);
 
-  const handleGenerate = async (forceRefresh = false) => {
+  const handleGenerate = async (forceRefresh = false, forceHfFallback = false) => {
     if (!fullBodyPhotoUrl || selectedCount === 0 || isGenerating) return;
     setIsGenerating(true);
     setErrorMessage(null);
+    setCanOfferHfFallback(false);
+    setHfFallbackWarning(null);
     setWasFromCache(false);
 
     try {
@@ -225,9 +240,9 @@ export function VirtualTryOnDialog({
         return parts.join('; ').slice(0, 240) || `${item.style} ${item.type}`;
       };
 
-      const preparedUserPhoto = await resizeDataUriForFlux(fullBodyPhotoUrl, 512);
+      const preparedUserPhoto = await resizeDataUriForFlux(fullBodyPhotoUrl, forceHfFallback ? 1024 : 512);
       const preparedCloseupPhoto =
-        useCloseupFace && closeupPhotoUrl
+        useCloseupFace && closeupPhotoUrl && !forceHfFallback
           ? await resizeDataUriForFlux(closeupPhotoUrl, 512)
           : undefined;
 
@@ -244,6 +259,8 @@ export function VirtualTryOnDialog({
           occasion,
           weatherLabel,
           qualityMode,
+          allowHfFallback: allowHfFallback || forceHfFallback,
+          forceHfFallback,
           accessoryNote: accessoryNote.trim() || undefined,
           haut: hautImg ? { url: hautImg.url, description: describeItem(selectedHaut) } : undefined,
           bas: basImg ? { url: basImg.url, description: describeItem(selectedBas) } : undefined,
@@ -255,17 +272,24 @@ export function VirtualTryOnDialog({
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success || !data?.imageDataUri) {
+        if (data?.code === 'CF_DAILY_QUOTA_EXHAUSTED' || data?.hfFallbackAvailable) {
+          setCanOfferHfFallback(true);
+        }
         throw new Error(data?.error || `Échec de l’essayage virtuel (HTTP ${res.status}).`);
       }
 
       setResultImage(data.imageDataUri);
       setModelUsed(data.modelUsed || null);
+      setHfFallbackWarning(data.hfWarning || null);
       if (cacheKey) {
         await saveImageToCache(cacheKey, data.imageDataUri, dateStr);
       }
       toast({
-        title: 'Essayage virtuel prêt !',
+        title: data.usedFallbackProvider === 'hf-zerogpu'
+          ? 'Essayage prêt (repli HF gratuit) !'
+          : 'Essayage virtuel prêt !',
         description:
+          data.hfWarning ||
           'Vérifiez la fidélité du visage et des vêtements avant de l’afficher sur Styliste Météo.',
       });
     } catch (err: any) {
@@ -539,6 +563,25 @@ export function VirtualTryOnDialog({
                   </button>
                 </div>
               </div>
+
+              <label className="flex items-start gap-2 p-2.5 rounded-xl border bg-muted/35 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allowHfFallback}
+                  disabled={isGenerating}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAllowHfFallback(checked);
+                    try {
+                      localStorage.setItem('kolyoum_vto_allow_hf_fallback', checked ? '1' : '0');
+                    } catch {}
+                  }}
+                  className="mt-0.5 rounded border-border accent-emerald-600"
+                />
+                <span className="text-[10px] leading-snug text-muted-foreground">
+                  <strong className="text-foreground">Repli auto gratuit Hugging Face</strong> si quota Cloudflare épuisé (<em>Leffa → IDM-VTON</em>, Space communautaire tiers • garde le visage d’origine • haut/bas uniquement).
+                </span>
+              </label>
             </div>
 
             {/* Colonne droite : aperçu résultat */}
@@ -550,9 +593,11 @@ export function VirtualTryOnDialog({
                     <div className="space-y-0.5">
                       <p className="text-xs font-bold text-foreground">Essayage virtuel en cours…</p>
                       <p className="text-[10.5px] text-muted-foreground">
-                        {qualityMode === 'max_fidelity'
-                          ? 'FLUX.2-dev (≈4 050 neurones)'
-                          : 'FLUX.2-klein (éco gratuit • ≈130 n.)'}
+                        {isGenerating
+                          ? qualityMode === 'max_fidelity'
+                            ? 'Cloudflare FLUX.2-dev ou repli HF…'
+                            : 'Cloudflare FLUX.2-klein ou repli HF…'
+                          : null}
                       </p>
                     </div>
                   </div>
@@ -580,10 +625,35 @@ export function VirtualTryOnDialog({
                 )}
               </div>
 
+              {hfFallbackWarning && (
+                <div className="p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 text-[10.5px] text-amber-800 dark:text-amber-200 leading-snug">
+                  {hfFallbackWarning}
+                </div>
+              )}
+
               {errorMessage && (
-                <div className="p-3 rounded-xl border border-destructive/35 bg-destructive/10 text-[11px] text-destructive flex items-start gap-2 leading-snug">
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span className="break-words">{errorMessage}</span>
+                <div className="p-3 rounded-xl border border-destructive/35 bg-destructive/10 text-[11px] text-destructive space-y-2 leading-snug">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span className="break-words">{errorMessage}</span>
+                  </div>
+                  {canOfferHfFallback && (
+                    <div className="space-y-1.5 pt-1 border-t border-destructive/20">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isGenerating}
+                        onClick={() => handleGenerate(false, true)}
+                        className="w-full h-8 rounded-lg bg-white/90 hover:bg-white text-slate-900 border-slate-300 text-[11px] font-bold gap-1.5 cursor-pointer"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+                        <span>Essayer via repli gratuit HF (Leffa / IDM-VTON)</span>
+                      </Button>
+                      <p className="text-[9.5px] text-destructive/85 leading-tight">
+                        Opt-in : ta photo part vers un Space communautaire tiers (non stockée dans Kol-Youm). Haut et bas pris en charge (visage préservé depuis la photo plein pied).
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 

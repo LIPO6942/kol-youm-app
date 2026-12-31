@@ -4,6 +4,7 @@ import {
   buildVirtualTryOnPrompt,
   type TryOnPromptSlot,
 } from '@/lib/stylek/virtual-try-on';
+import { runHuggingFaceVtonFallback } from '@/lib/stylek/hf-vton-fallback';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -44,7 +45,8 @@ function isAllowedImageUrl(raw: string): boolean {
 async function fetchForFluxInput(
   imageUrl: string,
   label: string,
-  highTexture = false
+  highTexture = false,
+  maxDim = 512
 ): Promise<{ buffer: Buffer; mimeType: string }> {
   if (imageUrl.startsWith('data:image/')) {
     const match = imageUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -58,10 +60,10 @@ async function fetchForFluxInput(
     return { buffer: buf, mimeType: match[1] };
   }
 
-  // Respecte strictement le plafond Cloudflare FLUX.2 (<= 512x512 px par entrée)
+  // Respecte le plafond Cloudflare FLUX.2 (<= 512x512 px) ou 1024 px pour le repli HF ZeroGPU
   // Utilise q_auto:best en PNG pour préserver la trame/texture des vêtements et les traits du visage
   const resizedUrl = buildCloudinaryVariantUrl(imageUrl, {
-    maxDim: 512,
+    maxDim,
     format: 'png',
     quality: highTexture ? 'q_auto:best' : 'q_auto:good',
   });
@@ -112,7 +114,12 @@ export async function POST(request: Request) {
     const body = await request.json();
     const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
-    if (!apiToken || !accountId) {
+    const hfToken =
+      (process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY || '').trim() || undefined;
+    const allowHfFallback = Boolean(body?.allowHfFallback);
+    const forceHfFallback = Boolean(body?.forceHfFallback);
+
+    if (!forceHfFallback && (!apiToken || !accountId)) {
       return NextResponse.json(
         {
           success: false,
@@ -186,6 +193,55 @@ export async function POST(request: Request) {
       useCloseupFace && rawGarments.length > maxGarmentPhotos
         ? rawGarments.find((g, idx) => idx >= maxGarmentPhotos && g.role === 'chaussures')
         : undefined;
+
+    const runHfFallbackResponse = async () => {
+      try {
+        // Pour le repli HF (Leffa/IDM-VTON), pas de plafond 512px : 1024px préserve mieux le visage et les textures
+        const hfPersonImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur', true, 1024);
+        const hfGarmentBlobs = await Promise.all(
+          rawGarments.map(async (g) => {
+            const fetched = await fetchForFluxInput(g.url, g.role, true, 1024);
+            return {
+              role: g.role,
+              description: g.description,
+              buffer: fetched.buffer,
+              mimeType: fetched.mimeType,
+            };
+          })
+        );
+        const remainingMs = Math.max(15000, 56000 - (Date.now() - startedAt));
+        const hfRes = await runHuggingFaceVtonFallback({
+          person: hfPersonImg,
+          garments: hfGarmentBlobs,
+          hfToken,
+          maxBudgetMs: remainingMs,
+        });
+        return NextResponse.json({
+          success: true,
+          imageDataUri: hfRes.imageDataUri,
+          modelUsed: hfRes.modelUsed,
+          usedFallbackProvider: 'hf-zerogpu',
+          hfWarning: hfRes.warningNote,
+          usedCloseupFace: false,
+          usedImagesCount: 1 + hfRes.appliedRoles.length,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch (hfErr: any) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'HF_FALLBACK_FAILED',
+            error: hfErr?.message || 'Le repli gratuit Hugging Face a échoué.',
+            durationMs: Date.now() - startedAt,
+          },
+          { status: 502 }
+        );
+      }
+    };
+
+    if (forceHfFallback) {
+      return await runHfFallbackResponse();
+    }
 
     const personImg = await fetchForFluxInput(fullBodyPhotoUrl, 'photo utilisateur', false);
     const faceImg = useCloseupFace
@@ -277,12 +333,17 @@ export async function POST(request: Request) {
           const errText = await res.text().catch(() => '');
           if (isCloudflareDailyQuotaError(res.status, errText)) {
             console.warn(`[VirtualTryOn] Quota quotidien Cloudflare épuisé (${modelCfg.id})`);
+            if (allowHfFallback) {
+              console.info('[VirtualTryOn] Repli opt-in activé vers Hugging Face ZeroGPU (Leffa / IDM-VTON)');
+              return await runHfFallbackResponse();
+            }
             return NextResponse.json(
               {
                 success: false,
                 code: 'CF_DAILY_QUOTA_EXHAUSTED',
+                hfFallbackAvailable: true,
                 error:
-                  'Quota gratuit Cloudflare AI épuisé pour aujourd’hui (10 000 neurones). Réinitialisation automatique à 01h00 (heure de Tunis). Utilisez le mode « Éco gratuit » (≈130 neurones/essai) pour préserver votre quota.',
+                  'Quota gratuit Cloudflare AI épuisé pour aujourd’hui (10 000 neurones). Réinitialisation à 01h00 (heure de Tunis) — ou utilisez le repli gratuit Hugging Face (Leffa / IDM-VTON).',
                 durationMs: Date.now() - startedAt,
               },
               { status: 429 }
