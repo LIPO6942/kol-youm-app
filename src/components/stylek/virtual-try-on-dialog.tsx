@@ -127,7 +127,7 @@ export function VirtualTryOnDialog({
 
   const [accessoryNote, setAccessoryNote] = useState('');
   const [useCloseupFace, setUseCloseupFace] = useState(Boolean(closeupPhotoUrl));
-  const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('max_fidelity');
+  const [qualityMode, setQualityMode] = useState<'max_fidelity' | 'fast'>('fast');
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resultImage, setResultImage] = useState<string | null>(null);
@@ -269,7 +269,8 @@ export function VirtualTryOnDialog({
           'Vérifiez la fidélité du visage et des vêtements avant de l’afficher sur Styliste Météo.',
       });
     } catch (err: any) {
-      const msg = err?.message || 'Impossible de générer cet essayage virtuel.';
+      const rawMsg = err?.message || 'Impossible de générer cet essayage virtuel.';
+      const msg = rawMsg.length > 220 ? `${rawMsg.slice(0, 217)}…` : rawMsg;
       setErrorMessage(msg);
       toast({
         variant: 'destructive',
@@ -511,28 +512,30 @@ export function VirtualTryOnDialog({
                   <button
                     type="button"
                     disabled={isGenerating}
-                    onClick={() => setQualityMode('max_fidelity')}
+                    onClick={() => setQualityMode('fast')}
+                    title="≈ 130 neurones / essai (~75 essayages/jour gratuits)"
                     className={cn(
                       'px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer',
-                      qualityMode === 'max_fidelity'
+                      qualityMode === 'fast'
                         ? 'bg-emerald-600 text-white shadow-xs'
                         : 'text-muted-foreground'
                     )}
                   >
-                    Fidélité max
+                    Éco gratuit
                   </button>
                   <button
                     type="button"
                     disabled={isGenerating}
-                    onClick={() => setQualityMode('fast')}
+                    onClick={() => setQualityMode('max_fidelity')}
+                    title="≈ 4 050 neurones / essai (~2 essayages/jour max sur le quota gratuit)"
                     className={cn(
                       'px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer',
-                      qualityMode === 'fast'
-                        ? 'bg-background text-foreground shadow-xs'
+                      qualityMode === 'max_fidelity'
+                        ? 'bg-amber-600 text-white shadow-xs'
                         : 'text-muted-foreground'
                     )}
                   >
-                    Rapide
+                    Dev (lourd)
                   </button>
                 </div>
               </div>
@@ -548,8 +551,8 @@ export function VirtualTryOnDialog({
                       <p className="text-xs font-bold text-foreground">Essayage virtuel en cours…</p>
                       <p className="text-[10.5px] text-muted-foreground">
                         {qualityMode === 'max_fidelity'
-                          ? 'FLUX.2-dev (15–35 s) • respect visage + pièces'
-                          : 'FLUX.2-klein (rapide)'}
+                          ? 'FLUX.2-dev (≈4 050 neurones)'
+                          : 'FLUX.2-klein (éco gratuit • ≈130 n.)'}
                       </p>
                     </div>
                   </div>

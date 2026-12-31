@@ -519,7 +519,7 @@ function WinterSnowCanvas({
       ref={canvasRef}
       aria-hidden="true"
       className={cn(
-        'fixed inset-0 pointer-events-none select-none overflow-hidden',
+        'fixed inset-0 !m-0 !mt-0 pointer-events-none select-none overflow-hidden',
         zIndexClass
       )}
     />
@@ -565,7 +565,7 @@ export default function SeasonalAtmosphere({
     <div
       aria-hidden="true"
       className={cn(
-        'fixed inset-0 pointer-events-none overflow-hidden select-none',
+        'fixed inset-0 !m-0 !mt-0 pointer-events-none overflow-hidden select-none',
         zIndexClass
       )}
     >

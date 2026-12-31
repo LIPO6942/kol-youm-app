@@ -8,15 +8,27 @@ import {
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
+// Éco (défaut) : flux-2-klein-4b ≈ 127 neurones / essayage (~75/jour sur le quota gratuit de 10 000 neurones)
+// Dev (optionnel) : flux-2-dev (18 steps) ≈ 4 050 neurones / essayage (~2/jour max sur le quota gratuit)
 const CF_TRYON_MODELS_FIDELITY = [
-  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 28 },
+  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 18 },
   { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
 ] as const;
 
 const CF_TRYON_MODELS_FAST = [
   { id: '@cf/black-forest-labs/flux-2-klein-4b', isDev: false, steps: 4 },
-  { id: '@cf/black-forest-labs/flux-2-dev', isDev: true, steps: 22 },
 ] as const;
+
+function isCloudflareDailyQuotaError(status: number, bodyText: string): boolean {
+  if (status !== 429) return false;
+  const lower = String(bodyText || '').toLowerCase();
+  return (
+    lower.includes('daily free allocation') ||
+    lower.includes('10,000 neurons') ||
+    lower.includes('used up your daily') ||
+    lower.includes('neurons')
+  );
+}
 
 function isAllowedImageUrl(raw: string): boolean {
   if (!raw || typeof raw !== 'string') return false;
@@ -204,7 +216,7 @@ export async function POST(request: Request) {
     });
 
     const modelsToTry =
-      body?.qualityMode === 'fast' ? CF_TRYON_MODELS_FAST : CF_TRYON_MODELS_FIDELITY;
+      body?.qualityMode === 'max_fidelity' ? CF_TRYON_MODELS_FIDELITY : CF_TRYON_MODELS_FAST;
     const failures: string[] = [];
 
     for (const modelCfg of modelsToTry) {
@@ -263,7 +275,20 @@ export async function POST(request: Request) {
 
         if (!res.ok) {
           const errText = await res.text().catch(() => '');
-          failures.push(`${modelCfg.id}: HTTP ${res.status} ${errText.slice(0, 140)}`);
+          if (isCloudflareDailyQuotaError(res.status, errText)) {
+            console.warn(`[VirtualTryOn] Quota quotidien Cloudflare épuisé (${modelCfg.id})`);
+            return NextResponse.json(
+              {
+                success: false,
+                code: 'CF_DAILY_QUOTA_EXHAUSTED',
+                error:
+                  'Quota gratuit Cloudflare AI épuisé pour aujourd’hui (10 000 neurones). Réinitialisation automatique à 01h00 (heure de Tunis). Utilisez le mode « Éco gratuit » (≈130 neurones/essai) pour préserver votre quota.',
+                durationMs: Date.now() - startedAt,
+              },
+              { status: 429 }
+            );
+          }
+          failures.push(`${modelCfg.id}: HTTP ${res.status}`);
           console.warn(`[VirtualTryOn] ${modelCfg.id} HTTP ${res.status}:`, errText.slice(0, 220));
           continue;
         }

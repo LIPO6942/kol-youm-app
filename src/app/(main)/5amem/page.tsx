@@ -1472,17 +1472,17 @@ export default function AmemPage() {
   const isEn = selectedLang === 'en';
 
   return (
-    <div className="space-y-4 pb-8 relative">
-      {/* Orbes glassmorphiques diffuses (teinte dynamique selon la saison active) */}
+    <>
+      {/* Orbes glassmorphiques diffuses (hors space-y-4 pour éviter tout margin-top sur les éléments fixed) */}
       <div
         className={cn(
-          'pointer-events-none fixed top-20 left-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
+          'pointer-events-none fixed top-20 left-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700 !m-0 !mt-0',
           activeSeason ? SEASON_META[activeSeason].orbPrimaryClass : 'bg-blue-500/10'
         )}
       />
       <div
         className={cn(
-          'pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700',
+          'pointer-events-none fixed bottom-24 right-1/4 w-72 h-72 rounded-full blur-3xl -z-10 transition-colors duration-700 !m-0 !mt-0',
           activeSeason ? SEASON_META[activeSeason].orbSecondaryClass : 'bg-violet-500/10'
         )}
       />
@@ -1492,6 +1492,8 @@ export default function AmemPage() {
         prefersReducedMotion={prefersReducedMotion}
       />
       <SeasonalFestiveCorners zIndexClass="z-[46]" />
+
+      <div className="space-y-4 pb-8 relative">
 
       {/* ── EN-TÊTE DE LA SECTION ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -2133,6 +2135,7 @@ export default function AmemPage() {
         isOpen={isCarnetOpen}
         onOpenChange={setIsCarnetOpen}
       />
-    </div>
+      </div>
+    </>
   );
 }

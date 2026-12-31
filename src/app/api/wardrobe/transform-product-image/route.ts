@@ -390,6 +390,7 @@ async function runGenerativeTransformStep(params: {
   let outputBuffer: Buffer | null = null;
   let outputMime = 'image/png';
   let engineUsed = '';
+  let quotaExhausted = false;
 
   const modelsToTry =
     params.qualityMode === 'fast' ? CF_EDIT_MODELS_FAST : CF_EDIT_MODELS_FIDELITY;
@@ -424,7 +425,14 @@ async function runGenerativeTransformStep(params: {
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
-        failures.push(`${modelCfg.id}: HTTP ${res.status} ${errBody.slice(0, 140)}`);
+        if (
+          res.status === 429 &&
+          /daily free allocation|10,000 neurons|used up your daily/i.test(errBody)
+        ) {
+          quotaExhausted = true;
+          break;
+        }
+        failures.push(`${modelCfg.id}: HTTP ${res.status}`);
         console.warn(`[WardrobeTransform] ${modelCfg.id} HTTP ${res.status}:`, errBody.slice(0, 220));
         continue;
       }
@@ -438,6 +446,12 @@ async function runGenerativeTransformStep(params: {
       failures.push(`${modelCfg.id}: ${err?.message || 'network_error'}`);
       console.warn(`[WardrobeTransform] ${modelCfg.id} exception:`, err?.message);
     }
+  }
+
+  if (quotaExhausted) {
+    throw new Error(
+      'Quota gratuit Cloudflare AI épuisé pour aujourd’hui (10 000 neurones). Réinitialisation automatique à 01h00 (heure de Tunis). Utilisez le mode « Rapide » (klein-4b) pour préserver votre quota.'
+    );
   }
 
   if (!outputBuffer || !engineUsed) {
