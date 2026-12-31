@@ -320,18 +320,24 @@ export default function SettingsPage() {
       category: string;
       placeName: string;
       isEditingMode?: boolean;
+      discoveredId?: string;
+      ignoreInSourceZone?: string;
     };
   } | null>(null);
 
   // État de recherche Groq Scout (Admin uniquement)
   const [isScouting, setIsScouting] = useState(false);
   const [discoveredPlaces, setDiscoveredPlaces] = useState<Array<{
+    id: string;
     name: string;
     category: string;
     description: string;
     address?: string;
+    targetZone: string;
+    targetCategory: string;
   }>>([]);
   const [scoutedZone, setScoutedZone] = useState<string>('');
+  const [scoutedCategory, setScoutedCategory] = useState<string>('');
   const [serperApiKey, setSerperApiKey] = useState<string>('');
   const [serperKeyInput, setSerperKeyInput] = useState<string>('');
   const [groqApiKey, setGroqApiKey] = useState<string>('');
@@ -678,7 +684,7 @@ export default function SettingsPage() {
   };
 
   // Handlers pour la gestion de la base de données
-  const handleUpdateZoneCategory = async (zone: string, places: string[], category: string) => {
+  const handleUpdateZoneCategory = async (zone: string, places: string[], category: string): Promise<boolean> => {
     console.log('handleUpdateZoneCategory appelé:', { zone, placesCount: places.length, category });
     try {
       const response = await fetch('/api/places-database-firestore', {
@@ -704,6 +710,7 @@ export default function SettingsPage() {
           title: 'Zone mise à jour',
           description: `Les lieux de ${zone} (${getCategoryDisplayName(category)}) ont été mis à jour`
         });
+        return true;
       } else {
         console.error('API Error:', data.error);
         toast({
@@ -711,6 +718,7 @@ export default function SettingsPage() {
           title: 'Erreur',
           description: data.error || 'Impossible de mettre à jour la zone'
         });
+        return false;
       }
     } catch (error) {
       console.error('Network Error:', error);
@@ -719,6 +727,7 @@ export default function SettingsPage() {
         title: 'Erreur',
         description: 'Erreur lors de la mise à jour'
       });
+      return false;
     }
   };
 
@@ -820,9 +829,65 @@ export default function SettingsPage() {
     setNewPlaceName(null);
   };
 
-  const handleConfirmDuplicateAdd = () => {
+  const commitDiscoveredPlace = async (params: {
+    discoveredId: string;
+    placeName: string;
+    targetZone: string;
+    targetCategory: string;
+    ignoreInSourceZone?: string;
+  }) => {
+    const trimmedName = params.placeName.trim();
+    const apiCategory = normalizeCategoryForAPI(params.targetCategory);
+    const currentPlaces = getPlacesForZoneAndCategory(params.targetZone, apiCategory);
+    const updatedPlaces = [...currentPlaces, trimmedName];
+
+    const saved = await handleUpdateZoneCategory(params.targetZone, updatedPlaces, apiCategory);
+    if (!saved) return;
+
+    setDiscoveredPlaces(prev => prev.filter(p => p.id !== params.discoveredId));
+
+    let ignoredInOldZone = false;
+    if (params.ignoreInSourceZone && params.ignoreInSourceZone !== params.targetZone) {
+      try {
+        await fetch('/api/places-database-firestore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'ignorePlace',
+            zone: params.ignoreInSourceZone,
+            placeName: trimmedName,
+          }),
+        });
+        ignoredInOldZone = true;
+        loadPlacesDatabase();
+      } catch (err) {
+        console.error('Error ignoring reassigned place in source zone:', err);
+      }
+    }
+
+    toast({
+      title: 'Lieu ajouté ✓',
+      description: ignoredInOldZone
+        ? `« ${trimmedName} » ajouté à ${params.targetZone} (${getCategoryDisplayName(apiCategory)}) et ignoré dans ${params.ignoreInSourceZone}.`
+        : `« ${trimmedName} » a été ajouté à ${params.targetZone} (${getCategoryDisplayName(apiCategory)})`,
+    });
+  };
+
+  const handleConfirmDuplicateAdd = async () => {
     if (!duplicateWarning) return;
-    const { zone, category, placeName, isEditingMode } = duplicateWarning.pendingAdd;
+    const { zone, category, placeName, isEditingMode, discoveredId, ignoreInSourceZone } = duplicateWarning.pendingAdd;
+    setDuplicateWarning(null);
+
+    if (discoveredId) {
+      await commitDiscoveredPlace({
+        discoveredId,
+        placeName,
+        targetZone: zone,
+        targetCategory: category,
+        ignoreInSourceZone,
+      });
+      return;
+    }
 
     if (isEditingMode) {
       setEditedPlaces(prev => [...prev, placeName]);
@@ -833,8 +898,6 @@ export default function SettingsPage() {
       handleUpdateZoneCategory(zone, updatedPlaces, normalizeCategoryForAPI(category));
       setNewPlaceName(null);
     }
-
-    setDuplicateWarning(null);
   };
 
   const handleCancelDuplicateAdd = () => {
@@ -874,8 +937,19 @@ export default function SettingsPage() {
 
       const data = await response.json();
       if (data.success) {
-        setDiscoveredPlaces(data.discoveredPlaces || []);
+        const stamp = Date.now();
+        const defaultCat = normalizeCategoryForAPI(selectedCategory);
+        const mappedPlaces = (data.discoveredPlaces || []).map(
+          (p: { name: string; category: string; description: string; address?: string }, idx: number) => ({
+            ...p,
+            id: `${stamp}_${idx}_${p.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+            targetZone: selectedZone,
+            targetCategory: normalizeCategoryForAPI(p.category || defaultCat),
+          })
+        );
+        setDiscoveredPlaces(mappedPlaces);
         setScoutedZone(selectedZone);
+        setScoutedCategory(defaultCat);
         const catLabel = getCategoryDisplayName(selectedCategory);
         const engineLabel = effectiveSerper ? 'Google Maps (Serper)' : 'Groq (Qwen)';
 
@@ -950,21 +1024,58 @@ export default function SettingsPage() {
     }
   };
 
-  const handleAddDiscoveredPlace = (candidate: { name: string; category: string }) => {
-    if (!scoutedZone) return;
-    const currentPlaces = getPlacesForZoneAndCategory(scoutedZone, candidate.category);
-    const updatedPlaces = [...currentPlaces, candidate.name.trim()];
-    handleUpdateZoneCategory(scoutedZone, updatedPlaces, normalizeCategoryForAPI(candidate.category));
-    setDiscoveredPlaces(prev => prev.filter(p => p.name !== candidate.name));
-    toast({
-      title: 'Lieu ajouté ✓',
-      description: `« ${candidate.name} » a été ajouté à ${scoutedZone} (${getCategoryDisplayName(candidate.category)})`,
+  const handleUpdateDiscoveredTarget = (
+    id: string,
+    updates: { targetZone?: string; targetCategory?: string }
+  ) => {
+    setDiscoveredPlaces(prev =>
+      prev.map(item => (item.id === id ? { ...item, ...updates } : item))
+    );
+  };
+
+  const handleAddDiscoveredPlace = async (candidate: {
+    id: string;
+    name: string;
+    category: string;
+    targetZone: string;
+    targetCategory: string;
+  }) => {
+    const targetZone = candidate.targetZone || scoutedZone;
+    const targetCategory = normalizeCategoryForAPI(candidate.targetCategory || candidate.category);
+    if (!targetZone) return;
+
+    const trimmedName = candidate.name.trim();
+    const targetZoneCategories = getCategoriesForZone(targetZone);
+    const similarMatch = findSimilarPlaceInZone(trimmedName, targetZoneCategories as any, targetCategory);
+    const ignoreInSourceZone =
+      scoutedZone && targetZone !== scoutedZone ? scoutedZone : undefined;
+
+    if (similarMatch) {
+      setDuplicateWarning({
+        match: similarMatch,
+        pendingAdd: {
+          zone: targetZone,
+          category: targetCategory,
+          placeName: trimmedName,
+          discoveredId: candidate.id,
+          ignoreInSourceZone,
+        },
+      });
+      return;
+    }
+
+    await commitDiscoveredPlace({
+      discoveredId: candidate.id,
+      placeName: trimmedName,
+      targetZone,
+      targetCategory,
+      ignoreInSourceZone,
     });
   };
 
-  const handleDismissDiscoveredPlace = async (placeName: string) => {
+  const handleDismissDiscoveredPlace = async (candidateId: string, placeName: string) => {
     if (!scoutedZone) return;
-    setDiscoveredPlaces(prev => prev.filter(p => p.name !== placeName));
+    setDiscoveredPlaces(prev => prev.filter(p => p.id !== candidateId));
     try {
       await fetch('/api/places-database-firestore', {
         method: 'POST',
@@ -2526,10 +2637,10 @@ export default function SettingsPage() {
                                 </div>
                                 <div>
                                   <CardTitle className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                                    Nouveaux {getCategoryDisplayName(selectedCategory).toLowerCase()} trouvés pour « {scoutedZone} »
+                                    Nouveaux {getCategoryDisplayName(scoutedCategory || selectedCategory).toLowerCase()} trouvés pour « {scoutedZone} »
                                   </CardTitle>
                                   <CardDescription className="text-xs">
-                                    {discoveredPlaces.length} proposition(s) prête(s) à être ajoutée(s) ou rejetée(s).
+                                    {discoveredPlaces.length} proposition(s) prête(s) — ajustez la zone ou la catégorie avant d’ajouter si besoin.
                                   </CardDescription>
                                 </div>
                               </div>
@@ -2545,17 +2656,51 @@ export default function SettingsPage() {
                           </CardHeader>
                           <CardContent className="pt-4 space-y-3">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                              {discoveredPlaces.map((candidate, idx) => (
+                              {discoveredPlaces.map((candidate) => {
+                                const initialCategory = normalizeCategoryForAPI(candidate.category);
+                                const effectiveZone = candidate.targetZone || scoutedZone;
+                                const effectiveCategory = normalizeCategoryForAPI(
+                                  candidate.targetCategory || initialCategory
+                                );
+                                const isZoneChanged = effectiveZone !== scoutedZone;
+                                const isCategoryChanged = effectiveCategory !== initialCategory;
+                                const isReassigned = isZoneChanged || isCategoryChanged;
+                                const baseCategories = [
+                                  'cafes',
+                                  'restaurants',
+                                  'fastFoods',
+                                  'brunch',
+                                  'kharjet',
+                                  'shopping',
+                                  'cinemas',
+                                ];
+                                const categoryChoices = baseCategories.includes(initialCategory)
+                                  ? baseCategories
+                                  : [...baseCategories, initialCategory];
+
+                                return (
                                 <div
-                                  key={idx}
-                                  className="flex flex-col justify-between p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-white dark:bg-slate-900 shadow-xs hover:border-amber-400 transition-colors"
+                                  key={candidate.id}
+                                  className={cn(
+                                    "flex flex-col justify-between p-3.5 rounded-xl border bg-white dark:bg-slate-900 shadow-xs transition-colors",
+                                    isReassigned
+                                      ? "border-blue-300 dark:border-blue-700 hover:border-blue-400"
+                                      : "border-amber-200 dark:border-amber-900/50 hover:border-amber-400"
+                                  )}
                                 >
-                                  <div className="space-y-1.5">
-                                    <div className="flex items-center justify-between gap-2">
+                                  <div className="space-y-2">
+                                    <div className="flex items-start justify-between gap-2">
                                       <span className="font-bold text-sm text-foreground">{candidate.name}</span>
-                                      <TypedBadge variant="secondary" className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 border-none shrink-0">
-                                        {getCategoryDisplayName(candidate.category)}
-                                      </TypedBadge>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {isReassigned && (
+                                          <TypedBadge variant="secondary" className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200 border-none">
+                                            Déplacé
+                                          </TypedBadge>
+                                        )}
+                                        <TypedBadge variant="secondary" className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 border-none">
+                                          {getCategoryDisplayName(effectiveCategory)}
+                                        </TypedBadge>
+                                      </div>
                                     </div>
                                     {candidate.description && (
                                       <p className="text-xs text-muted-foreground line-clamp-2">
@@ -2568,11 +2713,64 @@ export default function SettingsPage() {
                                         <span className="truncate">{candidate.address}</span>
                                       </p>
                                     )}
+
+                                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                                      <div className="space-y-0.5">
+                                        <span className="text-[10px] font-medium text-muted-foreground block">
+                                          Zone d’ajout
+                                        </span>
+                                        <Select
+                                          value={effectiveZone}
+                                          onValueChange={(value) =>
+                                            handleUpdateDiscoveredTarget(candidate.id, { targetZone: value })
+                                          }
+                                        >
+                                          <SelectTrigger className="h-7 text-[11px] bg-background px-2">
+                                            <SelectValue placeholder="Zone" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {(placesDatabase?.zones || []).map((z) => (
+                                              <SelectItem key={z.zone} value={z.zone} className="text-xs">
+                                                {z.zone}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                      <div className="space-y-0.5">
+                                        <span className="text-[10px] font-medium text-muted-foreground block">
+                                          Catégorie d’ajout
+                                        </span>
+                                        <Select
+                                          value={effectiveCategory}
+                                          onValueChange={(value) =>
+                                            handleUpdateDiscoveredTarget(candidate.id, { targetCategory: value })
+                                          }
+                                        >
+                                          <SelectTrigger className="h-7 text-[11px] bg-background px-2">
+                                            <SelectValue placeholder="Catégorie" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {categoryChoices.map((catKey) => (
+                                              <SelectItem key={catKey} value={catKey} className="text-xs">
+                                                {getCategoryDisplayName(catKey)} ({effectiveZone ? getPlacesForZoneAndCategory(effectiveZone, catKey).length : 0})
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                    </div>
+
+                                    {isZoneChanged && (
+                                      <p className="text-[10px] text-blue-700 dark:text-blue-300 leading-tight">
+                                        Sera ajouté dans « {effectiveZone} » et ignoré dans « {scoutedZone} ».
+                                      </p>
+                                    )}
                                   </div>
 
                                   <div className="flex items-center justify-between gap-2 pt-3 mt-2 border-t border-slate-100 dark:border-slate-800">
                                     <a
-                                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([candidate.name, candidate.address, scoutedZone, 'Tunisie'].filter(Boolean).join(' '))}`}
+                                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([candidate.name, candidate.address, effectiveZone, 'Tunisie'].filter(Boolean).join(' '))}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 flex items-center gap-1 hover:underline"
@@ -2588,12 +2786,12 @@ export default function SettingsPage() {
                                         className="h-6 px-2.5 text-xs bg-amber-600 hover:bg-amber-700 text-white font-medium justify-center w-full"
                                       >
                                         <Plus className="h-3 w-3 mr-1" />
-                                        Ajouter
+                                        {isReassigned ? 'Ajouter ici' : 'Ajouter'}
                                       </Button>
                                       <Button
                                         size="sm"
                                         variant="ghost"
-                                        onClick={() => handleDismissDiscoveredPlace(candidate.name)}
+                                        onClick={() => handleDismissDiscoveredPlace(candidate.id, candidate.name)}
                                         className="h-5 px-2 text-[11px] text-muted-foreground hover:text-red-600 justify-center w-full"
                                       >
                                         Ignorer
@@ -2601,7 +2799,8 @@ export default function SettingsPage() {
                                     </div>
                                   </div>
                                 </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </CardContent>
                         </Card>
